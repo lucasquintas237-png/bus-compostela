@@ -383,7 +383,8 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
 /* pin de parada seleccionada */
 .pin-wrap{background:none!important;border:0!important}
 .pin{width:52px;height:52px;display:grid;place-items:center;background:var(--primary);color:var(--on-primary);
-  animation:pinpop .7s var(--ease-b) both,blobmorph 5s ease-in-out .7s infinite alternate;filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))}
+  clip-path:var(--shape-c9); /* forma desde el primer fotograma (antes era un cuadrado durante la entrada) */
+  animation:pinpop .7s var(--ease-b) both,blobmorph 5s ease-in-out .7s infinite alternate both;filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))}
 .pin .ms{font-size:26px}
 @keyframes pinpop{from{transform:translateY(-40px) scale(.2) rotate(-90deg);opacity:0}}
 .pin.pin-out{animation:pinout .25s var(--ease-s) forwards}
