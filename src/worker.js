@@ -30,7 +30,55 @@ const ENDPOINTS = [
   ["GET /api/trayectos/{id}/paradas", "Paradas de un trayecto", "day"],
   ["GET /api/incidencias?lang=es|gl|en", "Avisos e incidencias del servicio", "short"],
   ["GET /api/lugares-interes", "Puntos de interés de la ciudad", "day"],
+  ["GET /api/ruta?from=lat,lon&to=lat,lon", "Ruta a pie (OSRM de FOSSGIS / OpenStreetMap)", "hour"],
 ];
+
+const ROUTER = "https://routing.openstreetmap.de/routed-foot/route/v1/driving";
+const inSantiago = (lat, lon) => lat > 42.7 && lat < 43.05 && lon > -8.75 && lon < -8.35;
+const parsePoint = s => {
+  const m = /^(-?\d{1,3}\.\d+),(-?\d{1,3}\.\d+)$/.exec(s || "");
+  if (!m) return null;
+  const lat = Number(m[1]), lon = Number(m[2]);
+  return inSantiago(lat, lon) ? [Number(lat.toFixed(5)), Number(lon.toFixed(5))] : null;
+};
+
+/** Ruta a pie: se piden solo los datos necesarios y se devuelve una versión reducida. */
+async function handleRoute(url, ctx) {
+  const from = parsePoint(url.searchParams.get("from")), to = parsePoint(url.searchParams.get("to"));
+  if (!from || !to) return json({ error: "from/to deben ser lat,lon dentro de Santiago" }, 400);
+  const keyUrl = new URL(url.origin + "/api/ruta");
+  keyUrl.searchParams.set("from", from.join(",")); keyUrl.searchParams.set("to", to.join(","));
+  const cacheKey = new Request(keyUrl.toString());
+  const hit = await caches.default.match(cacheKey);
+  if (hit) return hit;
+  let r;
+  try {
+    r = await fetch(`${ROUTER}/${from[1]},${from[0]};${to[1]},${to[0]}?overview=full&geometries=geojson&steps=true`, {
+      headers: { "User-Agent": UA, Accept: "application/json" },
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch { return json({ error: "No se pudo calcular la ruta" }, 502); }
+  if (!r.ok) return json({ error: `El servidor de rutas respondió ${r.status}` }, 502);
+  const data = await r.json();
+  const route = data.routes && data.routes[0];
+  if (!route) return json({ error: "No hay ruta a pie" }, 404);
+  const out = {
+    distance: Math.round(route.distance),
+    duration: Math.round(route.duration),
+    coordinates: route.geometry.coordinates.map(([lon, lat]) => [Number(lat.toFixed(6)), Number(lon.toFixed(6))]),
+    steps: route.legs[0].steps.map(s => ({
+      distance: Math.round(s.distance), duration: Math.round(s.duration), name: s.name || "",
+      type: s.maneuver.type, modifier: s.maneuver.modifier || "",
+      location: [s.maneuver.location[1], s.maneuver.location[0]],
+    })),
+    attribution: "Rutas © OpenStreetMap, OSRM (FOSSGIS)",
+  };
+  const res = new Response(JSON.stringify(out), {
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=300, s-maxage=3600", ...CORS },
+  });
+  ctx.waitUntil(caches.default.put(cacheKey, res.clone()));
+  return res;
+}
 
 /** Traduce una ruta pública a la petición equivalente en TUSSA, o null si no está permitida. */
 function resolve(url) {
@@ -103,6 +151,8 @@ async function handleApi(request, ctx) {
       endpoints: ENDPOINTS.map(([route, description, ttl]) => ({ route, description, cacheSeconds: TTL[ttl] })),
     });
   }
+
+  if (url.pathname.replace(/\/+$/, "") === "/api/ruta") return handleRoute(url, ctx);
 
   const target = resolve(url);
   if (!target) return json({ error: "Ruta no encontrada o parámetros no válidos", docs: "/api" }, 404);

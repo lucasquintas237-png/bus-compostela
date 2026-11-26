@@ -518,6 +518,49 @@ body.has-mini{padding-bottom:calc(var(--navbar-h) + 112px)}
 body.has-mini .fab,body.has-mini .snack{bottom:calc(var(--navbar-h) + 102px)}
 body.has-mini .mapfabs,body.has-mini .mapcount{bottom:104px}
 
+/* navegación a pie */
+body.navmode .mapchips,body.navmode .mapcount,body.navmode .mini{display:none}
+body.navmode .mapfabs{bottom:calc(var(--navpanel-h,180px) + 24px)}
+.navcard{position:absolute;z-index:550;left:12px;right:12px;top:10px;border-radius:28px;overflow:hidden;
+  background:var(--primary);color:var(--on-primary);box-shadow:0 6px 18px rgba(0,0,0,.25);
+  animation:navin var(--d-b) var(--ease-b) both;transition:background .5s}
+.navcard.done{background:var(--tertiary-container);color:var(--on-tertiary-container)}
+@keyframes navin{from{transform:translateY(-120%) scale(.9);opacity:0}}
+.nc-main{display:flex;align-items:center;gap:14px;padding:14px 16px 12px}
+.nc-icon{width:56px;height:56px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,currentColor 16%,transparent);
+  clip-path:var(--shape-c9)}
+.nc-icon .ms{font-size:34px;font-variation-settings:"FILL" 1,"wght" 600}
+.nc-txt{flex:1;min-width:0}
+.nc-dist{font-size:26px;line-height:30px;font-weight:850;font-variation-settings:"wdth" 80}
+.nc-instr{font-size:16px;line-height:21px;opacity:.92;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.nc-foot{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 18px;background:color-mix(in srgb,#000 18%,transparent);font-size:14px}
+.nc-foot > span:nth-child(2){flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nc-close{display:inline-flex;align-items:center;gap:4px;height:36px;padding:0 14px 0 10px;border-radius:999px;font-size:14px;font-weight:700;
+  background:color-mix(in srgb,currentColor 18%,transparent);transition:border-radius var(--d-f) var(--ease-f)}
+.nc-close .ms{font-size:18px}
+.nc-close:active{border-radius:10px}
+.navpanel{position:absolute;z-index:550;left:12px;right:12px;bottom:12px;border-radius:28px;background:var(--sc-low);
+  padding:14px 14px 12px;box-shadow:0 -2px 18px rgba(0,0,0,.2);animation:sheetin2 var(--d-b) var(--ease-b) both .1s}
+@keyframes sheetin2{from{transform:translateY(120%);opacity:0}}
+.np-head{display:flex;align-items:center;gap:12px}
+.np-pin{width:40px;height:40px;display:grid;place-items:center;flex:none;background:var(--primary-container);color:var(--on-primary-container);clip-path:var(--shape-c6)}
+.np-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-verdict{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:12px;padding:12px 14px;border-radius:18px;
+  background:var(--sc-high);font-size:15px;font-weight:600;transition:background .4s,color .4s}
+.np-verdict small{flex-basis:100%;font-size:13px;font-weight:600;opacity:.85;padding-left:32px}
+.np-verdict.good{background:var(--primary-container);color:var(--on-primary-container)}
+.np-verdict.bad{background:var(--error-container);color:var(--on-error-container)}
+.np-list{display:flex;flex-direction:column;gap:2px;margin-top:8px}
+.np-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;animation:rise var(--d-b) var(--ease-b) both;animation-delay:calc(var(--i) * 40ms)}
+.np-row .n{flex:1;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-row b{min-width:34px;text-align:right;font-size:18px;font-weight:850;font-variation-settings:"wdth" 50;font-variant-numeric:tabular-nums}
+.np-tag{font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;text-transform:uppercase;letter-spacing:.3px}
+.np-tag.ok{background:var(--primary-container);color:var(--on-primary-container)}
+.np-tag.no{background:var(--sc-highest);color:var(--on-surface-variant)}
+.nav-recenter{position:absolute;z-index:560;right:16px;top:calc(var(--navcard-h,150px) + 24px);opacity:0;transform:scale(.4);pointer-events:none;
+  transition:opacity .2s,transform var(--d-b) var(--ease-b);animation:none}
+.nav-recenter.show{opacity:1;transform:none;pointer-events:auto}
+
 /* snackbar */
 .snack{position:fixed;left:50%;bottom:calc(var(--navbar-h) + 16px);z-index:40;transform:translate(-50%,40px) scale(.85);opacity:0;visibility:hidden;
   pointer-events:none;display:flex;align-items:center;gap:10px;
@@ -830,7 +873,7 @@ async function vParada(id, lineaFiltro) {
       <div class="btngroup">
         <button class="btn toggle tonal${fav ? " on" : ""}" id="fav"><span class="ms">star</span><span>${fav ? "Guardada" : "Guardar"}</span></button>
         <a class="btn tonal" href="#/mapa/parada/${p.id}"><span class="ms">map</span>Mapa</a>
-        ${p.coordenadas ? `<a class="btn outlined" href="#/cerca/${p.coordenadas.latitud}/${p.coordenadas.longitud}"><span class="ms">near_me</span>Cerca</a>` : ""}
+        ${p.coordenadas ? `<a class="btn outlined" href="#/mapa/ir/${p.id}"><span class="ms">directions_walk</span>Ir</a>` : ""}
       </div>
       <div id="alertslot"></div>
       <div id="times">${hero}${after}</div>`);
@@ -1035,6 +1078,183 @@ async function vMapa(mode, a, b) {
   applyFilter(mode === "linea");
   if (mode === "parada") { const s = stops.find(x => x.id == a); if (s) { map.setView([s.lat, s.lon], 17); select(s, false); } }
   else if (mode === "at") { map.setView([+a, +b], 16); }
+  else if (mode === "ir") {
+    const s = stops.find(x => x.id == a);
+    if (s) startNav(L, s, tok, C); else snack("No encuentro esa parada", "error");
+  }
+}
+
+/* =====================================================================
+   navegación a pie hasta una parada (dentro de la app)
+   ===================================================================== */
+let navWatch = null, navTimer = null;
+function stopNav() {
+  if (navWatch != null && navigator.geolocation) navigator.geolocation.clearWatch(navWatch);
+  navWatch = null; clearInterval(navTimer); navTimer = null;
+  document.body.classList.remove("navmode");
+}
+const haversine = (a, b) => {
+  const R = 6371000, toR = Math.PI / 180;
+  const dLat = (b[0] - a[0]) * toR, dLon = (b[1] - a[1]) * toR;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * toR) * Math.cos(b[0] * toR) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+};
+const fmtDist = m => m >= 1000 ? (m / 1000).toFixed(1).replace(".", ",") + " km" : (m < 20 ? "unos pasos" : Math.round(m / 10) * 10 + " m");
+const MOD_TXT = { left: "a la izquierda", right: "a la derecha", "slight left": "ligeramente a la izquierda", "slight right": "ligeramente a la derecha",
+  "sharp left": "fuerte a la izquierda", "sharp right": "fuerte a la derecha", straight: "recto", uturn: "y da la vuelta" };
+const MOD_ICON = { left: "turn_left", right: "turn_right", "slight left": "turn_slight_left", "slight right": "turn_slight_right",
+  "sharp left": "turn_sharp_left", "sharp right": "turn_sharp_right", straight: "straight", uturn: "u_turn_left" };
+function stepText(s) {
+  const por = s.name ? ` por <b>${esc(s.name)}</b>` : "";
+  const mod = MOD_TXT[s.modifier] || "";
+  switch (s.type) {
+    case "depart": return `Empieza a caminar${por}`;
+    case "arrive": return "Llegas a la parada";
+    case "turn": return s.modifier === "straight" ? `Sigue recto${por}` : `Gira ${mod}${por}`;
+    case "end of road": return `Al final de la calle, gira ${mod}${por}`;
+    case "fork": return `En la bifurcación, ve ${mod}${por}`;
+    case "roundabout": case "rotary": case "roundabout turn": return `En la rotonda, sigue ${mod}${por}`;
+    case "new name": case "continue": default: return `Sigue ${mod && mod !== "recto" ? mod : "recto"}${por}`;
+  }
+}
+const stepIcon = s => s.type === "arrive" ? "flag" : s.type.startsWith("round") || s.type === "rotary" ? "roundabout_right" : MOD_ICON[s.modifier] || "straight";
+
+async function startNav(L, stop, tok, C) {
+  document.body.classList.add("navmode");
+  closeSheet();
+  const wrap = document.querySelector(".mapwrap");
+  wrap.insertAdjacentHTML("beforeend", `
+    <div class="navcard" id="navcard">
+      <div class="nc-main"><span class="nc-icon"><span class="ms" id="nc-icon">my_location</span></span>
+        <div class="nc-txt"><div class="nc-dist" id="nc-dist">Buscando tu ubicación…</div><div class="nc-instr" id="nc-instr">Permite el acceso a la ubicación</div></div></div>
+      <div class="nc-foot"><span class="ms" style="font-size:18px">directions_walk</span><span id="nc-total">—</span>
+        <button class="nc-close" id="nc-close" title="Salir de la navegación"><span class="ms">close</span>Salir</button></div>
+    </div>
+    <div class="navpanel" id="navpanel">
+      <div class="np-head"><span class="np-pin"><span class="ms fill">signpost</span></span>
+        <div style="flex:1;min-width:0"><div class="title-m np-name">${esc(stop.nombre)}</div><div class="body-m">Parada ${esc(stop.id)}</div></div></div>
+      <div class="np-verdict" id="np-verdict"><span class="ms">hourglass_top</span>Calculando…</div>
+      <div class="np-list" id="np-list"></div>
+    </div>`);
+  document.documentElement.style.setProperty("--navcard-h", document.getElementById("navcard").offsetHeight + "px");
+  // la parada de destino
+  const dest = [stop.lat, stop.lon];
+  L.marker(dest, { icon: L.divIcon({ className: "pin-wrap", html: '<div class="pin"><span class="ms fill">directions_bus</span></div><div class="pin-tail"></div>', iconSize: [52, 64], iconAnchor: [26, 62] }), zIndexOffset: 1000 }).addTo(map);
+  map.setView(dest, 16);
+
+  const casing = L.polyline([], { color: C.surface, weight: 11, opacity: .9, lineCap: "round", lineJoin: "round", interactive: false }).addTo(map);
+  const line = L.polyline([], { color: C.primary, weight: 7, dashArray: "0 13", lineCap: "round", interactive: false }).addTo(map);
+  let me = null, rt = null, stepIdx = [], lastFetch = 0, follow = true, buses = [], walkMin = null, arrived = false, fetching = false;
+
+  map.on("dragstart", () => { follow = false; document.getElementById("nc-recenter")?.classList.add("show"); });
+  wrap.insertAdjacentHTML("beforeend", `<button class="sfab nav-recenter" id="nc-recenter" title="Centrar en mí"><span class="ms">navigation</span></button>`);
+  document.getElementById("nc-recenter").onclick = e => { follow = true; e.currentTarget.classList.remove("show"); if (me) map.flyTo(me.getLatLng(), Math.max(map.getZoom(), 17), { duration: .6 }); };
+  document.getElementById("nc-close").onclick = () => { stopNav(); location.hash = "#/mapa/parada/" + stop.id; };
+
+  const nearestIdx = (pt, coords) => {
+    let best = 0, bd = Infinity;
+    for (let i = 0; i < coords.length; i++) { const d = haversine(pt, coords[i]); if (d < bd) { bd = d; best = i; } }
+    return [best, bd];
+  };
+  const alongFrom = (coords, i, j) => { let s = 0; for (let k = i; k < j && k < coords.length - 1; k++) s += haversine(coords[k], coords[k + 1]); return s; };
+
+  async function fetchRoute(from) {
+    if (fetching) return; fetching = true; lastFetch = Date.now();
+    try {
+      const q = `from=${from[0].toFixed(5)},${from[1].toFixed(5)}&to=${stop.lat.toFixed(5)},${stop.lon.toFixed(5)}`;
+      const url = (useProxy ? WORKER : "https://bus-compostela.lucasquintas237.workers.dev") + "/api/ruta?" + q;
+      const r = await fetch(url);
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "No se pudo calcular la ruta");
+      const data = await r.json();
+      if (tok !== routeToken) return;
+      rt = data;
+      stepIdx = rt.steps.map(s => nearestIdx(s.location, rt.coordinates)[0]);
+      casing.setLatLngs(rt.coordinates); line.setLatLngs(rt.coordinates);
+      if (follow && me && !arrived) map.fitBounds(L.latLngBounds([me.getLatLng(), dest]).pad(.25), { maxZoom: 17, animate: true });
+    } catch (e) {
+      document.getElementById("nc-instr").textContent = e.message;
+    } finally { fetching = false; }
+  }
+
+  function update(pos) {
+    if (tok !== routeToken) return;
+    const here = [pos.coords.latitude, pos.coords.longitude];
+    if (me) me.setLatLng(here);
+    else me = L.marker(here, { icon: L.divIcon({ className: "me-wrap", html: '<div class="me"></div>', iconSize: [20, 20] }), interactive: false, zIndexOffset: 900 }).addTo(map);
+
+    const toStop = haversine(here, dest);
+    if (toStop < 25) {
+      if (!arrived) {
+        arrived = true; navigator.vibrate?.([10, 60, 10, 60, 30]);
+        document.getElementById("nc-icon").textContent = "flag";
+        document.getElementById("nc-dist").textContent = "¡Has llegado!";
+        document.getElementById("nc-instr").innerHTML = `Estás en <b>${esc(stop.nombre)}</b>`;
+        document.getElementById("nc-total").textContent = "En la parada";
+        document.getElementById("navcard").classList.add("done");
+        walkMin = 0; renderVerdict();
+      }
+      return;
+    }
+    if (!rt) { if (!fetching) fetchRoute(here); return; }
+    const [ci, off] = nearestIdx(here, rt.coordinates);
+    if (off > 40 && Date.now() - lastFetch > 15000) fetchRoute(here); // te has desviado: recalcular
+
+    const remaining = off + alongFrom(rt.coordinates, ci, rt.coordinates.length - 1);
+    const speed = rt.distance / Math.max(1, rt.duration); // m/s del servidor (~1,4)
+    walkMin = Math.max(1, Math.ceil(remaining / speed / 60));
+    let j = stepIdx.findIndex((si, k) => k > 0 && si > ci);
+    if (j < 0) j = rt.steps.length - 1;
+    const st = rt.steps[j];
+    const dNext = off + alongFrom(rt.coordinates, ci, stepIdx[j]);
+    document.getElementById("nc-icon").textContent = stepIcon(st);
+    document.getElementById("nc-dist").textContent = st.type === "arrive" ? fmtDist(dNext) : "En " + fmtDist(dNext);
+    document.getElementById("nc-instr").innerHTML = st.type === "arrive" ? `hasta <b>${esc(stop.nombre)}</b>` : stepText(st);
+    const eta = new Date(Date.now() + walkMin * 60000).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
+    document.getElementById("nc-total").innerHTML = `<b>${walkMin} min</b> · ${fmtDist(remaining)} · llegas a las ${eta}`;
+    if (follow) map.panTo(here, { animate: true, duration: .5 });
+    renderVerdict();
+  }
+
+  function renderVerdict() {
+    const v = document.getElementById("np-verdict"), list = document.getElementById("np-list");
+    if (!v) return;
+    if (walkMin == null) return;
+    if (!buses.length) { v.className = "np-verdict"; v.innerHTML = `<span class="ms">bedtime</span>No hay buses previstos ahora en esta parada`; list.innerHTML = ""; return; }
+    const ok = b => b.minutosProximoPaso >= walkMin + (arrived ? 0 : 1);
+    const first = buses[0], catchable = buses.find(ok);
+    if (arrived) { v.className = "np-verdict good"; v.innerHTML = `<span class="ms fill">check_circle</span>${first.minutosProximoPaso <= 0 ? `El ${esc(first.sinoptico)} está llegando` : `El ${esc(first.sinoptico)} llega en ${first.minutosProximoPaso} min`}`; }
+    else if (ok(first)) {
+      const diff = first.minutosProximoPaso - walkMin;
+      v.className = "np-verdict good";
+      v.innerHTML = `<span class="ms fill">check_circle</span>${diff <= 1 ? `Llegas justo para el <b>${esc(first.sinoptico)}</b>` : `Llegas <b>${diff} min antes</b> que el ${esc(first.sinoptico)}`}`;
+    } else {
+      v.className = "np-verdict bad";
+      v.innerHTML = `<span class="ms fill">directions_run</span>El <b>${esc(first.sinoptico)}</b> pasa antes de que llegues` +
+        (catchable ? `<small>Puedes coger el ${esc(catchable.sinoptico)} (sobran ${catchable.minutosProximoPaso - walkMin} min)</small>` : "");
+    }
+    list.innerHTML = buses.slice(0, 4).map((b, i) => `<div class="np-row" style="--i:${i}">${badge(b)}<span class="n">${esc(b.nombre)}</span>
+      <span class="np-tag ${ok(b) ? "ok" : "no"}">${ok(b) ? "llegas" : "no llegas"}</span><b>${b.minutosProximoPaso <= 0 ? "Ya" : b.minutosProximoPaso + "′"}</b></div>`).join("");
+    document.documentElement.style.setProperty("--navpanel-h", document.getElementById("navpanel").offsetHeight + "px");
+  }
+
+  async function loadBuses() {
+    try {
+      const p = await api("/paradas/" + stop.id);
+      if (tok !== routeToken) return;
+      buses = [...(p.lineas || [])].sort((a, b) => a.minutosProximoPaso - b.minutosProximoPaso);
+      renderVerdict();
+    } catch {}
+  }
+  loadBuses();
+  navTimer = setInterval(loadBuses, REFRESH_MS);
+
+  if (!navigator.geolocation) { document.getElementById("nc-instr").textContent = "Tu navegador no permite la geolocalización"; return; }
+  navWatch = navigator.geolocation.watchPosition(update, err => {
+    if (tok !== routeToken) return;
+    document.getElementById("nc-icon").textContent = "location_off";
+    document.getElementById("nc-dist").textContent = "Sin ubicación";
+    document.getElementById("nc-instr").textContent = err.code === 1 ? "Permite el acceso a la ubicación para guiarte" : "No se pudo obtener tu ubicación";
+  }, { enableHighAccuracy: true, maximumAge: 4000, timeout: 20000 });
 }
 
 /* bottom sheet con tiempos en directo */
@@ -1053,7 +1273,7 @@ async function openSheet(s) {
     <div class="btngroup">
       <a class="btn filled sm" href="#/parada/${s.id}"><span class="ms">schedule</span>Ver parada</a>
       <button class="btn toggle tonal sm${fav ? " on" : ""}" id="sfav"><span class="ms">star</span><span>${fav ? "Guardada" : "Guardar"}</span></button>
-      <a class="btn outlined sm" href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}&travelmode=walking" target="_blank" rel="noopener"><span class="ms">directions_walk</span>Ir</a>
+      <a class="btn outlined sm" href="#/mapa/ir/${s.id}"><span class="ms">directions_walk</span>Ir</a>
     </div>`;
   $sheet.style.setProperty("--drag", "0px");
   $sheet.classList.add("open"); document.body.classList.add("sheet-open");
@@ -1350,6 +1570,7 @@ async function route() {
   clearInterval(timer); timer = null; manualRefresh = null; routeToken++; prevMins = {};
   $fab.innerHTML = "";
   closeSheet();
+  stopNav();
   if (map) { map.remove(); map = null; }
   document.body.classList.remove("mapmode");
   const [r, a, b] = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
@@ -1362,7 +1583,7 @@ async function route() {
     else if (r === "cerca") await vCerca(a, b);
     else if (r === "buscar" && a) await vBuscar(a);
     else if (r === "mapa") {
-      if (a === "linea" || a === "parada") await vMapa(a, b);
+      if (a === "linea" || a === "parada" || a === "ir") await vMapa(a, b);
       else if (a && a.startsWith("@")) await vMapa("at", a.slice(1), b);
       else await vMapa();
     }
