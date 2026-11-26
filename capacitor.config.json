@@ -1,0 +1,12 @@
+{
+  "appId": "app.buscompostela.santiago",
+  "appName": "Bus Compostela",
+  "webDir": "public",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#f5fbf7"
+  },
+  "plugins": {
+    "SplashScreen": { "launchShowDuration": 0 }
+  }
+}

@@ -5,9 +5,17 @@
   "description": "Web no oficial con tiempos en tiempo real de los buses urbanos de Santiago de Compostela, desplegada en Cloudflare Workers",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "android:sync": "cap sync android",
+    "android:build": "cap sync android && cd android && gradlew assembleDebug"
   },
   "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^8.6.3",
     "wrangler": "^4.0.0"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3"
   }
 }

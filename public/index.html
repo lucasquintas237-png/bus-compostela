@@ -506,14 +506,18 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /* Si la web la sirve el Worker, se usa su proxy /api (con caché). Si no (archivo local u otro
    servidor), se llama directamente a la API de TUSSA. */
-let useProxy = location.protocol !== "file:";
+/* Dentro de la app Android (Capacitor) la web se sirve desde el propio APK, así que se llama
+   al Worker con su URL completa. */
+const IN_APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const WORKER = IN_APP ? "https://bus-compostela.lucasquintas237.workers.dev" : "";
+let useProxy = IN_APP || location.protocol !== "file:";
 function proxyUrl(path, body) {
   if (body !== undefined) {
-    if (path === "/paradas") return body.nombre ? "/api/paradas/buscar?q=" + encodeURIComponent(body.nombre) : "/api/paradas";
+    if (path === "/paradas") return WORKER + (body.nombre ? "/api/paradas/buscar?q=" + encodeURIComponent(body.nombre) : "/api/paradas");
     const m = path.match(/^\/paradas\/(-?[\d.]+)\/(-?[\d.]+)$/);
-    return m ? `/api/cerca?lat=${m[1]}&lon=${m[2]}` : null;
+    return m ? `${WORKER}/api/cerca?lat=${m[1]}&lon=${m[2]}` : null;
   }
-  return "/api" + path;
+  return WORKER + "/api" + path;
 }
 async function api(path, body) {
   if (useProxy) {
@@ -524,8 +528,8 @@ async function api(path, body) {
         if (r.ok && (r.headers.get("content-type") || "").includes("json")) return r.json();
         if (r.status === 404 && (r.headers.get("content-type") || "").includes("json")) throw Object.assign(new Error("Esa parada o línea no existe."), { final: true });
         if (r.status !== 404) throw Object.assign(new Error("El servidor respondió con un error (" + r.status + ")."), { final: true });
-        useProxy = false; // no hay Worker delante: usar TUSSA directamente
-      } catch (e) { if (e.final) throw e; useProxy = false; }
+        if (!IN_APP) useProxy = false; // no hay Worker delante: usar TUSSA directamente
+      } catch (e) { if (e.final) throw e; if (!IN_APP) useProxy = false; } // en la app, solo esta vez
     }
   }
   const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };

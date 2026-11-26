@@ -47,6 +47,21 @@ npm run deploy   # publica en Cloudflare Workers
 La web también funciona abriendo `public/index.html` directamente: en ese caso llama a la API de TUSSA
 sin pasar por el Worker.
 
+## App Android
+
+La carpeta `android/` es un proyecto [Capacitor](https://capacitorjs.com) que empaqueta la misma web
+dentro de una APK (`app.buscompostela.santiago`). Dentro de la app, todas las peticiones van al Worker
+(`https://bus-compostela.lucasquintas237.workers.dev/api`).
+
+```bash
+npm run android:build
+# APK en android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Requiere JDK 21 (por ejemplo el de Android Studio) y el Android SDK. En Windows, si la ruta del proyecto
+es muy larga, compila desde una unidad corta (`subst B: <ruta>`) para evitar el límite de 260 caracteres.
+Los iconos se generan desde `assets/` con `npx capacitor-assets generate --android`.
+
 ## Créditos
 
 - Datos: API de la app MáisBus (TUSSA).
