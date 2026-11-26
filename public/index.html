@@ -324,8 +324,12 @@ details.alert .prose{background:none;padding:0 20px 18px;margin:0;color:var(--on
 .navbar a.on .ms{font-variation-settings:"FILL" 1,"wght" 600;color:var(--on-secondary-container);animation:navpop var(--d-b) var(--ease-b)}
 .navbar a:active .ind::before{transform:scaleX(.9) scaleY(.85)}
 @keyframes navpop{0%{transform:scale(.6) rotate(-20deg)}}
-.navbar .dot{position:absolute;top:-2px;right:10px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--error);color:var(--surface);
-  font-size:11px;line-height:16px;font-weight:800;text-align:center;animation:pop var(--d-b) var(--ease-b) both .8s}
+/* badge grande M3: anclado arriba a la derecha del icono, con borde del color de la barra */
+.navbar a{overflow:visible}
+.navbar .dot{position:absolute;top:1px;left:calc(50% + 5px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--error);color:var(--surface);
+  font-size:11px;line-height:18px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums;z-index:1;
+  box-shadow:0 0 0 2px var(--sc);animation:pop var(--d-b) var(--ease-b) both .8s}
+.navbar a.on .dot{box-shadow:0 0 0 2px var(--secondary-container)}
 
 footer{max-width:720px;margin:28px auto 0;padding:0 20px;font-size:12px;color:var(--on-surface-variant);text-align:center}
 body.mapmode footer{display:none}
@@ -441,6 +445,79 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
 .minchip.soon:not(.on){opacity:.5}
 .hint{margin:12px 4px 0;min-height:40px}
 
+/* mini reproductor del aviso activo (tipo "isla" inferior) */
+.mini{position:fixed;left:12px;right:12px;bottom:calc(var(--navbar-h) + 10px);z-index:27;max-width:696px;margin:0 auto;
+  border-radius:24px;overflow:hidden;isolation:isolate;color:var(--on-surface);
+  background:color-mix(in srgb,var(--c,#006b5a) 26%,var(--sc-highest));
+  box-shadow:0 8px 24px rgba(0,0,0,.24),0 2px 6px rgba(0,0,0,.18);
+  transform:translateY(calc(100% + 48px)) scale(.86);opacity:0;pointer-events:none;
+  transition:transform var(--d-b) var(--ease-b),opacity .25s,border-radius var(--d-b) var(--ease-b),background .6s,
+    left var(--d-b) var(--ease-b),right var(--d-b) var(--ease-b),bottom var(--d-b) var(--ease-b),box-shadow .4s}
+.mini.show{transform:none;opacity:1;pointer-events:auto}
+.mini.show:not(.expanded):active{transform:scale(.96)}
+.mini.leaving,body.sheet-open .mini.show{transform:translateY(calc(100% + 48px)) scale(.86);opacity:0;pointer-events:none}
+.mini:active{border-radius:32px}
+/* Rejilla de 16 px: insignia, textos, minutos y ✕ alineados con la barra ondulada de abajo */
+.mini .mrow{display:flex;align-items:center;gap:14px;padding:14px 8px 0 16px;cursor:pointer}
+.mini .badge.m{width:44px;height:44px;font-size:15px;transition:clip-path var(--d-b) var(--ease-b),transform var(--d-b) var(--ease-b)}
+.mini.near .badge.m{clip-path:var(--shape-c9);animation:spin 8s linear infinite}
+.mini .mt{flex:1;min-width:0}
+.mini .t1{font-size:15px;font-weight:700;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini .t2{font-size:13px;line-height:18px;color:var(--on-surface-variant);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini .more{display:inline-block;font-size:11px;font-weight:800;padding:0 7px;border-radius:999px;background:var(--c);color:var(--oc);margin-left:6px;vertical-align:1px}
+.mini .big{display:flex;align-items:baseline;gap:3px;font-variant-numeric:tabular-nums;line-height:1}
+.mini .big b{font-size:28px;font-weight:850;font-variation-settings:"wdth" 40}
+.mini .big small{font-size:12px;font-weight:700;color:var(--on-surface-variant)}
+/* el icono ✕ queda a 16 px del borde derecho, igual que el final de la barra */
+.mini .iconbtn{width:40px;height:40px;color:var(--on-surface-variant);margin-left:-2px}
+.mini .mprog{display:flex;align-items:center;gap:6px;height:12px;box-sizing:content-box;padding:12px 16px 14px}
+.mini .pa{height:12px;overflow:hidden;flex:none;width:max(14px,calc((100% - 22px) * var(--p,0)));transition:width 1.4s var(--ease-b)}
+.mini .pa svg{display:block;height:12px;width:1800px;animation:wave 1s linear infinite}
+.mini .pa path{fill:none;stroke:var(--c);stroke-width:3.5;stroke-linecap:round}
+.mini .pt{flex:1;height:4px;border-radius:2px;background:color-mix(in srgb,var(--c) 30%,transparent)}
+.mini .pd{width:4px;height:4px;border-radius:2px;background:var(--c);flex:none}
+.mini.unknown .pa{opacity:.45}
+@media (prefers-color-scheme:dark){.mini .pa path{stroke:color-mix(in srgb,var(--c) 75%,#fff)}}
+/* ---- expansión tipo Dynamic Island ---- */
+.mini-scrim{position:fixed;inset:0;z-index:26;background:rgba(0,0,0,.4);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  opacity:0;pointer-events:none;transition:opacity .35s var(--ease-s)}
+body.mini-open .mini-scrim{opacity:1;pointer-events:auto}
+.mini.expanded{left:8px;right:8px;bottom:calc(var(--navbar-h) + 8px);border-radius:40px;
+  background:color-mix(in srgb,var(--c,#006b5a) 32%,var(--sc-highest));
+  box-shadow:0 20px 56px rgba(0,0,0,.45),0 4px 14px rgba(0,0,0,.25)}
+.mini.expanded:active{border-radius:40px}
+.mexp{display:grid;grid-template-rows:0fr;transition:grid-template-rows var(--d-b) var(--ease-b)}
+.mexp-in{overflow:hidden;min-height:0;opacity:0;filter:blur(12px);transform:scale(.9) translateY(-8px);
+  transition:opacity .2s var(--ease-s),filter .3s var(--ease-s),transform var(--d-b) var(--ease-b)}
+.mini.expanded .mexp{grid-template-rows:1fr}
+.mini.expanded .mexp-in{opacity:1;filter:none;transform:none;transition-delay:.07s}
+.mini.expanded .mrow{padding:18px 8px 0 20px}
+.mini.expanded .badge.m{width:52px;height:52px;font-size:17px}
+.mini .mrow .big,.mini #mini-x{transition:opacity .2s,transform var(--d-b) var(--ease-b)}
+.mini.expanded .mrow .big,.mini.expanded #mini-x{position:absolute;right:16px;opacity:0;transform:scale(.4);pointer-events:none}
+.mx-top{display:flex;align-items:flex-end;gap:12px;padding:16px 20px 0}
+.mx-txt{flex:1;min-width:0}
+.mx-label{font-size:14px;font-weight:700;color:var(--on-surface-variant)}
+.mx-dest{font-size:20px;line-height:25px;font-weight:700;font-variation-settings:"wdth" 105;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mx-min{display:flex;align-items:baseline;gap:4px;line-height:.82;font-variant-numeric:tabular-nums}
+.mx-min b{font-size:68px;font-weight:850;font-variation-settings:"wdth" 25,"opsz" 144;letter-spacing:-1.5px}
+.mx-min small{font-size:15px;font-weight:700;color:var(--on-surface-variant)}
+.mx-eta{display:flex;align-items:center;gap:6px;padding:10px 20px 0;font-size:14px;color:var(--on-surface-variant)}
+.mx-eta b{color:var(--on-surface)}
+.mini.expanded .mprog{padding:18px 20px 8px;height:16px}
+.mini.expanded .pa,.mini.expanded .pa svg{height:16px}
+.mini.expanded .pt{height:6px;border-radius:3px}
+.mini.expanded .pd{width:6px;height:6px;border-radius:3px}
+.mx-ends{display:flex;justify-content:space-between;padding:0 20px;font-size:12px;font-weight:700;color:var(--on-surface-variant)}
+.mx-btns{display:flex;gap:8px;padding:16px 16px 18px}
+.mx-btns .btn{flex:1;justify-content:center}
+.mx-btns .btn:active{flex-grow:1.4}
+.mx-go{background:var(--c);color:var(--oc)}
+body.has-mini{padding-bottom:calc(var(--navbar-h) + 112px)}
+body.has-mini .fab,body.has-mini .snack{bottom:calc(var(--navbar-h) + 102px)}
+body.has-mini .mapfabs,body.has-mini .mapcount{bottom:104px}
+
 /* snackbar */
 .snack{position:fixed;left:50%;bottom:calc(var(--navbar-h) + 16px);z-index:40;transform:translate(-50%,40px) scale(.85);opacity:0;visibility:hidden;
   pointer-events:none;display:flex;align-items:center;gap:10px;
@@ -467,13 +544,14 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
 <footer>Web no oficial · datos en tiempo real de la API de MáisBus (TUSSA) · mapa © OpenStreetMap</footer>
 
 <div class="sheet" id="sheet" aria-live="polite"><div class="handle"></div><div id="sheetbody"></div></div>
+<div class="mini" id="mini" role="status" aria-live="polite"></div>
 <div class="snack" id="snack"><span class="ms fill">check_circle</span><span id="snacktxt"></span></div>
 
 <nav class="navbar"><div class="wrap">
-  <a href="#/" data-tab="inicio" class="rip"><span class="ind"><span class="ms">star</span></span>Favoritas</a>
-  <a href="#/mapa" data-tab="mapa" class="rip"><span class="ind"><span class="ms">map</span></span>Mapa</a>
-  <a href="#/lineas" data-tab="lineas" class="rip"><span class="ind"><span class="ms">directions_bus</span></span>Líneas</a>
-  <a href="#/avisos" data-tab="avisos" class="rip"><span class="ind"><span class="ms">campaign</span><span id="badge"></span></span>Avisos</a>
+  <a href="#/" data-tab="inicio"><span class="ind"><span class="ms">star</span></span>Favoritas</a>
+  <a href="#/mapa" data-tab="mapa"><span class="ind"><span class="ms">map</span></span>Mapa</a>
+  <a href="#/lineas" data-tab="lineas"><span class="ind"><span class="ms">directions_bus</span></span>Líneas</a>
+  <a href="#/avisos" data-tab="avisos"><span class="ind"><span class="ms">campaign</span><span id="badge"></span></span>Avisos</a>
 </div></nav>
 
 <script>
@@ -1071,12 +1149,123 @@ function openAlertSheet(p, l) {
       });
       closeSheet();
       snack(`Te avisaré cuando el ${l.sinoptico} esté a ${sel} min`, "notifications_active");
-      setTimeout(refreshAlertsSlot, 300);
+      setTimeout(() => { refreshAlertsSlot(); updateMini(); }, 300);
     } catch (err) {
       btn.disabled = false;
       snack(/PERMISSION/i.test(err.code || err.message) ? "Activa las notificaciones para poder avisarte" : "No se pudo crear el aviso", "notifications_off");
     }
   };
+}
+
+/* ---------- mini reproductor: el aviso más próximo, flotando sobre la barra inferior ---------- */
+const $mini = document.getElementById("mini");
+let miniAlert = null;
+function buildMini() {
+  $mini.innerHTML = `
+    <div class="mrow" id="mini-open">
+      <span class="badge m" id="mini-badge"></span>
+      <div class="mt"><div class="t1" id="mini-t1"></div><div class="t2" id="mini-t2"></div></div>
+      <div class="big" id="mini-big"></div>
+      <button class="iconbtn" id="mini-x" title="Cancelar aviso" aria-label="Cancelar aviso"><span class="ms">close</span></button>
+    </div>
+    <div class="mexp" aria-hidden="true"><div class="mexp-in">
+      <div class="mx-top">
+        <div class="mx-txt"><div class="mx-label" id="mini-xlabel"></div><div class="mx-dest" id="mini-xdest"></div></div>
+        <div class="mx-min" id="mini-xmin"></div>
+      </div>
+      <div class="mx-eta" id="mini-xeta"></div>
+    </div></div>
+    <div class="mprog" aria-hidden="true"><div class="pa">${WAVE}</div><div class="pt"></div><div class="pd"></div></div>
+    <div class="mexp"><div class="mexp-in">
+      <div class="mx-ends"><span id="mini-xnow"></span><span id="mini-xat"></span></div>
+      <div class="mx-btns">
+        <button class="btn mx-go" data-mini-go><span class="ms">schedule</span>Ver parada</button>
+        <button class="btn outlined mx-cancel" data-mini-cancel><span class="ms">notifications_off</span>Cancelar aviso</button>
+      </div>
+    </div></div>`;
+}
+/* expansión tipo Dynamic Island */
+const $scrim = document.createElement("div");
+$scrim.className = "mini-scrim";
+document.body.appendChild($scrim);
+function setMiniExpanded(on) {
+  if (on === $mini.classList.contains("expanded")) return;
+  $mini.classList.toggle("expanded", on);
+  document.body.classList.toggle("mini-open", on);
+  $mini.querySelectorAll(".mexp").forEach(x => x.setAttribute("aria-hidden", on ? "false" : "true"));
+  navigator.vibrate?.(on ? 10 : 6);
+}
+$scrim.addEventListener("click", () => setMiniExpanded(false));
+window.addEventListener("hashchange", () => setMiniExpanded(false));
+document.addEventListener("keydown", e => { if (e.key === "Escape") setMiniExpanded(false); });
+async function updateMini() {
+  if (!BusAlerts) return;
+  const list = await activeAlerts();
+  if (!list.length) {
+    miniAlert = null;
+    setMiniExpanded(false);
+    $mini.classList.remove("show", "leaving");
+    document.body.classList.remove("has-mini");
+    return;
+  }
+  const near = m => (m < 0 ? 999 : m);
+  const a = [...list].sort((x, y) => near(x.last) - near(y.last))[0];
+  if (!$mini.firstElementChild) buildMini();
+  miniAlert = a;
+  const c = color(a.color), last = a.last;
+  // Progreso: de los minutos que faltaban al crear el aviso hasta los minutos del aviso
+  const start = Math.max(a.start > 0 ? a.start : 0, last, a.minutes + 1);
+  const p = last < 0 ? 1 : Math.max(0, Math.min(1, (start - last) / Math.max(1, start - a.minutes)));
+  $mini.style.setProperty("--c", c);
+  $mini.style.setProperty("--oc", onColor(c));
+  $mini.style.setProperty("--p", p.toFixed(3));
+  $mini.classList.toggle("unknown", last < 0);
+  $mini.classList.toggle("near", last >= 0 && last <= a.minutes + 2);
+  const b = document.getElementById("mini-badge");
+  b.textContent = a.line; b.style.cssText = `--c:${c};--oc:${onColor(c)}`;
+  document.getElementById("mini-t1").textContent = a.stopName;
+  document.getElementById("mini-t2").innerHTML = `${esc(a.line)} · te aviso a ${a.minutes} min${list.length > 1 ? `<span class="more">+${list.length - 1}</span>` : ""}`;
+  document.getElementById("mini-big").innerHTML = last < 0 ? `<b>…</b><small>buscando</small>`
+    : last === 0 ? `<b>Ya</b><small>llegando</small>` : `<b>${num("mini" + a.id, last)}</b><small>min</small>`;
+  // contenido expandido
+  document.getElementById("mini-xlabel").innerHTML = last < 0 ? `Buscando el próximo ${esc(a.line)}`
+    : last === 0 ? `El ${esc(a.line)} está llegando` : `El ${esc(a.line)} llega en`;
+  document.getElementById("mini-xdest").textContent = a.lineName || a.stopName;
+  document.getElementById("mini-xmin").innerHTML = last < 0 ? `<b>…</b>` : last === 0 ? `<b>Ya</b>` : `<b>${num("minix" + a.id, last)}</b><small>min</small>`;
+  const eta = last >= 0 ? new Date(Date.now() + last * 60000).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" }) : null;
+  document.getElementById("mini-xeta").innerHTML = `<span class="ms" style="font-size:18px">location_on</span>${esc(a.stopName)}${eta ? ` · hacia las <b>${eta}</b>` : ""}`;
+  document.getElementById("mini-xnow").textContent = last >= 0 ? `Ahora: ${last} min` : "Sin datos aún";
+  document.getElementById("mini-xat").innerHTML = `<span class="ms fill" style="font-size:14px;vertical-align:-2px">notifications_active</span> Aviso a ${a.minutes} min`;
+  if (!$mini.classList.contains("show")) {
+    $mini.classList.remove("leaving");
+    requestAnimationFrame(() => $mini.classList.add("show"));
+  }
+  document.body.classList.add("has-mini");
+}
+$mini.addEventListener("click", e => {
+  if (!miniAlert) return;
+  if (e.target.closest("#mini-x,[data-mini-cancel]")) {
+    const id = miniAlert.id;
+    setMiniExpanded(false);
+    $mini.classList.add("leaving");
+    navigator.vibrate?.(8);
+    BusAlerts.cancel({ id }).then(() => {
+      snack("Aviso cancelado", "notifications_off");
+      setTimeout(() => { updateMini(); refreshAlertsSlot(); }, 450);
+    });
+    return;
+  }
+  if (e.target.closest("[data-mini-go]")) {
+    setMiniExpanded(false);
+    location.hash = "#/parada/" + miniAlert.stopId;
+    return;
+  }
+  setMiniExpanded(!$mini.classList.contains("expanded"));
+});
+if (BusAlerts) {
+  updateMini();
+  setInterval(() => { if (!document.hidden) updateMini(); }, 5000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) updateMini(); });
 }
 
 // Captura: estos botones viven dentro de enlaces <a>, así que se intercepta el clic antes
@@ -1094,7 +1283,7 @@ document.addEventListener("click", e => {
     c.closest(".alertrow")?.classList.add("leaving");
     BusAlerts.cancel({ id: c.dataset.cancelAlert }).then(() => {
       snack("Aviso cancelado", "notifications_off");
-      setTimeout(refreshAlertsSlot, 400);
+      setTimeout(() => { refreshAlertsSlot(); updateMini(); }, 400);
     });
   }
 }, true);

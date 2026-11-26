@@ -32,6 +32,16 @@ import org.json.JSONObject;
 )
 public class BusAlertsPlugin extends Plugin {
 
+    /** Al abrir la app: si hay avisos guardados pero el servicio no corre (p. ej. tras actualizar), reanudarlo. */
+    @Override
+    public void load() {
+        Context ctx = getContext();
+        if (BusAlertService.load(ctx).length() == 0) return;
+        try {
+            ContextCompat.startForegroundService(ctx, new Intent(ctx, BusAlertService.class));
+        } catch (IllegalStateException ignored) { }
+    }
+
     @PluginMethod
     public void start(PluginCall call) {
         if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
@@ -69,6 +79,7 @@ public class BusAlertsPlugin extends Plugin {
             a.put("minutes", minutes);
             a.put("created", System.currentTimeMillis());
             a.put("last", call.getInt("current", -1));
+            a.put("start", call.getInt("current", -1)); // minutos al crear el aviso (para la barra de progreso)
 
             String api = call.getString("apiBase");
             if (api != null && api.startsWith("https://")) BusAlertService.prefs(ctx).edit().putString("api", api).apply();
