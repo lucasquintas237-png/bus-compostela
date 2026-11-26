@@ -432,7 +432,10 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
 .sheet .sloader .loader{width:44px;height:44px}.sheet .sloader .loader i{width:30px;height:30px}
 
 /* avisos de llegada */
-.alertbtn{width:100%;justify-content:center;margin-top:10px;height:52px;border-radius:var(--r-l)}
+.herobtns{display:flex;gap:8px;margin-top:10px}
+.herobtns .btn{flex:1 1 0;justify-content:center;height:52px;border-radius:var(--r-l);transition:flex-grow var(--d-f) var(--ease-f),border-radius var(--d-f) var(--ease-f)}
+.herobtns .btn:active{flex-grow:1.4;border-radius:var(--r-xl)}
+.alertbtn{justify-content:center}
 .alertbtn .ms,.bellbtn .ms{animation:ring 3.2s ease-in-out infinite;transform-origin:50% 15%}
 .bellbtn{width:40px;height:40px;color:var(--primary);margin-right:-6px}
 @keyframes ring{0%,55%,100%{transform:none}5%{transform:rotate(20deg)}10%{transform:rotate(-17deg)}15%{transform:rotate(13deg)}
@@ -578,6 +581,24 @@ body.navmode .mapfabs{bottom:calc(var(--navpanel-h,180px) + 24px)}
 .nav-recenter{position:absolute;z-index:560;right:16px;top:calc(var(--navcard-h,150px) + 24px);opacity:0;transform:scale(.4);pointer-events:none;
   transition:opacity .2s,transform var(--d-b) var(--ease-b);animation:none}
 .nav-recenter.show{opacity:1;transform:none;pointer-events:auto}
+
+/* ¿dónde va el bus? */
+.trackcard{background:var(--c);color:var(--oc)}
+.bus-wrap{background:none!important;border:0!important}
+.busmk{width:46px;height:46px;display:grid;place-items:center;background:var(--c);color:var(--oc);clip-path:var(--shape-c9);
+  filter:drop-shadow(0 3px 6px rgba(0,0,0,.35));animation:pinpop .7s var(--ease-b) both,busbob 1.4s ease-in-out .7s infinite}
+.busmk .ms{font-size:26px}
+@keyframes busbob{50%{transform:translateY(-4px) rotate(-5deg)}}
+.leaflet-marker-icon.bus-wrap{transition:transform 1.2s var(--ease-b)}
+.leaflet-zoom-anim .leaflet-marker-icon.bus-wrap,.leaflet-dragging .leaflet-marker-icon.bus-wrap{transition:none}
+.tp-list{position:relative;max-height:min(34vh,260px);overflow:auto;margin-top:10px}
+.tp-row{gap:12px;padding:7px 10px}
+.tp-row .tp-dot{width:12px;height:12px;border-radius:50%;flex:none;background:var(--sc-highest);box-shadow:0 0 0 3px var(--sc-low);position:relative;z-index:1}
+.tp-row:not(:last-child) .tp-dot::after{content:"";position:absolute;left:4px;top:12px;width:4px;height:26px;background:var(--outline-variant);border-radius:2px}
+.tp-row.here .tp-dot{background:var(--primary);animation:pulse 1.4s var(--ease-s) infinite;color:var(--primary)}
+.tp-row.here .n{font-weight:800}
+.tp-row.mine{background:var(--primary-container);color:var(--on-primary-container)}
+.tp-row.mine .tp-dot{background:var(--on-primary-container)}
 
 /* ajustes */
 .setgroup{display:flex;flex-direction:column;gap:2px}
@@ -1004,7 +1025,7 @@ async function vParada(id, lineaFiltro) {
         <div class="mins"><span class="display">${mins(first, "h" + first.id)}</span><span class="unit">${first.minutosProximoPaso <= 0 ? "" : "min"}</span></div>
         <div class="dest">${esc(first.nombre)}</div>
         <div class="bustrack"><div class="road">${WAVE}</div><span class="bus" style="--x:${x}"><span class="ms fill" style="font-size:22px">directions_bus</span></span><span class="ms fill stop">location_on</span></div>
-      </a>${BusAlerts && first.minutosProximoPaso > 1 ? `<button class="btn tonal alertbtn" data-alert="${first.id}"><span class="ms">notifications</span>Avisarme cuando llegue el ${esc(first.sinoptico)}</button>` : ""}`
+      </a><div class="herobtns">${first.minutosProximoPaso > 0 ? `<a class="btn tonal" href="#/mapa/bus/${p.id}/${first.id}"><span class="ms">share_location</span>Ver dónde va</a>` : ""}${BusAlerts && first.minutosProximoPaso > 1 ? `<button class="btn tonal alertbtn" data-alert="${first.id}"><span class="ms">notifications</span>Avisarme</button>` : ""}</div>`
       : state("bedtime", "Ahora mismo no hay buses previstos en esta parada.");
     const after = rest.length ? `<div class="overline"><span class="ms" style="font-size:20px">schedule</span>Después</div>` + group(rest.map(l => `
         <a class="item" href="#/linea/${l.id}">${badge(l, "m")}
@@ -1241,6 +1262,117 @@ async function vMapa(mode, a, b) {
     const s = stops.find(x => x.id == a);
     if (s) startNav(L, s, tok, C); else snack("No encuentro esa parada", "error");
   }
+  else if (mode === "bus") {
+    const s = stops.find(x => x.id == a);
+    if (s) startBusTrack(L, s, +b, tok, C, lineas); else snack("No encuentro esa parada", "error");
+  }
+}
+
+/* =====================================================================
+   ¿Dónde va el bus? Posición ESTIMADA a partir de los tiempos de llegada
+   (TUSSA no publica el GPS de los buses). Desde tu parada se va hacia atrás
+   por paradas cercanas de la misma línea a las que el bus llega un poco antes,
+   hasta la parada a la que está llegando ahora.
+   ===================================================================== */
+const lineStopsCache = {};
+async function lineStops(lineId) {
+  if (lineStopsCache[lineId]) return lineStopsCache[lineId];
+  const tr = await api(`/lineas/${lineId}/trayectos`);
+  const map = new Map();
+  for (const t of tr) for (const p of await api(`/trayectos/${t.id}/paradas`))
+    if (p.coordenadas) map.set(p.id, { id: p.id, nombre: p.nombre, lat: p.coordenadas.latitud, lon: p.coordenadas.longitud });
+  return lineStopsCache[lineId] = [...map.values()];
+}
+async function estimateBus(stopId, lineId) {
+  const all = await lineStops(lineId);
+  const target = all.find(s => s.id == stopId);
+  if (!target) throw new Error("La parada no está en el recorrido de esa línea");
+  const pt = s => [s.lat, s.lon];
+  const p0 = await api(`/lineas/${lineId}/parada/${stopId}`);
+  const l0 = (p0.lineas || []).find(x => x.id == lineId);
+  if (!l0) return { target, eta: null, chain: [target] };
+  const m = l0.minutosProximoPaso;
+  // solo paradas a las que el bus pudo pasar en esos minutos (≈ 450 m/min en ciudad)
+  const radius = Math.min(6500, (m + 2) * 450 + 500);
+  const cand = all.filter(s => s.id != stopId && haversine(pt(s), pt(target)) < radius).map(s => ({ ...s, eta: undefined }));
+  const queue = [...cand];
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (queue.length) {
+      const s = queue.shift();
+      try { const p = await api(`/lineas/${lineId}/parada/${s.id}`); const l = (p.lineas || []).find(x => x.id == lineId); s.eta = l ? l.minutosProximoPaso : null; }
+      catch { s.eta = null; }
+    }
+  }));
+  const t = { ...target, eta: m };
+  const chain = [t], used = new Set([t.id]);
+  let cur = t;
+  while (cur.eta > 0) {
+    const prevs = cand.filter(s => !used.has(s.id) && s.eta != null && s.eta < cur.eta && s.eta >= cur.eta - 5 && haversine(pt(s), pt(cur)) < 1500);
+    if (!prevs.length) break;
+    prevs.sort((a, b) => haversine(pt(a), pt(cur)) - haversine(pt(b), pt(cur)));
+    cur = prevs[0]; used.add(cur.id); chain.push(cur);
+  }
+  chain.reverse(); // del bus hacia tu parada
+  return { target: t, eta: m, chain, line: l0 };
+}
+
+function startBusTrack(L, stop, lineId, tok, C, lineas) {
+  document.body.classList.add("navmode", "trackmode");
+  closeSheet();
+  const ln = lineas.find(x => x.id == lineId) || { sinoptico: "Bus", estilo: C.primary };
+  const lc = color(ln.estilo), loc = onColor(lc);
+  const wrap = document.querySelector(".mapwrap");
+  wrap.insertAdjacentHTML("beforeend", `
+    <div class="navcard trackcard" id="navcard" style="--c:${lc};--oc:${loc}">
+      <div class="nc-main"><span class="nc-icon"><span class="ms">directions_bus</span></span>
+        <div class="nc-txt"><div class="nc-dist" id="tc-title">Buscando el ${esc(ln.sinoptico)}…</div><div class="nc-instr" id="tc-sub">Calculando a partir de los tiempos de llegada</div></div></div>
+      <div class="nc-foot"><span class="ms" style="font-size:18px">info</span><span>Posición estimada · TUSSA no publica el GPS</span>
+        <button class="nc-close" id="nc-close"><span class="ms">close</span>Salir</button></div>
+    </div>
+    <div class="navpanel" id="navpanel">
+      <div class="np-head"><span class="badge m" style="--c:${lc};--oc:${loc}">${esc(ln.sinoptico)}</span>
+        <div style="flex:1;min-width:0"><div class="title-m np-name">Hacia ${esc(stop.nombre)}</div><div class="body-m" id="tp-sub">…</div></div>
+        <button class="iconbtn" id="tp-refresh" title="Actualizar"><span class="ms">refresh</span></button></div>
+      <div class="np-list tp-list" id="tp-list"></div>
+    </div>`);
+  document.documentElement.style.setProperty("--navcard-h", document.getElementById("navcard").offsetHeight + "px");
+  document.getElementById("nc-close").onclick = () => { location.hash = "#/parada/" + stop.id; };
+
+  const dest = [stop.lat, stop.lon];
+  L.marker(dest, { icon: L.divIcon({ className: "pin-wrap", html: '<div class="pin"><span class="ms fill">signpost</span></div><div class="pin-tail"></div>', iconSize: [52, 64], iconAnchor: [26, 62] }), zIndexOffset: 1000 }).addTo(map);
+  const casing = L.polyline([], { color: C.surface, weight: 10, opacity: .9, lineCap: "round", lineJoin: "round", interactive: false }).addTo(map);
+  const route = L.polyline([], { color: lc, weight: 6, lineCap: "round", lineJoin: "round", interactive: false }).addTo(map);
+  const dots = L.layerGroup().addTo(map);
+  let busMarker = null, first = true;
+
+  async function update() {
+    const btn = document.getElementById("tp-refresh"); btn?.classList.remove("spin"); void btn?.offsetWidth; btn?.classList.add("spin");
+    let res;
+    try { res = await estimateBus(stop.id, lineId); } catch (e) { if (tok === routeToken) document.getElementById("tc-sub").textContent = e.message; return; }
+    if (tok !== routeToken) return;
+    const { chain, eta } = res;
+    const title = document.getElementById("tc-title"), sub = document.getElementById("tc-sub");
+    if (eta == null) { title.textContent = `No hay ${ln.sinoptico} previsto`; sub.textContent = "Ahora mismo no viene ningún bus de esta línea"; document.getElementById("tp-list").innerHTML = ""; return; }
+    const bus = chain[0], n = chain.length - 1;
+    const lls = chain.map(s => [s.lat, s.lon]);
+    casing.setLatLngs(lls); route.setLatLngs(lls);
+    dots.clearLayers();
+    chain.slice(1, -1).forEach(s => L.circleMarker([s.lat, s.lon], { radius: 5, weight: 2, color: C.surface, fillColor: lc, fillOpacity: 1, interactive: false }).addTo(dots));
+    // el bus: en la parada a la que está llegando (si faltan minutos, un poco antes, hacia la anterior no conocida)
+    const ll = [bus.lat, bus.lon];
+    if (busMarker) busMarker.setLatLng(ll);
+    else busMarker = L.marker(ll, { icon: L.divIcon({ className: "bus-wrap", html: `<div class="busmk" style="--c:${lc};--oc:${loc}"><span class="ms fill">directions_bus</span></div>`, iconSize: [46, 46], iconAnchor: [23, 23] }), zIndexOffset: 1100 }).addTo(map);
+    title.textContent = n === 0 ? `El ${ln.sinoptico} está llegando a tu parada` : `≈ ${bus.eta <= 0 ? "Llegando a" : "Cerca de"} ${bus.nombre}`;
+    sub.innerHTML = n === 0 ? "Sal ya hacia la parada" : `A <b>${n} parada${n === 1 ? "" : "s"}</b> de la tuya · llega en <b>${eta} min</b>`;
+    document.getElementById("tp-sub").textContent = `Actualizado ${hhmm()} · se actualiza solo`;
+    document.getElementById("tp-list").innerHTML = chain.map((s, i) => `<div class="np-row tp-row${i === 0 ? " here" : ""}${i === n ? " mine" : ""}" style="--i:${i}">
+        <span class="tp-dot"></span><span class="n">${esc(s.nombre)}</span><b>${s.eta <= 0 ? "ya" : s.eta + "′"}</b></div>`).join("");
+    document.documentElement.style.setProperty("--navpanel-h", document.getElementById("navpanel").offsetHeight + "px");
+    if (first) { first = false; map.fitBounds(L.latLngBounds(lls.length > 1 ? lls : [ll, dest]).pad(.35), { maxZoom: 16 }); }
+  }
+  document.getElementById("tp-refresh").onclick = update;
+  update();
+  navTimer = setInterval(update, Math.max(REFRESH_MS, 30000));
 }
 
 /* =====================================================================
@@ -1250,7 +1382,7 @@ let navWatch = null, navTimer = null;
 function stopNav() {
   if (navWatch != null && navigator.geolocation) navigator.geolocation.clearWatch(navWatch);
   navWatch = null; clearInterval(navTimer); navTimer = null;
-  document.body.classList.remove("navmode");
+  document.body.classList.remove("navmode", "trackmode");
 }
 const haversine = (a, b) => {
   const R = 6371000, toR = Math.PI / 180;
@@ -1874,7 +2006,7 @@ async function route() {
   stopNav();
   if (map) { map.remove(); map = null; }
   document.body.classList.remove("mapmode");
-  const [r, a, b] = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  const [r, a, b, c] = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
   const myTok = routeToken;
   const tab = { parada: "inicio", buscar: "inicio", cerca: "mapa", mapa: "mapa", lineas: "lineas", linea: "lineas", avisos: "avisos" }[r] || "inicio";
   document.querySelectorAll(".navbar a").forEach(x => x.classList.toggle("on", x.dataset.tab === tab));
@@ -1885,6 +2017,7 @@ async function route() {
     else if (r === "buscar" && a) await vBuscar(a);
     else if (r === "mapa") {
       if (a === "linea" || a === "parada" || a === "ir") await vMapa(a, b);
+      else if (a === "bus" && b && c) await vMapa("bus", b, c);
       else if (a && a.startsWith("@")) await vMapa("at", a.slice(1), b);
       else await vMapa();
     }
