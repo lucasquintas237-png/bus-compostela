@@ -1,0 +1,13 @@
+{
+  "name": "bus-compostela",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Web no oficial con tiempos en tiempo real de los buses urbanos de Santiago de Compostela, desplegada en Cloudflare Workers",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

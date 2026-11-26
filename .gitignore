@@ -1,0 +1,6 @@
+node_modules/
+.wrangler/
+.dev.vars
+*.apk
+__pycache__/
+.DS_Store
