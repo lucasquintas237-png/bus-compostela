@@ -54,6 +54,9 @@ html,body{margin:0}
 body{font-family:var(--font);font-size:16px;line-height:1.5;letter-spacing:.1px;background:var(--surface);color:var(--on-surface);
   padding-bottom:calc(var(--navbar-h) + 24px);min-height:100vh;overflow-x:hidden}
 a{color:inherit;text-decoration:none}
+/* sin resalte rectangular ni menú del sistema al mantener pulsado (rompía las formas redondeadas) */
+a,button,.item,.favcard,.shape,.mini,.hero,.pill,.mchip,.minchip,.leaflet-container{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
+img{-webkit-user-drag:none}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
 .ms{font-family:"Material Symbols Rounded";font-weight:normal;font-style:normal;font-size:24px;line-height:1;display:inline-block;
   white-space:nowrap;direction:ltr;-webkit-font-smoothing:antialiased;user-select:none;flex:none;
@@ -383,6 +386,8 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
   animation:pinpop .7s var(--ease-b) both,blobmorph 5s ease-in-out .7s infinite alternate;filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))}
 .pin .ms{font-size:26px}
 @keyframes pinpop{from{transform:translateY(-40px) scale(.2) rotate(-90deg);opacity:0}}
+.pin.pin-out{animation:pinout .25s var(--ease-s) forwards}
+@keyframes pinout{to{transform:translateY(16px) scale(.2);opacity:0}}
 .pin-tail{width:4px;height:10px;margin:-2px auto 0;background:var(--primary);border-radius:0 0 4px 4px}
 .me-wrap{background:none!important;border:0!important}
 .me{width:20px;height:20px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 0 rgba(26,115,232,.5);animation:mepulse 1.8s ease-out infinite}
@@ -668,6 +673,8 @@ const BusAlerts = IN_APP
   ? (window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin("BusAlerts") : (window.Capacitor.Plugins || {}).BusAlerts) || null
   : null;
 let currentStop = null;
+// En la app no tiene sentido el menú contextual del navegador (abrir/copiar enlace) al mantener pulsado
+if (IN_APP) document.addEventListener("contextmenu", e => { if (!e.target.closest("input,textarea")) e.preventDefault(); });
 let useProxy = IN_APP || location.protocol !== "file:";
 function proxyUrl(path, body) {
   if (body !== undefined) {
@@ -1062,6 +1069,14 @@ async function vMapa(mode, a, b) {
     }, () => snack("No se pudo obtener tu ubicación", "location_off"), { enableHighAccuracy: true, timeout: 12000 });
   };
 
+  // al cerrar la hoja (tocar el mapa, ✕ o arrastrar) se quita el pin con animación
+  sheetCloseHook = () => {
+    if (!pin) return;
+    const old = pin; pin = null; selected = null;
+    const el = old.getElement()?.querySelector(".pin");
+    if (el && !reduced) { el.classList.add("pin-out"); setTimeout(() => old.remove(), 260); } else old.remove();
+  };
+
   function select(s, fly) {
     selected = s;
     if (pin) pin.remove();
@@ -1294,9 +1309,11 @@ async function openSheet(s) {
   await load();
   sheetTimer = setInterval(load, REFRESH_MS);
 }
+let sheetCloseHook = null; // el mapa lo usa para quitar el pin de la parada seleccionada
 function closeSheet() {
   clearInterval(sheetTimer); sheetStop = null;
   $sheet.classList.remove("open"); document.body.classList.remove("sheet-open");
+  if (sheetCloseHook) sheetCloseHook();
 }
 
 /* =====================================================================
@@ -1570,6 +1587,7 @@ async function route() {
   clearInterval(timer); timer = null; manualRefresh = null; routeToken++; prevMins = {};
   $fab.innerHTML = "";
   closeSheet();
+  sheetCloseHook = null;
   stopNav();
   if (map) { map.remove(); map = null; }
   document.body.classList.remove("mapmode");
