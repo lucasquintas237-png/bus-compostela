@@ -2,8 +2,11 @@ package app.buscompostela.santiago;
 
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.JSArray;
@@ -111,6 +114,75 @@ public class BusAlertsPlugin extends Plugin {
             BusAlertService.removeStored(ctx, id);
         }
         call.resolve();
+    }
+
+    // ---------- ajustes ----------
+
+    /** Paleta Material You del sistema (Android 12+): tonos accent1-3 y neutral1-2 como "#rrggbb". */
+    @PluginMethod
+    public void getSystemColors(PluginCall call) {
+        JSObject ret = new JSObject();
+        if (Build.VERSION.SDK_INT < 31) {
+            ret.put("supported", false);
+            call.resolve(ret);
+            return;
+        }
+        Context ctx = getContext();
+        String[] palettes = { "accent1", "accent2", "accent3", "neutral1", "neutral2" };
+        int[] tones = { 0, 10, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000 };
+        JSObject colors = new JSObject();
+        for (String p : palettes) {
+            for (int t : tones) {
+                int resId = ctx.getResources().getIdentifier("system_" + p + "_" + t, "color", "android");
+                if (resId == 0) continue;
+                int c = ContextCompat.getColor(ctx, resId);
+                colors.put(p + "_" + t, String.format("#%06X", 0xFFFFFF & c));
+            }
+        }
+        ret.put("supported", true);
+        ret.put("colors", colors);
+        call.resolve(ret);
+    }
+
+    /** Estado de las notificaciones: permitidas y si Android 16 deja mostrarlas como Live Update. */
+    @PluginMethod
+    public void getNotificationStatus(PluginCall call) {
+        Context ctx = getContext();
+        NotificationManagerCompat nm = NotificationManagerCompat.from(ctx);
+        JSObject ret = new JSObject();
+        ret.put("enabled", nm.areNotificationsEnabled());
+        ret.put("liveUpdatesSupported", Build.VERSION.SDK_INT >= 36);
+        boolean promoted = false;
+        try { promoted = Build.VERSION.SDK_INT >= 36 && nm.canPostPromotedNotifications(); } catch (Throwable ignored) { }
+        ret.put("liveUpdates", promoted);
+        call.resolve(ret);
+    }
+
+    /** Abre los ajustes de notificaciones de la app en Android. */
+    @PluginMethod
+    public void openNotificationSettings(PluginCall call) {
+        Context ctx = getContext();
+        Intent i;
+        if (Build.VERSION.SDK_INT >= 26) {
+            i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName());
+        } else {
+            i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.getPackageName()));
+        }
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { ctx.startActivity(i); call.resolve(); }
+        catch (Exception e) { call.reject("No se pudieron abrir los ajustes"); }
+    }
+
+    /** Versión de la app instalada. */
+    @PluginMethod
+    public void getAppInfo(PluginCall call) {
+        JSObject ret = new JSObject();
+        try {
+            android.content.pm.PackageInfo pi = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
+            ret.put("version", pi.versionName);
+        } catch (Exception e) { ret.put("version", "?"); }
+        ret.put("android", Build.VERSION.RELEASE);
+        call.resolve(ret);
     }
 
     // ---------- widget de favoritas ----------

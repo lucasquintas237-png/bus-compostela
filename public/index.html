@@ -3,8 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f5fbf7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f1513" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" id="metatheme" content="#f5fbf7">
+<script>
+/* Tema y movimiento según los ajustes guardados, antes de pintar nada (evita el parpadeo) */
+(function () {
+  var s = {}; try { s = JSON.parse(localStorage.getItem("ajustes") || "{}"); } catch (e) {}
+  var t = s.theme || "system";
+  var dark = t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+  var r = document.documentElement;
+  r.dataset.theme = dark ? "dark" : "light";
+  r.style.colorScheme = dark ? "dark" : "light";
+  if (s.motion === "reduced") r.classList.add("reduce-motion");
+  document.getElementById("metatheme").content = dark ? "#0f1513" : "#f5fbf7";
+})();
+</script>
 <title>Bus Compostela</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -34,8 +46,8 @@
   --font:"Roboto Flex",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --appbar-h:76px; --navbar-h:80px;
 }
-@media (prefers-color-scheme:dark){
-  :root{
+/* Tema oscuro: lo decide data-theme (ajuste "Sistema / Claro / Oscuro") */
+:root[data-theme="dark"]{
     --primary:#82d5bf; --on-primary:#00382e; --primary-container:#005143; --on-primary-container:#9ef2da;
     --secondary:#b1ccc3; --secondary-container:#334b44; --on-secondary-container:#cde8df;
     --tertiary:#a6cce3; --tertiary-container:#254b5e; --on-tertiary-container:#c4e7ff;
@@ -43,7 +55,6 @@
     --surface:#0f1513; --sc-lowest:#0a0f0e; --sc-low:#171d1b; --sc:#1b211f; --sc-high:#252b29; --sc-highest:#303634;
     --on-surface:#dee4e0; --on-surface-variant:#bfc9c4; --outline:#89938f; --outline-variant:#3f4946;
     --inverse-surface:#dee4e0; --inverse-on-surface:#2c3230; --inverse-primary:#006b5a;
-  }
 }
 
 /* =====================================================================
@@ -92,7 +103,8 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;paddin
 @keyframes rise{from{opacity:0;transform:translateY(28px) scale(.97)}}
 @keyframes pop{from{opacity:0;transform:scale(.4) rotate(-12deg)}}
 @keyframes spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after,::view-transition-group(*){animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){html:not(.full-motion) *,html:not(.full-motion) *::before,html:not(.full-motion) *::after,html:not(.full-motion)::view-transition-group(*){animation:none!important;transition:none!important}}
+html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after,html.reduce-motion::view-transition-group(*){animation:none!important;transition:none!important}
 
 /* =====================================================================
    top app bar + search + sugerencias
@@ -347,7 +359,7 @@ body.mapmode{padding-bottom:0;overflow:hidden}
 .leaflet-control-attribution{background:color-mix(in srgb,var(--surface) 80%,transparent)!important;color:var(--on-surface-variant)!important;
   border-radius:var(--r-s) 0 0 0;font-size:10px!important}
 .leaflet-control-attribution a{color:var(--primary)!important}
-@media (prefers-color-scheme:dark){.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.45)}}
+:root[data-theme="dark"] .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.45)}
 .mapchips{position:absolute;z-index:500;left:0;right:0;top:10px;display:flex;gap:8px;overflow-x:auto;padding:2px 16px 8px;scrollbar-width:none}
 .mapchips::-webkit-scrollbar{display:none}
 .mchip{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px 0 6px;border-radius:var(--r-s);flex:none;background:var(--sc-low);
@@ -483,7 +495,7 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
 .mini .pt{flex:1;height:4px;border-radius:2px;background:color-mix(in srgb,var(--c) 30%,transparent)}
 .mini .pd{width:4px;height:4px;border-radius:2px;background:var(--c);flex:none}
 .mini.unknown .pa{opacity:.45}
-@media (prefers-color-scheme:dark){.mini .pa path{stroke:color-mix(in srgb,var(--c) 75%,#fff)}}
+:root[data-theme="dark"] .mini .pa path{stroke:color-mix(in srgb,var(--c) 75%,#fff)}
 /* ---- expansión tipo Dynamic Island ---- */
 .mini-scrim{position:fixed;inset:0;z-index:26;background:rgba(0,0,0,.4);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
   opacity:0;pointer-events:none;transition:opacity .35s var(--ease-s)}
@@ -567,6 +579,58 @@ body.navmode .mapfabs{bottom:calc(var(--navpanel-h,180px) + 24px)}
   transition:opacity .2s,transform var(--d-b) var(--ease-b);animation:none}
 .nav-recenter.show{opacity:1;transform:none;pointer-events:auto}
 
+/* ajustes */
+.setgroup{display:flex;flex-direction:column;gap:2px}
+.setrow{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:14px 16px;background:var(--sc-low);border-radius:var(--r-xs);
+  text-align:left;width:100%;color:inherit;transition:border-radius var(--d-b) var(--ease-b),background .2s}
+.setrow:first-child{border-top-left-radius:var(--r-xl);border-top-right-radius:var(--r-xl)}
+.setrow:last-child{border-bottom-left-radius:var(--r-xl);border-bottom-right-radius:var(--r-xl)}
+.setrow .lead{width:40px;height:40px;display:grid;place-items:center;flex:none;background:var(--secondary-container);color:var(--on-secondary-container);
+  clip-path:var(--shape-c6);transition:clip-path var(--d-b) var(--ease-b),transform var(--d-b) var(--ease-b)}
+.setrow .lead .ms{font-size:22px}
+.setrow .txt{flex:1;min-width:0}
+.setrow .ctrl{flex-basis:100%;padding-left:54px}
+.setrow.act:hover{background:var(--sc-high);border-radius:var(--r-xl)}
+.setrow.act:hover .lead{clip-path:var(--shape-c12);transform:rotate(25deg)}
+.setrow.act:active{border-radius:var(--r-xxl)}
+.setrow.danger .lead{background:var(--error-container);color:var(--on-error-container)}
+.setrow.danger .title-m{color:var(--error)}
+.setrow.about .lead.logo{width:48px;height:48px;background:var(--primary);color:var(--on-primary);clip-path:var(--shape-c9)}
+.setrow.about .body-m{margin-top:4px}
+@media (max-width:420px){.setrow .ctrl{padding-left:0}}
+/* botón segmentado M3 (con check en el seleccionado) */
+.segbtn{display:flex;gap:2px;width:100%}
+.segbtn button{flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;height:44px;padding:0 10px;
+  background:var(--sc-high);color:var(--on-surface);font-size:14px;font-weight:650;border-radius:var(--r-s);white-space:nowrap;
+  transition:border-radius var(--d-b) var(--ease-b),background .2s,color .2s,flex-grow var(--d-f) var(--ease-f)}
+.segbtn button:first-child{border-radius:var(--r-full) var(--r-s) var(--r-s) var(--r-full)}
+.segbtn button:last-child{border-radius:var(--r-s) var(--r-full) var(--r-full) var(--r-s)}
+.segbtn button.on{background:var(--secondary-container);color:var(--on-secondary-container);border-radius:var(--r-full)}
+.segbtn button:active{flex-grow:1.3}
+.segbtn .ms{font-size:18px}
+.segbtn .chk{width:0;opacity:0;transform:scale(.3);transition:width var(--d-b) var(--ease-b),opacity .2s,transform var(--d-b) var(--ease-b)}
+.segbtn .on .chk{width:18px;opacity:1;transform:none}
+.segbtn .on .ic{display:none}
+.segbtn span:last-child{overflow:hidden;text-overflow:ellipsis}
+/* chips de elección */
+.choices{display:flex;flex-wrap:wrap;gap:8px}
+.choice{height:40px;min-width:56px;padding:0 14px;border-radius:var(--r-m);background:var(--sc-high);font-size:14px;font-weight:700;
+  font-variant-numeric:tabular-nums;transition:border-radius var(--d-b) var(--ease-b),background .2s,transform var(--d-f) var(--ease-f)}
+.choice.on{background:var(--primary);color:var(--on-primary);border-radius:var(--r-full)}
+.choice:active{transform:scale(.92)}
+/* interruptor M3 (el pulgar crece al activarse y al pulsar) */
+.switch{position:relative;width:52px;height:32px;flex:none;border-radius:16px;background:var(--sc-highest);
+  box-shadow:inset 0 0 0 2px var(--outline);transition:background .25s,box-shadow .25s}
+.switch .thumb{position:absolute;top:50%;left:16px;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--outline);
+  display:grid;place-items:center;transition:left var(--d-b) var(--ease-b),width var(--d-b) var(--ease-b),height var(--d-b) var(--ease-b),
+  margin var(--d-b) var(--ease-b),background .25s}
+.switch .thumb .ms{font-size:14px;opacity:0;color:var(--sc-highest);transition:opacity .2s}
+.switch.on{background:var(--primary);box-shadow:none}
+.switch.on .thumb{left:36px;width:24px;height:24px;margin:-12px 0 0 -12px;background:var(--on-primary)}
+.switch.on .thumb .ms{opacity:1;color:var(--primary)}
+.switch:active .thumb{width:28px;height:28px;margin:-14px 0 0 -14px}
+.switch:disabled{opacity:.38}
+
 /* snackbar */
 .snack{position:fixed;left:50%;bottom:calc(var(--navbar-h) + 16px);z-index:40;transform:translate(-50%,40px) scale(.85);opacity:0;visibility:hidden;
   pointer-events:none;display:flex;align-items:center;gap:10px;
@@ -583,6 +647,7 @@ body.navmode .mapfabs{bottom:calc(var(--navpanel-h,180px) + 24px)}
       <span class="ms">search</span>
       <input id="q" type="search" placeholder="Busca una parada o su número" enterkeyhint="search" aria-label="Buscar parada">
       <button type="button" class="iconbtn rip" id="locate" title="Paradas cerca de mí"><span class="ms">my_location</span></button>
+      <a class="iconbtn rip" id="gear" href="#/ajustes" title="Ajustes" aria-label="Ajustes"><span class="ms">settings</span></a>
     </form>
     <div class="suggest" id="suggest" role="listbox"></div>
   </div>
@@ -606,11 +671,11 @@ body.navmode .mapfabs{bottom:calc(var(--navpanel-h,180px) + 24px)}
 <script>
 "use strict";
 const API = "https://app.tussa.org/tussa/api";
-const REFRESH_MS = 30000;
+let REFRESH_MS = 30000;          // se ajusta en "Ajustes → Actualizar tiempos cada"
 const CENTER = [42.8782, -8.5448];
 const $view = document.getElementById("view");
 const $fab = document.getElementById("fabslot");
-const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let reduced = matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("reduce-motion");
 let timer = null, manualRefresh = null, routeToken = 0, lineasCache = null, allStops = null, map = null, prevMins = {};
 
 /* =====================================================================
@@ -679,6 +744,73 @@ function syncWidget() {
   if (!BusAlerts) return;
   try { BusAlerts.setFavorites({ favs: JSON.parse(localStorage.getItem("favParadas") || "[]"), apiBase: WORKER }).catch(() => {}); } catch {}
 }
+/* =====================================================================
+   ajustes (se guardan en localStorage "ajustes")
+   ===================================================================== */
+const DEFAULTS = { theme: "system", dynamic: false, motion: "system", lang: "es", refresh: 30, start: "inicio", alertDefault: 5 };
+const settings = Object.assign({}, DEFAULTS, (() => { try { return JSON.parse(localStorage.getItem("ajustes") || "{}"); } catch { return {}; } })());
+const saveSettings = () => localStorage.setItem("ajustes", JSON.stringify(settings));
+const darkMQ = matchMedia("(prefers-color-scheme: dark)"), motionMQ = matchMedia("(prefers-reduced-motion: reduce)");
+
+function applyTheme() {
+  const dark = settings.theme === "dark" || (settings.theme === "system" && darkMQ.matches);
+  const r = document.documentElement;
+  r.dataset.theme = dark ? "dark" : "light";
+  r.style.colorScheme = dark ? "dark" : "light";
+  return applyDynamic();
+}
+function applyMotion() {
+  const r = document.documentElement;
+  r.classList.toggle("reduce-motion", settings.motion === "reduced");
+  r.classList.toggle("full-motion", settings.motion === "full");
+  reduced = settings.motion === "reduced" || (settings.motion === "system" && motionMQ.matches);
+}
+darkMQ.addEventListener?.("change", () => { if (settings.theme === "system") applyTheme(); });
+motionMQ.addEventListener?.("change", applyMotion);
+
+/* Material You: tonos del sistema → tokens de M3 */
+const DYN_KEYS = ["--primary", "--on-primary", "--primary-container", "--on-primary-container", "--secondary", "--secondary-container",
+  "--on-secondary-container", "--tertiary", "--tertiary-container", "--on-tertiary-container", "--surface", "--sc-lowest", "--sc-low",
+  "--sc", "--sc-high", "--sc-highest", "--on-surface", "--on-surface-variant", "--outline", "--outline-variant",
+  "--inverse-surface", "--inverse-on-surface", "--inverse-primary"];
+let sysColors = null;
+const mixHex = (a, b, w) => "#" + [1, 3, 5].map(i => Math.round(parseInt(a.substr(i, 2), 16) * (1 - w) + parseInt(b.substr(i, 2), 16) * w).toString(16).padStart(2, "0")).join("");
+async function applyDynamic() {
+  const st = document.documentElement.style;
+  const meta = () => { const m = document.getElementById("metatheme"); if (m) m.content = getComputedStyle(document.documentElement).getPropertyValue("--surface").trim(); };
+  if (!settings.dynamic || !BusAlerts) { DYN_KEYS.forEach(k => st.removeProperty(k)); meta(); return; }
+  if (!sysColors) {
+    try { const r = await BusAlerts.getSystemColors(); if (!r.supported) { DYN_KEYS.forEach(k => st.removeProperty(k)); meta(); return; } sysColors = r.colors; }
+    catch { return; }
+  }
+  const c = (p, t) => sysColors[`${p}_${t}`] || "#808080";
+  const dark = document.documentElement.dataset.theme === "dark";
+  const T = dark ? {
+    "--primary": c("accent1", 200), "--on-primary": c("accent1", 800), "--primary-container": c("accent1", 700), "--on-primary-container": c("accent1", 100),
+    "--secondary": c("accent2", 200), "--secondary-container": c("accent2", 700), "--on-secondary-container": c("accent2", 100),
+    "--tertiary": c("accent3", 200), "--tertiary-container": c("accent3", 700), "--on-tertiary-container": c("accent3", 100),
+    "--surface": mixHex(c("neutral1", 900), c("neutral1", 1000), .45), "--sc-lowest": mixHex(c("neutral1", 900), c("neutral1", 1000), .75),
+    "--sc-low": c("neutral1", 900), "--sc": mixHex(c("neutral1", 900), c("neutral1", 800), .25), "--sc-high": mixHex(c("neutral1", 900), c("neutral1", 800), .55),
+    "--sc-highest": mixHex(c("neutral1", 900), c("neutral1", 800), .85), "--on-surface": c("neutral1", 100), "--on-surface-variant": c("neutral2", 200),
+    "--outline": c("neutral2", 400), "--outline-variant": c("neutral2", 700), "--inverse-surface": c("neutral1", 100),
+    "--inverse-on-surface": c("neutral1", 800), "--inverse-primary": c("accent1", 600),
+  } : {
+    "--primary": c("accent1", 600), "--on-primary": "#ffffff", "--primary-container": c("accent1", 100), "--on-primary-container": c("accent1", 900),
+    "--secondary": c("accent2", 600), "--secondary-container": c("accent2", 100), "--on-secondary-container": c("accent2", 900),
+    "--tertiary": c("accent3", 600), "--tertiary-container": c("accent3", 100), "--on-tertiary-container": c("accent3", 900),
+    "--surface": c("neutral1", 10), "--sc-lowest": "#ffffff", "--sc-low": mixHex(c("neutral1", 10), c("neutral1", 50), .5),
+    "--sc": c("neutral1", 50), "--sc-high": mixHex(c("neutral1", 50), c("neutral1", 100), .5), "--sc-highest": c("neutral1", 100),
+    "--on-surface": c("neutral1", 900), "--on-surface-variant": c("neutral2", 700), "--outline": c("neutral2", 500),
+    "--outline-variant": c("neutral2", 200), "--inverse-surface": c("neutral1", 800), "--inverse-on-surface": c("neutral1", 50),
+    "--inverse-primary": c("accent1", 200),
+  };
+  for (const [k, v] of Object.entries(T)) st.setProperty(k, v);
+  meta();
+}
+REFRESH_MS = settings.refresh * 1000;
+applyMotion();
+applyTheme();
+
 /* Si se abrió la app tocando una parada del widget, ir a ella */
 function consumeWidgetRoute() {
   if (!BusAlerts) return;
@@ -954,7 +1086,7 @@ async function vLineas() {
 async function vLinea(id) {
   const tok = routeToken;
   showLoading();
-  const [l, tr] = await Promise.all([api(`/lineas/${id}?lang=es`), api(`/lineas/${id}/trayectos`).catch(() => [])]);
+  const [l, tr] = await Promise.all([api(`/lineas/${id}?lang=${settings.lang}`), api(`/lineas/${id}/trayectos`).catch(() => [])]);
   if (tok !== routeToken) return;
   const info = cleanHtml(l.informacion);
   await render(`
@@ -978,7 +1110,7 @@ async function vLinea(id) {
 async function vAvisos() {
   const tok = routeToken;
   showLoading();
-  const is = await api("/incidencias?lang=es");
+  const is = await api(`/incidencias?lang=${settings.lang}`);
   if (tok !== routeToken) return;
   render(head("Avisos", `${is.length} aviso${is.length === 1 ? "" : "s"} activo${is.length === 1 ? "" : "s"}`) +
     (is.length ? group(is.map((i, n) => `
@@ -1359,7 +1491,8 @@ function openAlertSheet(p, l) {
   clearInterval(sheetTimer); sheetStop = null;
   const cur = l.minutosProximoPaso;
   const opts = [1, 2, 3, 5, 7, 10, 15, 20];
-  let sel = cur > 5 ? 5 : Math.max(1, cur - 1);
+  const def = settings.alertDefault;
+  let sel = cur > def ? def : Math.max(1, cur - 1);
   const c = color(l.estilo);
   $sb.innerHTML = `
     <div class="shead"><span class="lead bell-lead" style="--c:${c};--oc:${onColor(c)}"><span class="ms fill">notifications_active</span></span>
@@ -1592,6 +1725,142 @@ document.getElementById("locate").onclick = () => { if (location.hash === "#/cer
 /* =====================================================================
    router
    ===================================================================== */
+/* =====================================================================
+   pantalla de Ajustes
+   ===================================================================== */
+async function vAjustes() {
+  const tok = routeToken;
+  const [colors, notif, info] = IN_APP && BusAlerts
+    ? await Promise.all([BusAlerts.getSystemColors().catch(() => ({ supported: false })), BusAlerts.getNotificationStatus().catch(() => null), BusAlerts.getAppInfo().catch(() => null)])
+    : [{ supported: false }, null, null];
+  if (tok !== routeToken) return;
+
+  const seg = (key, opts) => `<div class="segbtn" role="radiogroup" data-key="${key}">${opts.map(([v, label, icon]) =>
+    `<button role="radio" aria-checked="${settings[key] == v}" class="${settings[key] == v ? "on" : ""}" data-v="${v}">
+      <span class="ms chk">check</span>${icon ? `<span class="ms ic">${icon}</span>` : ""}<span>${label}</span></button>`).join("")}</div>`;
+  const chips = (key, vals, unit) => `<div class="choices" data-key="${key}">${vals.map(v =>
+    `<button class="choice${settings[key] == v ? " on" : ""}" data-v="${v}">${v}${unit}</button>`).join("")}</div>`;
+  const sw = (key, on, disabled) => `<button class="switch${on ? " on" : ""}" role="switch" aria-checked="${on}" data-key="${key}"${disabled ? " disabled" : ""}><span class="thumb"><span class="ms">${on ? "check" : "close"}</span></span></button>`;
+  const row = (icon, title, sub, control, block) => `<div class="setrow${block ? " block" : ""}">
+      <span class="lead"><span class="ms">${icon}</span></span>
+      <div class="txt"><div class="title-m">${title}</div>${sub ? `<div class="body-m">${sub}</div>` : ""}</div>
+      ${block ? "" : control}${block ? `<div class="ctrl">${control}</div>` : ""}</div>`;
+  const action = (icon, title, sub, id, danger) => `<button class="setrow act${danger ? " danger" : ""}" id="${id}">
+      <span class="lead"><span class="ms">${icon}</span></span>
+      <div class="txt"><div class="title-m">${title}</div>${sub ? `<div class="body-m">${sub}</div>` : ""}</div>
+      <span class="ms" style="color:var(--on-surface-variant)">chevron_right</span></button>`;
+
+  const notifSub = !notif ? "" : !notif.enabled ? `<span style="color:var(--error);font-weight:700">Desactivadas: no podrás recibir avisos</span>`
+    : notif.liveUpdatesSupported ? (notif.liveUpdates ? "Permitidas · actualizaciones en directo activadas (isla)" : `Permitidas · <span style="color:var(--error);font-weight:700">actualizaciones en directo desactivadas</span>`)
+    : "Permitidas";
+
+  await render(`
+    ${head("Ajustes", "Personaliza Bus Compostela")}
+    <div class="overline"><span class="ms" style="font-size:20px">palette</span>Apariencia</div>
+    <div class="setgroup">
+      ${row("contrast", "Tema", null, seg("theme", [["system", "Sistema", "brightness_auto"], ["light", "Claro", "light_mode"], ["dark", "Oscuro", "dark_mode"]]), true)}
+      ${row("format_color_fill", "Colores de tu fondo", colors.supported ? "Material You: la app usa los colores de tu fondo de pantalla" : (IN_APP ? "Necesita Android 12 o posterior" : "Solo en la app de Android"), sw("dynamic", settings.dynamic && colors.supported, !colors.supported))}
+      ${row("animation", "Animaciones", null, seg("motion", [["system", "Sistema"], ["full", "Normales"], ["reduced", "Reducidas"]]), true)}
+    </div>
+
+    <div class="overline"><span class="ms" style="font-size:20px">directions_bus</span>Datos de los buses</div>
+    <div class="setgroup">
+      ${row("translate", "Idioma de líneas y avisos", "Textos que da TUSSA: nombres de líneas, horarios e incidencias", seg("lang", [["es", "Español"], ["gl", "Galego"], ["en", "English"]]), true)}
+      ${row("update", "Actualizar tiempos cada", "Más a menudo gasta algo más de datos y batería", chips("refresh", [15, 30, 60], " s"), true)}
+      ${row("home", "Abrir la app en", null, seg("start", [["inicio", "Favoritas", "star"], ["mapa", "Mapa", "map"], ["cerca", "Cerca", "near_me"]]), true)}
+    </div>
+
+    ${IN_APP ? `<div class="overline"><span class="ms" style="font-size:20px">notifications</span>Avisos de llegada</div>
+    <div class="setgroup">
+      ${row("timer", "Avisar por defecto a", "Lo que aparece marcado al crear un aviso", chips("alertDefault", [1, 2, 3, 5, 7, 10], " min"), true)}
+      ${action("notifications_active", "Notificaciones", notifSub, "a-notif")}
+    </div>` : ""}
+
+    <div class="overline"><span class="ms" style="font-size:20px">star</span>Favoritas y datos</div>
+    <div class="setgroup">
+      ${action("ios_share", "Exportar favoritas", `${favs.all().length} parada${favs.all().length === 1 ? "" : "s"} · copia un código para pasarlas a otro móvil`, "a-export")}
+      ${action("download", "Importar favoritas", "Pega un código exportado", "a-import")}
+      ${action("cleaning_services", "Borrar caché", "Vuelve a descargar paradas y líneas", "a-cache")}
+      ${action("delete", "Borrar todas las favoritas", null, "a-delfavs", true)}
+    </div>
+
+    <div class="overline"><span class="ms" style="font-size:20px">info</span>Acerca de</div>
+    <div class="setgroup">
+      <div class="setrow about">
+        <span class="lead logo"><span class="ms fill">directions_bus</span></span>
+        <div class="txt"><div class="title-m">Bus Compostela ${info ? "v" + esc(info.version) : ""}</div>
+          <div class="body-m">App no oficial, sin relación con TUSSA ni con el Concello de Santiago.<br>
+          Tiempos: API de MáisBus (TUSSA) a través de nuestro propio servidor · Mapa © colaboradores de OpenStreetMap ·
+          Rutas a pie: OSRM (FOSSGIS)${info ? ` · Android ${esc(info.android)}` : ""}</div></div>
+      </div>
+    </div>`);
+
+  const v = $view;
+  // segmentados
+  v.querySelectorAll(".segbtn").forEach(g => g.addEventListener("click", e => {
+    const b = e.target.closest("button[data-v]"); if (!b) return;
+    const key = g.dataset.key; settings[key] = b.dataset.v; saveSettings();
+    g.querySelectorAll("button").forEach(x => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-checked", on); });
+    navigator.vibrate?.(6);
+    if (key === "theme") applyTheme();
+    if (key === "motion") applyMotion();
+    if (key === "lang") { lineasCache = null; snack(settings.lang === "gl" ? "Textos de TUSSA en galego" : settings.lang === "en" ? "TUSSA texts in English" : "Textos de TUSSA en español", "translate"); }
+    if (key === "start") snack("La próxima vez se abrirá en " + b.lastElementChild.textContent, "home");
+  }));
+  // chips
+  v.querySelectorAll(".choices").forEach(g => g.addEventListener("click", e => {
+    const b = e.target.closest("button[data-v]"); if (!b) return;
+    const key = g.dataset.key; settings[key] = +b.dataset.v; saveSettings();
+    g.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+    navigator.vibrate?.(6);
+    if (key === "refresh") REFRESH_MS = settings.refresh * 1000;
+  }));
+  // interruptor Material You
+  v.querySelector('.switch[data-key="dynamic"]')?.addEventListener("click", async e => {
+    const b = e.currentTarget; if (b.disabled) return;
+    settings.dynamic = !settings.dynamic; saveSettings();
+    b.classList.toggle("on", settings.dynamic); b.setAttribute("aria-checked", settings.dynamic);
+    b.querySelector(".ms").textContent = settings.dynamic ? "check" : "close";
+    navigator.vibrate?.(8);
+    await applyDynamic();
+  });
+  // acciones
+  const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+  on("a-notif", () => BusAlerts?.openNotificationSettings().catch(() => snack("No se pudieron abrir los ajustes", "error")));
+  on("a-export", async () => {
+    const code = "BC1:" + btoa(unescape(encodeURIComponent(JSON.stringify(favs.all()))));
+    try { await navigator.clipboard.writeText(code); }
+    catch { const t = document.createElement("textarea"); t.value = code; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); }
+    snack("Código copiado: pégalo en «Importar favoritas» en el otro móvil", "content_copy");
+  });
+  on("a-import", () => {
+    const code = (prompt("Pega aquí el código de favoritas:") || "").trim();
+    if (!code) return;
+    try {
+      if (!code.startsWith("BC1:")) throw 0;
+      const list = JSON.parse(decodeURIComponent(escape(atob(code.slice(4)))));
+      if (!Array.isArray(list)) throw 0;
+      const cur = favs.all(); let added = 0;
+      for (const f of list) if (f && /^\d{1,6}$/.test(String(f.id)) && !cur.some(c => c.id == f.id)) { cur.push({ id: +f.id, nombre: String(f.nombre || "Parada " + f.id).slice(0, 80) }); added++; }
+      localStorage.setItem("favParadas", JSON.stringify(cur)); syncWidget();
+      snack(added ? `${added} favorita${added === 1 ? "" : "s"} importada${added === 1 ? "" : "s"}` : "No había favoritas nuevas", "download_done");
+      route();
+    } catch { snack("Ese código no es válido", "error"); }
+  });
+  on("a-cache", () => {
+    localStorage.removeItem("allStops"); allStops = null; lineasCache = null; sysColors = null;
+    snack("Caché borrada", "cleaning_services");
+  });
+  on("a-delfavs", () => {
+    const n = favs.all().length;
+    if (!n) return snack("No tienes favoritas", "info");
+    if (!confirm(`¿Borrar tus ${n} parada${n === 1 ? "" : "s"} favorita${n === 1 ? "" : "s"}? No se puede deshacer.`)) return;
+    localStorage.setItem("favParadas", "[]"); syncWidget();
+    snack("Favoritas borradas", "delete");
+    route();
+  });
+}
+
 function measure() {
   const s = document.documentElement.style;
   s.setProperty("--appbar-h", document.getElementById("appbar").offsetHeight + "px");
@@ -1622,6 +1891,7 @@ async function route() {
     else if (r === "lineas") await vLineas();
     else if (r === "linea" && a) await vLinea(a);
     else if (r === "avisos") await vAvisos();
+    else if (r === "ajustes") await vAjustes();
     else await vInicio();
   } catch (e) { if (myTok === routeToken) showError(e); }
 }
@@ -1633,8 +1903,12 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && ma
 document.fonts?.ready.then(measure);
 
 measure();
+// Ajuste "Abrir la app en": solo al arrancar sin una ruta concreta
+if ((!location.hash || location.hash === "#" || location.hash === "#/") && settings.start !== "inicio") {
+  history.replaceState(null, "", settings.start === "mapa" ? "#/mapa" : "#/cerca");
+}
 route();
-api("/incidencias?lang=es").then(is => { if (is && is.length) document.getElementById("badge").outerHTML = `<span class="dot">${is.length}</span>`; }).catch(() => {});
+api(`/incidencias?lang=${settings.lang}`).then(is => { if (is && is.length) document.getElementById("badge").outerHTML = `<span class="dot">${is.length}</span>`; }).catch(() => {});
 </script>
 </body>
 </html>
