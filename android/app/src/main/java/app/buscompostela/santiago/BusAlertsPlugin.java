@@ -1,0 +1,117 @@
+package app.buscompostela.santiago;
+
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+
+import androidx.core.content.ContextCompat;
+
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * Puente JS ↔ Android para los avisos de llegada.
+ *
+ *   BusAlerts.start({ stopId, lineId, line, lineName, stopName, color, minutes, apiBase })
+ *   BusAlerts.cancel({ id })      BusAlerts.list()
+ */
+@CapacitorPlugin(
+    name = "BusAlerts",
+    permissions = { @Permission(alias = "notifications", strings = { "android.permission.POST_NOTIFICATIONS" }) }
+)
+public class BusAlertsPlugin extends Plugin {
+
+    @PluginMethod
+    public void start(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
+            requestPermissionForAlias("notifications", call, "notificationsPermissionCallback");
+            return;
+        }
+        doStart(call);
+    }
+
+    @PermissionCallback
+    private void notificationsPermissionCallback(PluginCall call) {
+        if (getPermissionState("notifications") == PermissionState.GRANTED) doStart(call);
+        else call.reject("Sin permiso para mostrar notificaciones", "PERMISSION_DENIED");
+    }
+
+    private void doStart(PluginCall call) {
+        Integer stopId = call.getInt("stopId");
+        Integer lineId = call.getInt("lineId");
+        Integer minutes = call.getInt("minutes");
+        if (stopId == null || lineId == null || minutes == null || minutes < 0 || minutes > 60) {
+            call.reject("Faltan datos del aviso");
+            return;
+        }
+        Context ctx = getContext();
+        String id = stopId + "-" + lineId;
+        try {
+            JSONObject a = new JSONObject();
+            a.put("id", id);
+            a.put("stopId", stopId);
+            a.put("lineId", lineId);
+            a.put("line", call.getString("line", "Bus"));
+            a.put("lineName", call.getString("lineName", ""));
+            a.put("stopName", call.getString("stopName", "tu parada"));
+            a.put("color", call.getString("color", "#006b5a"));
+            a.put("minutes", minutes);
+            a.put("created", System.currentTimeMillis());
+            a.put("last", call.getInt("current", -1));
+
+            String api = call.getString("apiBase");
+            if (api != null && api.startsWith("https://")) BusAlertService.prefs(ctx).edit().putString("api", api).apply();
+
+            Intent i = new Intent(ctx, BusAlertService.class)
+                .setAction(BusAlertService.ACTION_ADD)
+                .putExtra("alert", a.toString());
+            ContextCompat.startForegroundService(ctx, i);
+
+            JSObject ret = new JSObject();
+            ret.put("id", id);
+            call.resolve(ret);
+        } catch (JSONException | IllegalStateException e) {
+            call.reject("No se pudo crear el aviso: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void cancel(PluginCall call) {
+        String id = call.getString("id");
+        Context ctx = getContext();
+        Intent i = new Intent(ctx, BusAlertService.class);
+        if (id == null) i.setAction(BusAlertService.ACTION_CANCEL_ALL);
+        else i.setAction(BusAlertService.ACTION_CANCEL).putExtra("id", id);
+        try {
+            ctx.startService(i);
+        } catch (IllegalStateException e) {
+            // Si el servicio no puede arrancar, se borra directamente de la lista guardada
+            BusAlertService.removeStored(ctx, id);
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void list(PluginCall call) {
+        JSONArray a = BusAlertService.load(getContext());
+        JSArray out = new JSArray();
+        for (int k = 0; k < a.length(); k++) {
+            JSONObject o = a.optJSONObject(k);
+            if (o != null) out.put(o);
+        }
+        JSObject ret = new JSObject();
+        ret.put("alerts", out);
+        call.resolve(ret);
+    }
+}

@@ -409,6 +409,38 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
 .sheet .sloader{display:grid;place-items:center;padding:20px}
 .sheet .sloader .loader{width:44px;height:44px}.sheet .sloader .loader i{width:30px;height:30px}
 
+/* avisos de llegada */
+.alertbtn{width:100%;justify-content:center;margin-top:10px;height:52px;border-radius:var(--r-l)}
+.alertbtn .ms,.bellbtn .ms{animation:ring 3.2s ease-in-out infinite;transform-origin:50% 15%}
+.bellbtn{width:40px;height:40px;color:var(--primary);margin-right:-6px}
+@keyframes ring{0%,55%,100%{transform:none}5%{transform:rotate(20deg)}10%{transform:rotate(-17deg)}15%{transform:rotate(13deg)}
+  20%{transform:rotate(-9deg)}25%{transform:rotate(5deg)}30%{transform:rotate(-2deg)}35%{transform:none}}
+.alertbar{display:flex;flex-direction:column;gap:2px}
+.alertrow{display:flex;align-items:center;gap:12px;padding:10px 6px 10px 12px;background:var(--tertiary-container);color:var(--on-tertiary-container);
+  border-radius:var(--r-xs);animation:rise var(--d-b) var(--ease-b) both;animation-delay:calc(var(--i,0) * 50ms);
+  transition:transform var(--d-b) var(--ease-b),opacity .25s}
+.alertrow:first-child{border-top-left-radius:var(--r-xl);border-top-right-radius:var(--r-xl)}
+.alertrow:last-child{border-bottom-left-radius:var(--r-xl);border-bottom-right-radius:var(--r-xl)}
+.alertrow.leaving{transform:translateX(110%) scale(.9);opacity:0}
+.alertrow .txt{flex:1;min-width:0}
+.alertrow .body-m{color:inherit;opacity:.85}
+.alertrow .iconbtn{color:inherit}
+.alertrow .bell{width:44px;height:44px;display:grid;place-items:center;flex:none;background:var(--c);color:var(--oc);
+  clip-path:var(--shape-c9);animation:spin 18s linear infinite}
+.alertrow .bell .ms{animation:ring 2.4s ease-in-out infinite;transform-origin:50% 15%}
+.sheet .shead .lead.bell-lead{background:var(--c);color:var(--oc)}
+.sheet .shead .lead.bell-lead .ms{animation:ring 2.4s ease-in-out infinite,spin 20s linear infinite reverse}
+.minchips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}
+.minchip{display:flex;flex-direction:column;align-items:center;justify-content:center;height:68px;border-radius:var(--r-l);background:var(--sc-high);
+  color:var(--on-surface);transition:border-radius var(--d-b) var(--ease-b),background .2s,transform var(--d-f) var(--ease-f);
+  animation:pop var(--d-b) var(--ease-b) both;animation-delay:calc(var(--n,0) * 25ms)}
+.minchip b{font-size:26px;font-weight:850;font-variation-settings:"wdth" 45;line-height:1}
+.minchip span{font-size:11px;font-weight:700;opacity:.75}
+.minchip:active{transform:scale(.9)}
+.minchip.on{background:var(--primary);color:var(--on-primary);border-radius:var(--r-full);transform:scale(1.04)}
+.minchip.soon:not(.on){opacity:.5}
+.hint{margin:12px 4px 0;min-height:40px}
+
 /* snackbar */
 .snack{position:fixed;left:50%;bottom:calc(var(--navbar-h) + 16px);z-index:40;transform:translate(-50%,40px) scale(.85);opacity:0;visibility:hidden;
   pointer-events:none;display:flex;align-items:center;gap:10px;
@@ -510,6 +542,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
    al Worker con su URL completa. */
 const IN_APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const WORKER = IN_APP ? "https://bus-compostela.lucasquintas237.workers.dev" : "";
+/* Plugin nativo de avisos de llegada (solo existe dentro de la app Android) */
+const BusAlerts = IN_APP
+  ? (window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin("BusAlerts") : (window.Capacitor.Plugins || {}).BusAlerts) || null
+  : null;
+let currentStop = null;
 let useProxy = IN_APP || location.protocol !== "file:";
 function proxyUrl(path, body) {
   if (body !== undefined) {
@@ -666,8 +703,9 @@ async function vInicio() {
         <div class="pills">${p ? (next.length ? next.map((l, j) => `<span class="pill" style="--i:${anim ? j : 0};${anim ? "" : "animation:none"}">${badge(l)}${l.minutosProximoPaso <= 0 ? "Ya" : num(f.id + "-" + l.id, l.minutosProximoPaso) + " min"}</span>`).join("")
           : `<span class="body-m">Sin buses próximos</span>`) : `<span class="body-m">Sin datos</span>`}</div></a>`;
     }).join("");
-    if (anim) await render(head("Favoritas", "Próximos buses en tus paradas", refreshBtn()) + wavy() + `<div id="favs">${cards}</div>`);
+    if (anim) await render(head("Favoritas", "Próximos buses en tus paradas", refreshBtn()) + wavy() + `<div id="alertslot"></div><div id="favs">${cards}</div>`);
     else document.getElementById("favs").innerHTML = cards;
+    refreshAlertsSlot();
   };
   showLoading();
   await load();
@@ -694,14 +732,18 @@ async function vParada(id, lineaFiltro) {
         <div class="mins"><span class="display">${mins(first, "h" + first.id)}</span><span class="unit">${first.minutosProximoPaso <= 0 ? "" : "min"}</span></div>
         <div class="dest">${esc(first.nombre)}</div>
         <div class="bustrack"><div class="road">${WAVE}</div><span class="bus" style="--x:${x}"><span class="ms fill" style="font-size:22px">directions_bus</span></span><span class="ms fill stop">location_on</span></div>
-      </a>` : state("bedtime", "Ahora mismo no hay buses previstos en esta parada.");
+      </a>${BusAlerts && first.minutosProximoPaso > 1 ? `<button class="btn tonal alertbtn" data-alert="${first.id}"><span class="ms">notifications</span>Avisarme cuando llegue el ${esc(first.sinoptico)}</button>` : ""}`
+      : state("bedtime", "Ahora mismo no hay buses previstos en esta parada.");
     const after = rest.length ? `<div class="overline"><span class="ms" style="font-size:20px">schedule</span>Después</div>` + group(rest.map(l => `
         <a class="item" href="#/linea/${l.id}">${badge(l, "m")}
           <div class="txt"><div class="title-m">${esc(l.nombre)}</div><div class="body-m">A las ${esc((l.proximoPaso || "").slice(11))}</div></div>
+          ${BusAlerts && l.minutosProximoPaso > 1 ? `<button class="iconbtn bellbtn" data-alert="${l.id}" title="Avisarme" aria-label="Avisarme del ${esc(l.sinoptico)}"><span class="ms">notifications</span></button>` : ""}
           <div class="trail"><b>${mins(l, "r" + l.id)}</b><span>${l.minutosProximoPaso <= 0 ? "llegando" : "min"}</span></div></a>`)) : "";
+    currentStop = p;
     if (!anim) {
       // refresco: solo actualizar la zona de tiempos, sin animar toda la vista
       const box = document.getElementById("times"); if (box) box.innerHTML = hero + after;
+      refreshAlertsSlot();
       return;
     }
     await render(`
@@ -712,7 +754,9 @@ async function vParada(id, lineaFiltro) {
         <a class="btn tonal" href="#/mapa/parada/${p.id}"><span class="ms">map</span>Mapa</a>
         ${p.coordenadas ? `<a class="btn outlined" href="#/cerca/${p.coordenadas.latitud}/${p.coordenadas.longitud}"><span class="ms">near_me</span>Cerca</a>` : ""}
       </div>
+      <div id="alertslot"></div>
       <div id="times">${hero}${after}</div>`);
+    refreshAlertsSlot();
     document.getElementById("fav").onclick = e => {
       const on = favs.toggle(p); const b = e.currentTarget;
       b.classList.toggle("on", on); b.lastElementChild.textContent = on ? "Guardada" : "Guardar";
@@ -956,6 +1000,104 @@ function closeSheet() {
   clearInterval(sheetTimer); sheetStop = null;
   $sheet.classList.remove("open"); document.body.classList.remove("sheet-open");
 }
+
+/* =====================================================================
+   avisos de llegada (app Android): hoja para elegir minutos + avisos activos
+   ===================================================================== */
+async function activeAlerts() {
+  if (!BusAlerts) return [];
+  try { return (await BusAlerts.list()).alerts || []; } catch { return []; }
+}
+function alertsBanner(list) {
+  if (!list.length) return "";
+  return `<div class="overline"><span class="ms fill" style="font-size:20px">notifications_active</span>Avisos activos</div><div class="alertbar">${list.map((a, i) => {
+    const c = color(a.color);
+    return `<div class="alertrow" style="--c:${c};--oc:${onColor(c)};--i:${i}">
+      <span class="bell"><span class="ms fill">notifications_active</span></span>
+      <div class="txt"><div class="title-m">${esc(a.line)} · ${esc(a.stopName)}</div>
+        <div class="body-m">${a.last >= 0 ? `Ahora a ${a.last} min · ` : "Buscando el próximo paso · "}te aviso a ${a.minutes} min</div></div>
+      <button class="iconbtn" data-cancel-alert="${esc(a.id)}" title="Cancelar aviso" aria-label="Cancelar aviso"><span class="ms">close</span></button>
+    </div>`;
+  }).join("")}</div>`;
+}
+async function refreshAlertsSlot() {
+  const el = document.getElementById("alertslot");
+  if (!el || !BusAlerts) return;
+  const list = await activeAlerts();
+  const html = alertsBanner(list);
+  if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
+}
+
+function openAlertSheet(p, l) {
+  clearInterval(sheetTimer); sheetStop = null;
+  const cur = l.minutosProximoPaso;
+  const opts = [1, 2, 3, 5, 7, 10, 15, 20];
+  let sel = cur > 5 ? 5 : Math.max(1, cur - 1);
+  const c = color(l.estilo);
+  $sb.innerHTML = `
+    <div class="shead"><span class="lead bell-lead" style="--c:${c};--oc:${onColor(c)}"><span class="ms fill">notifications_active</span></span>
+      <div style="flex:1;min-width:0"><div class="title-l">Avisarme</div><div class="body-m">${badge(l)} ${esc(l.nombre)}</div></div>
+      <button class="iconbtn" id="sclose" title="Cerrar"><span class="ms">close</span></button></div>
+    <p class="body-m" style="margin:14px 4px 0;font-size:15px">El <b>${esc(l.sinoptico)}</b> llega a <b>${esc(p.nombre)}</b> en <b>${cur} min</b>.
+      ¿Cuánto antes quieres que te avise?</p>
+    <div class="minchips" id="minchips">${opts.map((o, i) => `<button class="minchip${o === sel ? " on" : ""}${o >= cur ? " soon" : ""}" style="--n:${i}" data-m="${o}"><b>${o}</b><span>min</span></button>`).join("")}</div>
+    <p class="body-m hint" id="ahint"></p>
+    <div class="btngroup">
+      <button class="btn outlined" id="acancel">Cancelar</button>
+      <button class="btn filled" id="aok"><span class="ms">notifications_active</span>Activar aviso</button>
+    </div>`;
+  const hint = () => {
+    document.getElementById("ahint").innerHTML = sel >= cur
+      ? `<span class="ms" style="font-size:16px;vertical-align:-3px">bolt</span> Ya faltan ${cur} min o menos: te avisará enseguida.`
+      : `<span class="ms" style="font-size:16px;vertical-align:-3px">info</span> Funciona con la app cerrada: verás los minutos en una notificación y sonará al faltar ${sel} min.`;
+  };
+  hint();
+  $sheet.style.setProperty("--drag", "0px");
+  $sheet.classList.add("open"); document.body.classList.add("sheet-open");
+  document.getElementById("sclose").onclick = closeSheet;
+  document.getElementById("acancel").onclick = closeSheet;
+  document.getElementById("minchips").onclick = e => {
+    const b = e.target.closest("[data-m]"); if (!b) return;
+    sel = +b.dataset.m;
+    document.querySelectorAll(".minchip").forEach(x => x.classList.toggle("on", x === b));
+    navigator.vibrate?.(6); hint();
+  };
+  document.getElementById("aok").onclick = async e => {
+    const btn = e.currentTarget; btn.disabled = true;
+    try {
+      await BusAlerts.start({
+        stopId: +p.id, lineId: +l.id, line: l.sinoptico, lineName: l.nombre, stopName: p.nombre,
+        color: c, minutes: sel, current: cur, apiBase: WORKER,
+      });
+      closeSheet();
+      snack(`Te avisaré cuando el ${l.sinoptico} esté a ${sel} min`, "notifications_active");
+      setTimeout(refreshAlertsSlot, 300);
+    } catch (err) {
+      btn.disabled = false;
+      snack(/PERMISSION/i.test(err.code || err.message) ? "Activa las notificaciones para poder avisarte" : "No se pudo crear el aviso", "notifications_off");
+    }
+  };
+}
+
+// Captura: estos botones viven dentro de enlaces <a>, así que se intercepta el clic antes
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-alert]");
+  if (b) {
+    e.preventDefault(); e.stopPropagation();
+    const l = (currentStop?.lineas || []).find(x => x.id == b.dataset.alert);
+    if (l && currentStop) openAlertSheet(currentStop, l);
+    return;
+  }
+  const c = e.target.closest("[data-cancel-alert]");
+  if (c && BusAlerts) {
+    e.preventDefault(); e.stopPropagation();
+    c.closest(".alertrow")?.classList.add("leaving");
+    BusAlerts.cancel({ id: c.dataset.cancelAlert }).then(() => {
+      snack("Aviso cancelado", "notifications_off");
+      setTimeout(refreshAlertsSlot, 400);
+    });
+  }
+}, true);
 /* arrastrar para cerrar */
 (() => {
   let y0 = null, dy = 0;
