@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Colores del widget (tema claro). En Android 12+ se usan los de Material You (values-v31). -->
+<resources>
+    <color name="widget_bg">#FFF5FBF7</color>
+    <color name="widget_surface">#FFE3EAE6</color>
+    <color name="widget_text">#FF171D1B</color>
+    <color name="widget_text2">#FF3F4946</color>
+    <color name="widget_accent">#FF006B5A</color>
+    <dimen name="widget_radius">24dp</dimen>
+    <dimen name="widget_inner_radius">16dp</dimen>
+</resources>

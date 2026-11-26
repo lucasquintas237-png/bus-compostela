@@ -37,6 +37,19 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Seguimiento en tiempo real de la llegada de un autobús a una parada elegida por el usuario, para avisarle a tiempo" />
         </service>
+
+        <!-- Widget de la pantalla de inicio: paradas favoritas -->
+        <receiver
+            android:name=".FavsWidget"
+            android:exported="false"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/favs_widget_info" />
+        </receiver>
     </application>
 
     <!-- Permissions -->

@@ -674,6 +674,16 @@ const BusAlerts = IN_APP
   ? (window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin("BusAlerts") : (window.Capacitor.Plugins || {}).BusAlerts) || null
   : null;
 let currentStop = null;
+/* Widget de Android: copia las favoritas (localStorage) al lado nativo */
+function syncWidget() {
+  if (!BusAlerts) return;
+  try { BusAlerts.setFavorites({ favs: JSON.parse(localStorage.getItem("favParadas") || "[]"), apiBase: WORKER }).catch(() => {}); } catch {}
+}
+/* Si se abrió la app tocando una parada del widget, ir a ella */
+function consumeWidgetRoute() {
+  if (!BusAlerts) return;
+  BusAlerts.consumeRoute().then(r => { if (r && r.route && location.hash !== r.route) location.hash = r.route; }).catch(() => {});
+}
 // En la app no tiene sentido el menú contextual del navegador (abrir/copiar enlace) al mantener pulsado
 if (IN_APP) document.addEventListener("contextmenu", e => { if (!e.target.closest("input,textarea")) e.preventDefault(); });
 let useProxy = IN_APP || location.protocol !== "file:";
@@ -731,6 +741,7 @@ const favs = {
     let a = favs.all(); const had = favs.has(p.id);
     a = had ? a.filter(f => f.id != p.id) : [...a, { id: p.id, nombre: p.nombre }];
     localStorage.setItem("favParadas", JSON.stringify(a));
+    syncWidget();
     navigator.vibrate?.(had ? 8 : [8, 40, 12]);
     snack(had ? "Quitada de favoritas" : "Guardada en favoritas", had ? "star" : "kid_star");
     return !had;
@@ -1502,8 +1513,10 @@ $mini.addEventListener("click", e => {
 });
 if (BusAlerts) {
   updateMini();
+  syncWidget();
+  consumeWidgetRoute();
   setInterval(() => { if (!document.hidden) updateMini(); }, 5000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) updateMini(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { updateMini(); consumeWidgetRoute(); } });
 }
 
 // Captura: estos botones viven dentro de enlaces <a>, así que se intercepta el clic antes

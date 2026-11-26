@@ -192,6 +192,8 @@ public class BusAlertService extends Service {
         } else {
             notifySafe(ONGOING_ID, buildOngoing(merged));
         }
+        // aprovechar el ciclo para refrescar también el widget de favoritas
+        FavsWidget.requestUpdate(this);
     }
 
     private static JSONObject findById(JSONArray a, String id) {

@@ -4,4 +4,6 @@
     <string name="title_activity_main">Bus Compostela</string>
     <string name="package_name">app.buscompostela.santiago</string>
     <string name="custom_url_scheme">app.buscompostela.santiago</string>
+    <string name="widget_label">Paradas favoritas</string>
+    <string name="widget_description">Próximos buses en tus paradas favoritas</string>
 </resources>

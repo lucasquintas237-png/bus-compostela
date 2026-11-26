@@ -113,6 +113,51 @@ public class BusAlertsPlugin extends Plugin {
         call.resolve();
     }
 
+    // ---------- widget de favoritas ----------
+
+    /** La web envía sus favoritas (viven en localStorage) para que el widget nativo pueda leerlas. */
+    @PluginMethod
+    public void setFavorites(PluginCall call) {
+        JSArray favs = call.getArray("favs");
+        Context ctx = getContext();
+        JSONArray clean = new JSONArray();
+        if (favs != null) {
+            for (int k = 0; k < favs.length(); k++) {
+                JSONObject f = favs.optJSONObject(k);
+                if (f == null || f.optInt("id", -1) < 0) continue;
+                try {
+                    JSONObject o = new JSONObject();
+                    o.put("id", f.optInt("id"));
+                    o.put("nombre", f.optString("nombre", ""));
+                    clean.put(o);
+                } catch (JSONException ignored) { }
+            }
+        }
+        String old = FavsWidget.prefs(ctx).getString("favs", "[]");
+        FavsWidget.prefs(ctx).edit().putString("favs", clean.toString()).apply();
+        String api = call.getString("apiBase");
+        if (api != null && api.startsWith("https://")) BusAlertService.prefs(ctx).edit().putString("api", api).apply();
+        if (!old.equals(clean.toString())) FavsWidget.requestUpdate(ctx);
+        call.resolve();
+    }
+
+    /** Ruta pendiente que pidió abrir el widget (arranque en frío). */
+    @PluginMethod
+    public void consumeRoute(PluginCall call) {
+        String r = MainActivity.pendingRoute;
+        MainActivity.pendingRoute = null;
+        JSObject ret = new JSObject();
+        ret.put("route", r);
+        call.resolve(ret);
+    }
+
+    /** Al salir de la app, refrescar el widget para que la pantalla de inicio tenga tiempos recientes. */
+    @Override
+    protected void handleOnPause() {
+        super.handleOnPause();
+        FavsWidget.requestUpdate(getContext());
+    }
+
     @PluginMethod
     public void list(PluginCall call) {
         JSONArray a = BusAlertService.load(getContext());
