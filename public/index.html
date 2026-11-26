@@ -472,29 +472,31 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
    .isl  = la isla en sí; su forma se morfa con clip-path animado
    ===================================================================== */
 .mini{position:fixed;left:12px;right:12px;bottom:calc(var(--navbar-h) + 10px);z-index:27;max-width:696px;margin:0 auto;
-  filter:drop-shadow(0 10px 22px rgba(0,0,0,.32)) drop-shadow(0 2px 6px rgba(0,0,0,.2));
   transform:translateY(calc(100% + 56px)) scale(.8);opacity:0;pointer-events:none;
   transition:transform var(--d-b) var(--ease-b),opacity .25s,left 0s,right 0s}
 .mini.show{transform:none;opacity:1;pointer-events:auto}
 .mini.leaving,body.sheet-open .mini.show{transform:translateY(calc(100% + 56px)) scale(.8);opacity:0;pointer-events:none}
-.mini.expanded{left:8px;right:8px;filter:drop-shadow(0 24px 48px rgba(0,0,0,.5)) drop-shadow(0 4px 12px rgba(0,0,0,.3))}
+.mini.expanded{left:8px;right:8px}
 .mini.pressed:not(.expanded) .isl{transform:scale(.96)}
 
 .isl{--ink:#f3f6f4;--ink2:rgba(243,246,244,.68);--glass:rgba(255,255,255,.1);
-  position:relative;overflow:hidden;isolation:isolate;border-radius:28px;color:var(--ink);
+  position:relative;overflow:hidden;isolation:isolate;border-radius:28px;color:var(--ink);transform-origin:0 0;
+  box-shadow:0 10px 24px rgba(0,0,0,.3),0 2px 6px rgba(0,0,0,.2);
   background:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,var(--c,#006b5a) 38%,transparent),transparent 60%),
     color-mix(in srgb,var(--c,#006b5a) 16%,#0c0e0d);
-  transition:transform var(--d-f) var(--ease-f),border-radius var(--d-b) var(--ease-b);touch-action:pan-y}
-.mini.expanded .isl{border-radius:40px}
+  transition:transform var(--d-f) var(--ease-f);touch-action:pan-y}
+.mini.expanded .isl{border-radius:40px;box-shadow:0 22px 48px rgba(0,0,0,.45),0 4px 12px rgba(0,0,0,.25)}
 /* brillo pulsante cuando el bus ya está cerca */
-.isl::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.08)}
+.isl::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.08);z-index:2}
+.isl::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;z-index:2;
+  box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--c) 85%,#fff),inset 0 0 26px color-mix(in srgb,var(--c) 45%,transparent)}
 .mini.near .isl::after{animation:islglow 1.8s ease-in-out infinite}
-@keyframes islglow{50%{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--c) 85%,#fff),inset 0 0 26px color-mix(in srgb,var(--c) 45%,transparent)}}
+@keyframes islglow{50%{opacity:1}}
 
 /* --- compacta --- */
-.isl-cmp{position:relative;cursor:pointer;transition:opacity .18s var(--ease-s),filter .25s,transform var(--d-b) var(--ease-b)}
-.mini.expanded .isl-cmp{position:absolute;left:0;right:0;bottom:0;opacity:0;filter:blur(8px);transform:scale(.92);pointer-events:none}
-.mini.expanded.collapsing .isl-cmp{opacity:1;filter:none;transform:none;transition-delay:.12s}
+.isl-cmp{position:relative;cursor:pointer;transition:opacity .16s var(--ease-s)}
+.mini.expanded .isl-cmp{position:absolute;left:0;right:0;bottom:0;opacity:0;pointer-events:none}
+.mini.expanded.collapsing .isl-cmp{opacity:1;transition-delay:.14s}
 .mrow{display:flex;align-items:center;gap:12px;padding:12px 8px 0 12px}
 .isl .badge.m{width:44px;height:44px;font-size:15px;clip-path:var(--shape-c9);transition:transform var(--d-b) var(--ease-b)}
 .mini.near .isl-cmp .badge.m{animation:spin 9s linear infinite}
@@ -522,9 +524,9 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
 /* --- expandida --- */
 .isl-exp{display:none}
 .mini.expanded .isl-exp{display:block}
-.isl-exp > *{opacity:0;filter:blur(10px);transform:translateY(10px) scale(.97);
-  transition:opacity .25s var(--ease-s),filter .3s var(--ease-s),transform var(--d-b) var(--ease-b)}
-.mini.expanded.shown .isl-exp > *{opacity:1;filter:none;transform:none}
+.isl-exp > *{opacity:0;transform:translateY(12px);
+  transition:opacity .22s var(--ease-s),transform .5s var(--ease-b)}
+.mini.expanded.shown .isl-exp > *{opacity:1;transform:none}
 .mini.expanded.shown .isl-exp > :nth-child(2){transition-delay:.04s}
 .mini.expanded.shown .isl-exp > :nth-child(3){transition-delay:.08s}
 .mini.expanded.shown .isl-exp > :nth-child(4){transition-delay:.12s}
@@ -560,7 +562,7 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
 .xbtns .btn:active{flex-grow:1.35;border-radius:var(--r-xl)}
 
 /* fondo atenuado */
-.mini-scrim{position:fixed;inset:0;z-index:26;background:rgba(0,0,0,.42);-webkit-backdrop-filter:blur(10px) saturate(1.2);backdrop-filter:blur(10px) saturate(1.2);
+.mini-scrim{position:fixed;inset:0;z-index:26;background:rgba(0,0,0,.55);
   opacity:0;pointer-events:none;transition:opacity .35s var(--ease-s)}
 body.mini-open .mini-scrim{opacity:1;pointer-events:auto}
 body.has-mini{padding-bottom:calc(var(--navbar-h) + 118px)}
@@ -1744,9 +1746,9 @@ $scrim.addEventListener("click", () => setMiniExpanded(false));
 window.addEventListener("hashchange", () => setMiniExpanded(false, true));
 document.addEventListener("keydown", e => { if (e.key === "Escape") setMiniExpanded(false); });
 
-/* ---------- morfado ---------- */
+/* ---------- morfado (FLIP: solo transform y opacity → va por la GPU) ---------- */
 const springEase = () => getComputedStyle(document.documentElement).getPropertyValue("--ease-b").trim() || "cubic-bezier(.34,1.5,.5,1)";
-const insetOf = (inner, outer) => `${inner.top - outer.top}px ${outer.right - inner.right}px ${outer.bottom - inner.bottom}px ${inner.left - outer.left}px`;
+const flip = (from, to) => `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`;
 function setMiniExpanded(on, instant) {
   const isOn = $mini.classList.contains("expanded");
   if (on === isOn) return;
@@ -1765,25 +1767,20 @@ function setMiniExpanded(on, instant) {
     const small = isl.getBoundingClientRect();
     $mini.classList.add("expanded");
     const big = isl.getBoundingClientRect();
-    requestAnimationFrame(() => $mini.classList.add("shown"));
-    morphing = isl.animate(
-      [{ clipPath: `inset(${insetOf(small, big)} round 28px)` }, { clipPath: "inset(0px 0px 0px 0px round 40px)" }],
-      { duration: 640, easing: springEase() });
+    morphing = isl.animate([{ transform: flip(small, big) }, { transform: "none" }], { duration: 560, easing: springEase() });
     morphing.onfinish = () => { morphing = null; };
-    loadWhere();
+    requestAnimationFrame(() => $mini.classList.add("shown"));
+    setTimeout(loadWhere, 450);                 // el cálculo pesado, cuando ya ha terminado la animación
   } else {
     const big = isl.getBoundingClientRect();
     $mini.classList.remove("expanded");
     const small = isl.getBoundingClientRect();
     $mini.classList.add("expanded", "collapsing");
     $mini.classList.remove("shown");
-    morphing = isl.animate(
-      [{ clipPath: "inset(0px 0px 0px 0px round 40px)" }, { clipPath: `inset(${insetOf(small, big)} round 28px)` }],
-      { duration: 460, easing: "cubic-bezier(.32,0,.12,1)" });
+    morphing = isl.animate([{ transform: "none" }, { transform: flip(small, big) }], { duration: 380, easing: "cubic-bezier(.32,0,.12,1)" });
     morphing.onfinish = () => { $mini.classList.remove("expanded", "collapsing"); morphing = null; };
   }
 }
-
 /* ---------- cuenta atrás en vivo ---------- */
 function targetAt(a) {
   if (a.last < 0) return null;
