@@ -14,7 +14,8 @@
   r.dataset.theme = dark ? "dark" : "light";
   r.style.colorScheme = dark ? "dark" : "light";
   if (s.motion === "reduced") r.classList.add("reduce-motion");
-  document.getElementById("metatheme").content = dark ? "#0f1513" : "#f5fbf7";
+  if (s.design === "ios") r.dataset.design = "ios";
+  document.getElementById("metatheme").content = s.design === "ios" ? (dark ? "#000000" : "#f2f2f7") : (dark ? "#0f1513" : "#f5fbf7");
   // App Android: el splash se queda hasta que la primera pantalla está pintada (seguro: 4 s como máximo)
   try {
     var C = window.Capacitor;
@@ -747,6 +748,135 @@ body.glassnav .mapfabs,body.glassnav .mapcount{bottom:calc(var(--navbar-h) + 14p
 body.glassnav .navpanel{bottom:calc(var(--navbar-h) + 12px)}
 body.glassnav .leaflet-bottom{bottom:var(--navbar-h)}
 
+/* =====================================================================
+   Estilo "iOS 27" (opcional, Ajustes → Apariencia → Estilo de diseño)
+   Colores del sistema de Apple, listas agrupadas con separadores, controles de iOS,
+   esquinas contenidas y sin formas de galleta. Tipografía Inter (SF Pro no se puede incluir en Android).
+   ===================================================================== */
+html[data-design="ios"]{
+  --font:"Inter",-apple-system,system-ui,sans-serif;
+  --primary:#007AFF; --on-primary:#fff; --primary-container:#E3EEFF; --on-primary-container:#00316B;
+  --secondary:#8E8E93; --secondary-container:rgba(118,118,128,.12); --on-secondary-container:#000;
+  --tertiary:#5856D6; --tertiary-container:#EBEAFF; --on-tertiary-container:#2B2A7A;
+  --error:#FF3B30; --error-container:#FFE4E2; --on-error-container:#8A0F08;
+  --surface:#F2F2F7; --sc-lowest:#fff; --sc-low:#fff; --sc:#fff; --sc-high:#EBEBF0; --sc-highest:#E3E3E8;
+  --on-surface:#000; --on-surface-variant:rgba(60,60,67,.6); --outline:#C6C6C8; --outline-variant:rgba(60,60,67,.18);
+  --inverse-surface:#1C1C1E; --inverse-on-surface:#fff; --inverse-primary:#0A84FF;
+  --sep:rgba(60,60,67,.29); --seg-on:#fff;
+  --r-s:8px; --r-m:10px; --r-l:12px; --r-xl:14px; --r-xxl:20px;
+}
+html[data-design="ios"][data-theme="dark"]{
+  --primary:#0A84FF; --primary-container:#0B2A4F; --on-primary-container:#CFE3FF;
+  --secondary-container:rgba(118,118,128,.24); --on-secondary-container:#fff;
+  --tertiary-container:#2C2B5E; --on-tertiary-container:#E3E2FF;
+  --error:#FF453A; --error-container:#4A1310; --on-error-container:#FFD9D6;
+  --surface:#000; --sc-lowest:#000; --sc-low:#1C1C1E; --sc:#1C1C1E; --sc-high:#2C2C2E; --sc-highest:#3A3A3C;
+  --on-surface:#fff; --on-surface-variant:rgba(235,235,245,.6); --outline:#545458; --outline-variant:rgba(84,84,88,.5);
+  --inverse-surface:#F2F2F7; --inverse-on-surface:#000; --sep:rgba(84,84,88,.6); --seg-on:#636366;
+}
+/* tipografía */
+html[data-design="ios"] body{letter-spacing:-.2px}
+html[data-design="ios"] .headline{font-size:34px;line-height:41px;font-weight:700;letter-spacing:.2px;font-variation-settings:normal}
+html[data-design="ios"] .title-l{font-variation-settings:normal;font-weight:600;letter-spacing:-.3px}
+html[data-design="ios"] .title-m{font-weight:600;letter-spacing:-.3px}
+html[data-design="ios"] .overline{color:var(--on-surface-variant);font-size:13px;font-weight:500;text-transform:uppercase;letter-spacing:0;margin:26px 16px 7px;font-variation-settings:normal}
+html[data-design="ios"] .overline .ms{display:none}
+html[data-design="ios"] .ms{font-variation-settings:"FILL" 0,"wght" 400,"GRAD" 0,"opsz" 24}
+/* sin formas de galleta, ondas ni manchas decorativas: círculos y rectángulos redondeados */
+html[data-design="ios"] :is(.shape,.item .lead,.setrow .lead,.state .shapebox,.np-pin,.favcard .star,.sheet .shead .lead,.alertrow .bell,
+  details.alert summary .lead,.loader i,.ptr i,.pin,.busmk,.isl .badge.m,.nc-icon,.badge,.minchip,.mchip .badge.s){clip-path:none!important}
+html[data-design="ios"] :is(.hero .blob,.linehead .blob){display:none}
+html[data-design="ios"] .badge{border-radius:7px}
+html[data-design="ios"] .badge.m{border-radius:11px}
+html[data-design="ios"] .badge.l{border-radius:15px}
+html[data-design="ios"] :is(.pin,.busmk,.loader i,.ptr i,.state .shapebox,.np-pin,.favcard .star,.alertrow .bell,.isl .badge.m,.nc-icon){border-radius:50%}
+html[data-design="ios"] .state .shapebox,html[data-design="ios"] .state .shapebox .ms{animation:none}
+html[data-design="ios"] .shape{border-radius:23%}
+html[data-design="ios"] .shape:hover{transform:scale(1.04);clip-path:none}
+html[data-design="ios"] :is(.wv .pa svg,.wavy .wv-a svg,.bustrack .road svg){display:none}
+html[data-design="ios"] :is(.wv .pa,.wavy .wv-a){height:4px;border-radius:2px;background:var(--primary)}
+html[data-design="ios"] .isl .wv .pa{background:color-mix(in srgb,var(--c) 60%,#fff)}
+html[data-design="ios"] .bustrack .road{height:3px;margin-top:-1.5px;border-radius:2px;background:currentColor;opacity:.25}
+/* barra superior y buscador */
+html[data-design="ios"] .appbar.scrolled{background:color-mix(in srgb,var(--surface) 78%,transparent);-webkit-backdrop-filter:blur(20px) saturate(1.8);backdrop-filter:blur(20px) saturate(1.8);box-shadow:0 .5px 0 var(--sep)}
+html[data-design="ios"] .searchbar{height:44px;border-radius:12px!important;background:var(--secondary-container);padding-left:12px}
+html[data-design="ios"] .searchbar:focus-within{background:var(--secondary-container)}
+html[data-design="ios"] .searchbar>.ms,html[data-design="ios"] .searchbar:focus-within>.ms{transform:none;color:var(--on-surface-variant)}
+html[data-design="ios"] .iconbtn{color:var(--primary)}
+/* listas "inset grouped" con separadores finos */
+html[data-design="ios"] :is(.group,.setgroup,.alertbar,.np-list){gap:0;border-radius:12px;overflow:hidden;background:var(--sc-low)}
+html[data-design="ios"] :is(.item,.setrow,details.alert,.alertrow){border-radius:0!important;background:var(--sc-low);position:relative;transform:none!important;margin:0}
+html[data-design="ios"] :is(.item,.setrow,details.alert,.alertrow):not(:last-child)::after{content:"";position:absolute;left:60px;right:0;bottom:0;height:.5px;background:var(--sep);pointer-events:none}
+html[data-design="ios"] .item:has(.badge.m):not(:last-child)::after{left:80px}
+html[data-design="ios"] :is(a.item,.setrow.act,.sug):active{background:var(--sc-high)}
+html[data-design="ios"] a.item:hover{border-radius:0;background:var(--sc-low)}
+html[data-design="ios"] :is(.item .lead,.setrow .lead){width:30px;height:30px;border-radius:8px;background:var(--primary);color:#fff;transform:none!important}
+html[data-design="ios"] :is(.item .lead,.setrow .lead) .ms{font-size:18px;transform:none!important}
+html[data-design="ios"] .setrow.danger .lead{background:var(--error);color:#fff}
+html[data-design="ios"] .item{min-height:60px}
+html[data-design="ios"] details.alert[open]{margin:0;background:var(--sc-low)}
+html[data-design="ios"] details.alert summary .lead{width:30px;height:30px;border-radius:8px;background:#FF9500;color:#fff;transform:none!important}
+html[data-design="ios"] .alertrow{background:var(--sc-low);color:var(--on-surface)}
+/* tarjetas */
+html[data-design="ios"] .favcard{background:var(--sc-low);border-radius:14px}
+html[data-design="ios"] .favcard:hover,html[data-design="ios"] .favcard:active{border-radius:14px;transform:scale(.985)}
+html[data-design="ios"] .favcard .star{background:transparent;color:#FF9F0A;transform:none!important}
+html[data-design="ios"] .pill{background:var(--sc-high);animation:none}
+html[data-design="ios"] .pill:first-child{background:var(--primary)}
+html[data-design="ios"] .hero{border-radius:20px;color:var(--on-surface);background:linear-gradient(140deg,color-mix(in srgb,var(--c) 22%,var(--sc-low)),var(--sc-low) 70%)}
+html[data-design="ios"] .hero:hover{border-radius:20px}
+html[data-design="ios"] .hero .display{color:var(--c)}
+html[data-design="ios"][data-theme="dark"] .hero .display{color:color-mix(in srgb,var(--c) 60%,#fff)}
+html[data-design="ios"] .linehead{border-radius:20px}
+html[data-design="ios"] .prose{border-radius:12px;background:var(--sc-low)}
+html[data-design="ios"] .state{background:var(--sc-low);border-radius:14px}
+html[data-design="ios"] .state .shapebox{width:72px;height:72px;background:var(--secondary-container);color:var(--on-surface-variant)}
+/* botones en cápsula, sin morph al pulsar (iOS atenúa) */
+html[data-design="ios"] .btn{border-radius:999px!important;font-weight:600;height:44px;transform:none!important}
+html[data-design="ios"] .btn:active{opacity:.55}
+html[data-design="ios"] :is(.btn.tonal,.btn.outlined){box-shadow:none;background:var(--secondary-container);color:var(--primary)}
+html[data-design="ios"] .btn.filled,html[data-design="ios"] .btn.toggle.on{background:var(--primary);color:#fff}
+html[data-design="ios"] .btngroup .btn:active,html[data-design="ios"] .herobtns .btn:active{flex-grow:1}
+/* control segmentado de iOS */
+html[data-design="ios"] .segbtn{background:var(--secondary-container);border-radius:999px;padding:2px;gap:0}
+html[data-design="ios"] .segbtn button{background:transparent;border-radius:999px!important;height:34px;font-weight:600;color:var(--on-surface);flex-grow:1!important}
+html[data-design="ios"] .segbtn button.on{background:var(--seg-on);color:var(--on-surface);box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04)}
+html[data-design="ios"] .segbtn :is(.chk,.ic){display:none}
+html[data-design="ios"] .seg button{border-radius:999px!important}
+/* chips en cápsula */
+html[data-design="ios"] :is(.choice,.minchip,.mchip){border-radius:999px!important}
+html[data-design="ios"] :is(.choice.on,.minchip.on){background:var(--primary);color:#fff;transform:none}
+/* interruptor de iOS */
+html[data-design="ios"] .switch{width:51px;height:31px;border-radius:16px;background:rgba(120,120,128,.16);box-shadow:none}
+html[data-design="ios"][data-theme="dark"] .switch{background:rgba(120,120,128,.32)}
+html[data-design="ios"] .switch .thumb{top:2px;left:2px;margin:0;width:27px;height:27px;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 3px 1px rgba(0,0,0,.06)}
+html[data-design="ios"] .switch .thumb .ms{display:none}
+html[data-design="ios"] .switch.on{background:#34C759}
+html[data-design="ios"] .switch.on .thumb{left:22px;width:27px;height:27px;margin:0;background:#fff}
+html[data-design="ios"] .switch:active .thumb{width:32px;margin:0}
+html[data-design="ios"] .switch.on:active .thumb{left:17px}
+/* barra inferior: cápsula flotante translúcida (en la app, mejor la de Liquid Glass) */
+html[data-design="ios"] .navbar{left:16px;right:16px;bottom:calc(10px + env(safe-area-inset-bottom));padding:6px 4px;border-radius:999px;
+  background:color-mix(in srgb,var(--sc-low) 72%,transparent);-webkit-backdrop-filter:blur(24px) saturate(1.8);backdrop-filter:blur(24px) saturate(1.8);
+  box-shadow:0 10px 30px rgba(0,0,0,.14),inset 0 0 0 .5px rgba(255,255,255,.35)}
+html[data-design="ios"] .navbar .ind{width:76px;height:30px}
+html[data-design="ios"] .navpill{width:76px;height:52px;top:-2px;border-radius:999px;background:var(--secondary-container)}
+html[data-design="ios"] .navbar a{font-size:10px;gap:1px;font-weight:600}
+html[data-design="ios"] .navbar a.on{color:var(--primary)}
+html[data-design="ios"] .navbar a.on .ms{color:var(--primary);animation:none}
+html[data-design="ios"] body{padding-bottom:calc(var(--navbar-h) + 40px)}
+html[data-design="ios"] .fab{border-radius:999px;background:var(--primary);color:#fff}
+html[data-design="ios"] .mini{bottom:calc(var(--navbar-h) + 24px)}
+html[data-design="ios"] :is(.fab,.snack){bottom:calc(var(--navbar-h) + 24px)}
+html[data-design="ios"] body.has-mini :is(.fab,.snack){bottom:calc(var(--navbar-h) + 122px)}
+/* hoja inferior y snackbar */
+html[data-design="ios"] .sheet{border-radius:28px 28px 0 0;background:var(--sc-low)}
+html[data-design="ios"] .sheet .shead .lead{border-radius:50%;animation:none;background:var(--primary);color:#fff}
+html[data-design="ios"] .snack{border-radius:14px}
+
+/* deslizador */
+.range{width:100%;height:28px;accent-color:var(--primary);background:transparent}
+
 /* snackbar */
 .snack{position:fixed;left:50%;bottom:calc(var(--navbar-h) + 16px);z-index:40;transform:translate(-50%,40px) scale(.85);opacity:0;visibility:hidden;
   pointer-events:none;display:flex;align-items:center;gap:10px;
@@ -866,7 +996,7 @@ function syncWidget() {
 /* =====================================================================
    ajustes (se guardan en localStorage "ajustes")
    ===================================================================== */
-const DEFAULTS = { theme: "system", dynamic: false, motion: "system", lang: "es", refresh: 30, start: "inicio", alertDefault: 5, navStyle: "material" };
+const DEFAULTS = { theme: "system", dynamic: false, motion: "system", lang: "es", refresh: 30, start: "inicio", alertDefault: 5, navStyle: "material", design: "material", glassTint: 50 };
 const settings = Object.assign({}, DEFAULTS, (() => { try { return JSON.parse(localStorage.getItem("ajustes") || "{}"); } catch { return {}; } })());
 const saveSettings = () => localStorage.setItem("ajustes", JSON.stringify(settings));
 const darkMQ = matchMedia("(prefers-color-scheme: dark)"), motionMQ = matchMedia("(prefers-reduced-motion: reduce)");
@@ -898,7 +1028,7 @@ const mixHex = (a, b, w) => "#" + [1, 3, 5].map(i => Math.round(parseInt(a.subst
 async function applyDynamic() {
   const st = document.documentElement.style;
   const meta = () => { const m = document.getElementById("metatheme"); if (m) m.content = getComputedStyle(document.documentElement).getPropertyValue("--surface").trim(); };
-  if (!settings.dynamic || !BusAlerts) { DYN_KEYS.forEach(k => st.removeProperty(k)); meta(); return; }
+  if (!settings.dynamic || !BusAlerts || settings.design === "ios") { DYN_KEYS.forEach(k => st.removeProperty(k)); meta(); return; }
   if (!sysColors) {
     try { const r = await BusAlerts.getSystemColors(); if (!r.supported) { DYN_KEYS.forEach(k => st.removeProperty(k)); meta(); return; } sysColors = r.colors; }
     catch { return; }
@@ -927,9 +1057,27 @@ async function applyDynamic() {
   for (const [k, v] of Object.entries(T)) st.setProperty(k, v);
   meta();
 }
+/* Estilo de diseño: Material 3 Expressive o iOS 27 */
+function makeSpring(k, c, T, N = 50) {
+  let x = 0, v = 0, t = 0; const dt = 1 / 1000, pts = [];
+  for (let i = 0; i <= N; i++) { const target = (i / N) * T; while (t < target) { v += (-k * (x - 1) - c * v) * dt; x += v * dt; t += dt; } pts.push(+x.toFixed(4)); }
+  pts[N] = 1; return `linear(${pts.join(",")})`;
+}
+function applyDesign() {
+  const ios = settings.design === "ios", r = document.documentElement;
+  if (ios) r.dataset.design = "ios"; else delete r.dataset.design;
+  if (CSS.supports("transition-timing-function", "linear(0, 1)")) {
+    // iOS: muelles casi críticos (sin apenas rebote). Material 3 Expressive: muelles con rebote.
+    r.style.setProperty("--ease-b", ios ? makeSpring(300, 31, .5) : makeSpring(240, 17, .6));
+    r.style.setProperty("--d-b", ios ? ".5s" : ".6s");
+    r.style.setProperty("--ease-f", ios ? makeSpring(560, 44, .32) : makeSpring(520, 28, .35));
+  }
+  applyDynamic();
+}
 REFRESH_MS = settings.refresh * 1000;
 applyMotion();
 applyTheme();
+applyDesign();
 
 /* Si se abrió la app tocando una parada del widget, ir a ella */
 function consumeWidgetRoute() {
@@ -2121,7 +2269,9 @@ async function vAjustes() {
       ${row("contrast", "Tema", null, seg("theme", [["system", "Sistema", "brightness_auto"], ["light", "Claro", "light_mode"], ["dark", "Oscuro", "dark_mode"]]), true)}
       ${row("format_color_fill", "Colores de tu fondo", colors.supported ? "Material You: la app usa los colores de tu fondo de pantalla" : (IN_APP ? "Necesita Android 12 o posterior" : "Solo en la app de Android"), sw("dynamic", settings.dynamic && colors.supported, !colors.supported))}
       ${row("animation", "Animaciones", null, seg("motion", [["system", "Sistema"], ["full", "Normales"], ["reduced", "Reducidas"]]), true)}
+      ${row("style", "Estilo de diseño", "Material 3 Expressive (Android) o el estilo de iOS 27 de Apple", seg("design", [["material", "Material 3", "palette"], ["ios", "iOS 27", "phone_iphone"]]), true)}
       ${glassOk ? row("water_drop", "Barra de navegación", "Liquid Glass: cristal líquido con shader AGSL (refracción real del contenido)", seg("navStyle", [["material", "Material", "view_agenda"], ["glass", "Liquid Glass", "water_drop"]]), true) : ""}
+      ${glassOk ? row("opacity", "Transparencia del cristal", "Como en iOS 27: de totalmente transparente a tintado", `<input type="range" class="range" id="glassTint" min="0" max="100" step="1" value="${settings.glassTint}" aria-label="Transparencia del cristal">`, true) : ""}
     </div>
 
     <div class="overline"><span class="ms" style="font-size:20px">directions_bus</span>Datos de los buses</div>
@@ -2171,7 +2321,8 @@ async function vAjustes() {
     navigator.vibrate?.(6);
     if (key === "theme") applyTheme();
     if (key === "motion") applyMotion();
-    if (key === "navStyle") { applyNavStyle(); snack(settings.navStyle === "glass" ? "Barra Liquid Glass activada" : "Barra Material activada", "water_drop"); }
+    if (key === "navStyle") { applyNavStyle(); snack(settings.navStyle === "glass" ? "Barra Liquid Glass activada" : "Barra Material activada", "water_drop"); setTimeout(() => route(), 350); }
+    if (key === "design") { applyDesign(); measure(); moveNavPill(false); snack(settings.design === "ios" ? "Estilo iOS 27 activado" : "Estilo Material 3 Expressive activado", "style"); }
     if (key === "lang") { lineasCache = null; snack(settings.lang === "gl" ? "Textos de TUSSA en galego" : settings.lang === "en" ? "TUSSA texts in English" : "Textos de TUSSA en español", "translate"); }
     if (key === "start") snack("La próxima vez se abrirá en " + b.lastElementChild.textContent, "home");
   }));
@@ -2194,6 +2345,10 @@ async function vAjustes() {
   });
   // acciones
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+  document.getElementById("glassTint")?.addEventListener("input", e => {
+    settings.glassTint = +e.target.value; saveSettings();
+    if (document.body.classList.contains("glassnav")) GlassNav?.setTint({ amount: settings.glassTint / 100 }).catch(() => {});
+  });
   on("a-notif", () => BusAlerts?.openNotificationSettings().catch(() => snack("No se pudieron abrir los ajustes", "error")));
   on("a-tile", () => {
     if (!favs.all().length) snack("Guarda antes una parada favorita para el mosaico", "star");
@@ -2367,7 +2522,7 @@ async function applyNavStyle() {
   const want = settings.navStyle === "glass" && !!GlassNav;
   if (want) {
     try {
-      const r = await GlassNav.enable({ active: currentTab, badge: avisosCount, dark: document.documentElement.dataset.theme === "dark" });
+      const r = await GlassNav.enable({ active: currentTab, badge: avisosCount, dark: document.documentElement.dataset.theme === "dark", tint: settings.glassTint / 100 });
       glassH = r && r.height ? r.height : 88;
       document.body.classList.add("glassnav");
     } catch { document.body.classList.remove("glassnav"); }

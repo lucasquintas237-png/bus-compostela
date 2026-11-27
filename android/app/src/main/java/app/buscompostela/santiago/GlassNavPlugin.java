@@ -61,6 +61,7 @@ public class GlassNavPlugin extends Plugin {
         "uniform float dark;\n" +
         "uniform float4 pill;\n" +      // rectángulo de la píldora/lente
         "uniform float lift;\n" +       // 0 = en reposo, 1 = levantada (pulsada o arrastrando)
+        "uniform float tintAmt;\n" +    // transparencia del cristal (iOS 27): 0 = transparente, 1 = tintado
         "float sdRound(float2 p, float2 c, float2 hs, float r) {\n" +
         "  float2 q = abs(p - c) - (hs - r);\n" +
         "  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n" +
@@ -91,7 +92,7 @@ public class GlassNavPlugin extends Plugin {
         "    col.r = mix(col.r, rr, half(bend));\n" +
         "    col.b = mix(col.b, bb, half(bend));\n" +
         "    half3 tint = dark > 0.5 ? half3(0.06, 0.08, 0.07) : half3(1.0, 1.0, 1.0);\n" +
-        "    col.rgb = mix(col.rgb, tint, dark > 0.5 ? 0.30 : 0.24);\n" +
+        "    col.rgb = mix(col.rgb, tint, mix(0.03, 0.66, tintAmt));\n" +
         "    float edge = 1.0 - smoothstep(0.0, 3.0, -db);\n" +
         "    float light = clamp(dot(dir, normalize(float2(-0.5, -1.0))), 0.0, 1.0);\n" +
         "    col.rgb += half3(edge * (0.18 + 0.55 * light * light));\n" +
@@ -145,7 +146,7 @@ public class GlassNavPlugin extends Plugin {
     private int badgeCount = 0, bottomInset = 0, hoverIdx = -1;
     private RuntimeShader shader;
     private Bitmap iconsBmp;
-    private float pillX = -1, pillTargetX = 0, lift = 0;
+    private float pillX = -1, pillTargetX = 0, lift = 0, tintAmt = 0.5f;
     private ValueAnimator settle, liftAnim;
 
     private int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getContext().getResources().getDisplayMetrics())); }
@@ -163,6 +164,8 @@ public class GlassNavPlugin extends Plugin {
         active = call.getString("active", active);
         dark = Boolean.TRUE.equals(call.getBoolean("dark", dark));
         badgeCount = call.getInt("badge", badgeCount);
+        Float tn = call.getFloat("tint");
+        if (tn != null) tintAmt = Math.max(0f, Math.min(1f, tn));
         getActivity().runOnUiThread(() -> {
             if (overlay == null) build();
             styleItems();
@@ -198,6 +201,14 @@ public class GlassNavPlugin extends Plugin {
     public void setBadge(PluginCall call) {
         badgeCount = call.getInt("count", 0);
         getActivity().runOnUiThread(() -> { if (overlay != null) { styleItems(); renderIcons(); applyShader(); } call.resolve(); });
+    }
+
+    /** Transparencia del cristal (control de iOS 27): 0 = transparente, 1 = tintado. */
+    @PluginMethod
+    public void setTint(PluginCall call) {
+        Float v = call.getFloat("amount");
+        tintAmt = v == null ? 0.5f : Math.max(0f, Math.min(1f, v));
+        getActivity().runOnUiThread(() -> { if (overlay != null) applyShader(); call.resolve(); });
     }
 
     @PluginMethod
@@ -405,6 +416,7 @@ public class GlassNavPlugin extends Plugin {
             shader.setFloatUniform("dark", dark ? 1f : 0f);
             shader.setFloatUniform("pill", l + px - pw / 2f, t + bh / 2f - ph / 2f, l + px + pw / 2f, t + bh / 2f + ph / 2f);
             shader.setFloatUniform("lift", lift);
+            shader.setFloatUniform("tintAmt", tintAmt);
             wv.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"));
         } catch (Exception e) {
             android.util.Log.e("GlassNav", "shader AGSL no disponible: " + e.getMessage());
