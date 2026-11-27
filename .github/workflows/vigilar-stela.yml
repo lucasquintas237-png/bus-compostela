@@ -1,0 +1,35 @@
+name: Vigilar STELA (nueva red A/BUS)
+
+on:
+  schedule:
+    - cron: "0 7 * * 1"   # lunes a las 07:00 UTC
+  workflow_dispatch:       # también a mano desde la pestaña Actions
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  vigilar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Revisar stela.gal y tussa.gal
+        id: check
+        run: node scripts/vigilar-stela.js
+      - name: Abrir un issue si hay novedades (y no hay ya uno abierto)
+        if: steps.check.outputs.hallazgos == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh label create stela --color 006B5A --description "Novedades de la nueva red A/BUS" 2>/dev/null || true
+          abiertos=$(gh issue list --label stela --state open --json number --jq 'length')
+          if [ "$abiertos" = "0" ]; then
+            gh issue create --title "🚌 Posibles novedades de STELA / A/BUS" --label stela --body-file vigilancia.md
+          else
+            num=$(gh issue list --label stela --state open --json number --jq '.[0].number')
+            gh issue comment "$num" --body-file vigilancia.md
+          fi

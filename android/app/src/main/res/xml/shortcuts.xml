@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Accesos directos fijos (mantener pulsado el icono). Las favoritas se añaden desde código. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="mapa"
+        android:enabled="true"
+        android:icon="@drawable/sc_map"
+        android:shortcutShortLabel="@string/sc_map_short"
+        android:shortcutLongLabel="@string/sc_map_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.buscompostela.santiago"
+            android:targetClass="app.buscompostela.santiago.MainActivity">
+            <extra android:name="route" android:value="#/mapa" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="cerca"
+        android:enabled="true"
+        android:icon="@drawable/sc_near"
+        android:shortcutShortLabel="@string/sc_near_short"
+        android:shortcutLongLabel="@string/sc_near_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.buscompostela.santiago"
+            android:targetClass="app.buscompostela.santiago.MainActivity">
+            <extra android:name="route" android:value="#/cerca" />
+        </intent>
+    </shortcut>
+</shortcuts>

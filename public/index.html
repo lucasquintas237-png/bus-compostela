@@ -2070,6 +2070,12 @@ async function vAjustes() {
     <div class="setgroup">
       ${row("timer", "Avisar por defecto a", "Lo que aparece marcado al crear un aviso", chips("alertDefault", [1, 2, 3, 5, 7, 10], " min"), true)}
       ${action("notifications_active", "Notificaciones", notifSub, "a-notif")}
+    </div>
+    <div class="overline"><span class="ms" style="font-size:20px">widgets</span>En tu móvil</div>
+    <div class="setgroup">
+      ${action("toggle_on", "Mosaico de ajustes rápidos", "Próximo bus de tu primera favorita al bajar la cortina", "a-tile")}
+      <div class="setrow"><span class="lead"><span class="ms">touch_app</span></span>
+        <div class="txt"><div class="title-m">Accesos directos</div><div class="body-m">Mantén pulsado el icono de la app: Mapa, Cerca de mí y tus favoritas</div></div></div>
     </div>` : ""}
 
     <div class="overline"><span class="ms" style="font-size:20px">star</span>Favoritas y datos</div>
@@ -2123,6 +2129,12 @@ async function vAjustes() {
   // acciones
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
   on("a-notif", () => BusAlerts?.openNotificationSettings().catch(() => snack("No se pudieron abrir los ajustes", "error")));
+  on("a-tile", () => {
+    if (!favs.all().length) snack("Guarda antes una parada favorita para el mosaico", "star");
+    BusAlerts?.addQuickTile()
+      .then(r => snack(r.result === 2 ? "Mosaico añadido a los ajustes rápidos" : r.result === 1 ? "El mosaico ya estaba añadido" : "No se añadió el mosaico", "toggle_on"))
+      .catch(e => snack(/UNSUPPORTED/.test(e.code || e.message) ? "Necesita Android 13: añádelo a mano editando los ajustes rápidos" : "No se pudo añadir el mosaico", "info"));
+  });
   on("a-export", async () => {
     const code = "BC1:" + btoa(unescape(encodeURIComponent(JSON.stringify(favs.all()))));
     try { await navigator.clipboard.writeText(code); }

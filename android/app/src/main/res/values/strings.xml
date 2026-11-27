@@ -6,4 +6,9 @@
     <string name="custom_url_scheme">app.buscompostela.santiago</string>
     <string name="widget_label">Paradas favoritas</string>
     <string name="widget_description">Próximos buses en tus paradas favoritas</string>
+    <string name="tile_label">Próximo bus</string>
+    <string name="sc_map_short">Mapa</string>
+    <string name="sc_map_long">Mapa de paradas</string>
+    <string name="sc_near_short">Cerca de mí</string>
+    <string name="sc_near_long">Paradas cerca de mí</string>
 </resources>

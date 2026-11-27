@@ -18,6 +18,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
         <provider
@@ -36,6 +37,18 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Seguimiento en tiempo real de la llegada de un autobús a una parada elegida por el usuario, para avisarle a tiempo" />
+        </service>
+
+        <!-- Mosaico de ajustes rápidos: próximo bus de la parada favorita -->
+        <service
+            android:name=".FavsTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_bus"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
         </service>
 
         <!-- Widget de la pantalla de inicio: paradas favoritas -->

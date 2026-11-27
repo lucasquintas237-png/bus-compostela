@@ -1,7 +1,16 @@
 package app.buscompostela.santiago;
 
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.service.quicksettings.TileService;
+
+import androidx.core.content.pm.ShortcutInfoCompat;
+import androidx.core.content.pm.ShortcutManagerCompat;
+import androidx.core.graphics.drawable.IconCompat;
+
+import java.util.ArrayList;
+import java.util.List;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
@@ -212,8 +221,53 @@ public class BusAlertsPlugin extends Plugin {
         FavsWidget.prefs(ctx).edit().putString("favs", clean.toString()).apply();
         String api = call.getString("apiBase");
         if (api != null && api.startsWith("https://")) BusAlertService.prefs(ctx).edit().putString("api", api).apply();
-        if (!old.equals(clean.toString())) FavsWidget.requestUpdate(ctx);
+        updateFavShortcuts(ctx, clean);   // barato; así existen también con las favoritas de antes
+        if (!old.equals(clean.toString())) {
+            FavsWidget.requestUpdate(ctx);
+            if (Build.VERSION.SDK_INT >= 24) TileService.requestListeningState(ctx, new ComponentName(ctx, FavsTileService.class));
+        }
         call.resolve();
+    }
+
+    /** Accesos directos del icono: las primeras favoritas (además de "Mapa" y "Cerca de mí", que son fijos). */
+    static void updateFavShortcuts(Context ctx, JSONArray favs) {
+        try {
+            int max = Math.max(0, Math.min(3, ShortcutManagerCompat.getMaxShortcutCountPerActivity(ctx) - 2));
+            List<ShortcutInfoCompat> list = new ArrayList<>();
+            for (int k = 0; k < favs.length() && list.size() < max; k++) {
+                JSONObject f = favs.optJSONObject(k);
+                if (f == null) continue;
+                int id = f.optInt("id");
+                String name = f.optString("nombre", "Parada " + id);
+                String shortName = name.replaceAll("\\s*\\(.*\\)\\s*", " ").trim();
+                if (shortName.isEmpty()) shortName = name;
+                Intent i = new Intent(ctx, MainActivity.class).setAction(Intent.ACTION_VIEW)
+                    .putExtra(MainActivity.EXTRA_ROUTE, "#/parada/" + id);
+                list.add(new ShortcutInfoCompat.Builder(ctx, "parada-" + id)
+                    .setShortLabel(shortName.length() > 24 ? shortName.substring(0, 23) + "…" : shortName)
+                    .setLongLabel(name.length() > 45 ? name.substring(0, 44) + "…" : name)
+                    .setIcon(IconCompat.createWithResource(ctx, R.drawable.sc_stop))
+                    .setIntent(i)
+                    .setRank(k)
+                    .build());
+            }
+            ShortcutManagerCompat.setDynamicShortcuts(ctx, list);
+        } catch (Exception ignored) { }
+    }
+
+    /** Android 13+: pedir al sistema añadir el mosaico de ajustes rápidos. */
+    @PluginMethod
+    public void addQuickTile(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 33) { call.reject("Necesita Android 13 o posterior", "UNSUPPORTED"); return; }
+        Context ctx = getContext();
+        android.app.StatusBarManager sbm = ctx.getSystemService(android.app.StatusBarManager.class);
+        sbm.requestAddTileService(new ComponentName(ctx, FavsTileService.class), ctx.getString(R.string.tile_label),
+            android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_stat_bus), ctx.getMainExecutor(), result -> {
+                JSObject ret = new JSObject();
+                // 0 = no añadido, 1 = ya estaba, 2 = añadido
+                ret.put("result", result);
+                call.resolve(ret);
+            });
     }
 
     /** Ruta pendiente que pidió abrir el widget (arranque en frío). */
