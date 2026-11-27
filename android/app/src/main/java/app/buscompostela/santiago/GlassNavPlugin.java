@@ -109,10 +109,10 @@ public class GlassNavPlugin extends Plugin {
         "  if (dpl < 1.5) {\n" +
         "    float2 q = p - pc;\n" +
         "    float mag = 1.0 + 0.16 * lift;\n" +                    // ampliación 1,16× al levantarla
-        "    float t = clamp(1.0 + dpl / 14.0, 0.0, 1.0);\n" +       // 1 en el canto, 0 a 14 px dentro
+        "    float t = clamp(1.0 + dpl / 26.0, 0.0, 1.0);\n" +       // 1 en el canto, 0 a 26 px dentro (banda de refracción ancha)
         "    float prof = 1.0 - sqrt(max(1.0 - t * t, 0.0));\n" +  // perfil de lente circular
         "    float2 pdir = normalize(q / phs + float2(0.0001));\n" +
-        "    float2 sp = pc + q / mag - pdir * prof * (6.0 + 16.0 * lift);\n" +
+        "    float2 sp = pc + q / mag - pdir * prof * (10.0 + 22.0 * lift);\n" +
         "    half4 lc = half4(0.0);\n" +
         "    for (int i = -1; i <= 1; i++) { for (int j = -1; j <= 1; j++) {\n" +
         "      lc += content.eval(sp + float2(float(i), float(j)) * 2.0); } }\n" +

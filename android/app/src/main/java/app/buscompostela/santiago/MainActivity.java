@@ -2,6 +2,9 @@ package app.buscompostela.santiago;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.webkit.WebView;
+
+import androidx.activity.OnBackPressedCallback;
 
 import com.getcapacitor.BridgeActivity;
 
@@ -17,6 +20,14 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(GlassNavPlugin.class);
         super.onCreate(savedInstanceState);
         takeRoute(getIntent());   // arranque en frío: la web la recoge con BusAlerts.consumeRoute()
+        // "atrás": la web decide (cerrar hoja/isla/buscador o volver a la pantalla anterior); solo en inicio sale
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() {
+                WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+                if (wv == null) { moveTaskToBack(true); return; }
+                wv.evaluateJavascript("(window.__onBack && window.__onBack()) ? 1 : 0", v -> { if (!"1".equals(v)) moveTaskToBack(true); });
+            }
+        });
     }
 
     @Override

@@ -1244,8 +1244,11 @@ async function vLinea(id) {
     document.querySelectorAll("#tr button").forEach(b => b.classList.toggle("on", b.dataset.t == tid));
     const box = document.getElementById("trp");
     box.innerHTML = loader();
-    const ps = await api(`/trayectos/${tid}/paradas`);
-    if (!box.isConnected) return;
+    box.dataset.req = tid;
+    let ps;
+    try { ps = await api(`/trayectos/${tid}/paradas`); }
+    catch (e) { if (box.isConnected && box.dataset.req == tid) box.innerHTML = state("cloud_off", esc(e.message), true); return; }
+    if (!box.isConnected || box.dataset.req != tid) return;   // se eligió otro trayecto mientras cargaba
     box.innerHTML = group(ps.map(paradaItem), "route", "Sin paradas.");
     box.classList.remove("enter"); void box.offsetWidth; box.classList.add("enter");
   };
@@ -1309,6 +1312,7 @@ async function vMapa(mode, a, b) {
   setTimeout(() => document.getElementById("maploading")?.classList.add("gone"), 150);
 
   const lineas = await getLineas().catch(() => []);
+  if (tok !== routeToken) return;   // ya se salió (o se volvió a entrar) mientras cargaban las líneas
   const lineColor = Object.fromEntries(lineas.map(l => [l.sinoptico, color(l.estilo)]));
   let filter = mode === "linea" ? a : null, selected = null, pin = null, meMarker = null;
   const radius = () => { const z = map.getZoom(); return z >= 17 ? 9 : z >= 16 ? 7 : z >= 15 ? 5.5 : z >= 14 ? 4.5 : 3.5; };
@@ -1707,7 +1711,7 @@ async function openSheet(s) {
     } catch (e) { if (sheetStop === s) document.getElementById("sarr").innerHTML = `<p class="body-m" style="margin:14px 4px 0;color:var(--error)">${esc(e.message)}</p>`; }
   };
   await load();
-  sheetTimer = setInterval(load, REFRESH_MS);
+  if (sheetStop === s) { clearInterval(sheetTimer); sheetTimer = setInterval(load, REFRESH_MS); }   // no dejar un temporizador huérfano si ya se cerró
 }
 let sheetCloseHook = null; // el mapa lo usa para quitar el pin de la parada seleccionada
 function closeSheet() {
@@ -2332,7 +2336,8 @@ async function route() {
   closeSheet();
   sheetCloseHook = null;
   stopNav();
-  if (map) { map.remove(); map = null; }
+  // parar animaciones (flyTo/zoom) antes de quitar el mapa: si no, Leaflet lanza "_leaflet_pos" al salir mientras se mueve
+  if (map) { try { map.stop(); map.off(); map.remove(); } catch {} map = null; }
   document.body.classList.remove("mapmode");
   const [r, a, b, c] = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
   const myTok = routeToken;
@@ -2361,6 +2366,27 @@ async function route() {
 }
 
 window.addEventListener("hashchange", route);
+
+/* botón/gesto "atrás" de Android (lo llama MainActivity): primero cierra lo que esté abierto,
+   luego vuelve a la pantalla anterior y solo en la de inicio deja salir de la app */
+const navStack = [location.hash || "#/"];
+window.addEventListener("hashchange", () => {
+  const h = location.hash || "#/";
+  if (navStack.length > 1 && navStack[navStack.length - 2] === h) navStack.pop();
+  else if (navStack[navStack.length - 1] !== h) navStack.push(h);
+});
+window.__onBack = () => {
+  if ($sw.classList.contains("open") || document.activeElement === $q) { $sw.classList.remove("open"); $q.blur(); return true; }
+  if ($mini.classList.contains("expanded")) { setMiniExpanded(false); return true; }
+  if ($sheet.classList.contains("open")) { closeSheet(); return true; }
+  if (document.body.classList.contains("navmode") || document.body.classList.contains("trackmode")) { route(); return true; }
+  const home = settings.start === "mapa" ? "#/mapa" : settings.start === "cerca" ? "#/cerca" : "#/";
+  const h = location.hash || "#/";
+  if (h === home || (home === "#/" && h === "#")) return false;
+  if (navStack.length > 1) history.back();
+  else { history.replaceState(null, "", home); navStack[0] = home; route(); }
+  return true;
+};
 window.addEventListener("resize", measure);
 window.addEventListener("scroll", () => document.getElementById("appbar").classList.toggle("scrolled", scrollY > 4), { passive: true });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && manualRefresh) manualRefresh(); });
