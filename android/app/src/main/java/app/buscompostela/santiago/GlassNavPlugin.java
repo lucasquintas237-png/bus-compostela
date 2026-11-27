@@ -6,6 +6,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.RenderEffect;
 import android.graphics.RuntimeShader;
 import android.graphics.Shader;
@@ -323,19 +324,24 @@ public class GlassNavPlugin extends Plugin {
     /** Dibuja iconos y textos en un bitmap que el shader compone (y amplía dentro de la lente). */
     private void renderIcons() {
         if (row == null || row.getWidth() == 0 || row.getHeight() == 0) return;
-        if (iconsBmp == null || iconsBmp.getWidth() != row.getWidth() || iconsBmp.getHeight() != row.getHeight()) {
-            iconsBmp = Bitmap.createBitmap(row.getWidth(), row.getHeight(), Bitmap.Config.ARGB_8888);
-            badgeBmp = Bitmap.createBitmap(row.getWidth(), row.getHeight(), Bitmap.Config.ARGB_8888);
+        // a ICON_SS× la resolución de pantalla: la lente amplía los iconos y, a 1×, se veían pixelados
+        int bw = row.getWidth() * ICON_SS, bh = row.getHeight() * ICON_SS;
+        if (iconsBmp == null || iconsBmp.getWidth() != bw || iconsBmp.getHeight() != bh) {
+            iconsBmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+            badgeBmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
         }
         // el globo de avisos va en su propia capa: así la píldora no lo tiñe del color de acento
         boolean showBadge = badge != null && badge.getVisibility() == View.VISIBLE;
         if (showBadge) badge.setVisibility(View.INVISIBLE);
         iconsBmp.eraseColor(Color.TRANSPARENT);
-        row.draw(new Canvas(iconsBmp));
+        Canvas ic = new Canvas(iconsBmp);
+        ic.scale(ICON_SS, ICON_SS);
+        row.draw(ic);
         badgeBmp.eraseColor(Color.TRANSPARENT);
         if (showBadge) {
             badge.setVisibility(View.VISIBLE);
             Canvas c = new Canvas(badgeBmp);
+            c.scale(ICON_SS, ICON_SS);
             float x = 0, y = 0;
             for (View v = badge; v != null && v != row; v = (View) v.getParent()) { x += v.getLeft() + v.getTranslationX(); y += v.getTop() + v.getTranslationY(); }
             c.translate(x, y);
@@ -348,8 +354,18 @@ public class GlassNavPlugin extends Plugin {
         if (shader == null) return;
         Bitmap empty = null;
         if (iconsBmp == null || badgeBmp == null) empty = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
-        shader.setInputShader("icons", new BitmapShader(iconsBmp != null ? iconsBmp : empty, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
-        shader.setInputShader("badges", new BitmapShader(badgeBmp != null ? badgeBmp : empty, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+        shader.setInputShader("icons", hiRes(iconsBmp != null ? iconsBmp : empty, iconsBmp != null));
+        shader.setInputShader("badges", hiRes(badgeBmp != null ? badgeBmp : empty, badgeBmp != null));
+    }
+
+    private static final int ICON_SS = 2;   // 2x: al reducir a la barra el filtro lineal promedia 2x2 exactos (sin dientes)
+
+    /** Shader del bitmap en coordenadas de la vista (escala 1/ICON_SS) y con filtrado lineal: nítido al ampliarlo. */
+    private static BitmapShader hiRes(Bitmap b, boolean scaled) {
+        BitmapShader s = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        if (scaled) { Matrix m = new Matrix(); m.setScale(1f / ICON_SS, 1f / ICON_SS); s.setLocalMatrix(m); }
+        if (Build.VERSION.SDK_INT >= 33) s.setFilterMode(BitmapShader.FILTER_MODE_LINEAR);
+        return s;
     }
 
     // ---------------- interacción: la píldora se levanta, sigue al dedo y cae con rebote ----------------
