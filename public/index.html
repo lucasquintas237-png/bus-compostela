@@ -874,6 +874,113 @@ html[data-design="ios"] .sheet{border-radius:28px 28px 0 0;background:var(--sc-l
 html[data-design="ios"] .sheet .shead .lead{border-radius:50%;animation:none;background:var(--primary);color:#fff}
 html[data-design="ios"] .snack{border-radius:14px}
 
+/* ---------------------------------------------------------------------
+   Liquid Glass (iOS 26 → 27): cristal translúcido con brillo especular en
+   los bordes, esquinas concéntricas grandes, controles nuevos y "scroll edge".
+   Rendimiento: blur real (backdrop-filter) solo en piezas fijas; en lo que
+   hace scroll, cristal "falso" (relleno translúcido + reflejos con sombras inset).
+   --------------------------------------------------------------------- */
+html[data-design="ios"]{
+  --gl-fill:rgba(255,255,255,.72); --gl-fill-2:rgba(255,255,255,.5);
+  --gl-hi:inset 1.2px 1.2px 0 rgba(255,255,255,.95),inset -1px -1px 0 rgba(255,255,255,.45),inset 0 0 0 .5px rgba(255,255,255,.6);
+  --gl-sh:0 8px 22px rgba(0,0,0,.09),0 1px 2px rgba(0,0,0,.06),0 0 0 .5px rgba(0,0,0,.05);
+  --gl-blur:blur(14px) saturate(1.9) brightness(1.04);
+  --gl-sheen:linear-gradient(160deg,rgba(255,255,255,.55),rgba(255,255,255,0) 38%,rgba(255,255,255,0) 70%,rgba(255,255,255,.18));
+  --r-group:26px;
+}
+html[data-design="ios"][data-theme="dark"]{
+  --gl-fill:rgba(60,60,66,.55); --gl-fill-2:rgba(60,60,66,.4);
+  --gl-hi:inset 1.2px 1.2px 0 rgba(255,255,255,.28),inset -1px -1px 0 rgba(255,255,255,.1),inset 0 0 0 .5px rgba(255,255,255,.14);
+  --gl-sh:0 10px 26px rgba(0,0,0,.45),0 0 0 .5px rgba(0,0,0,.4);
+  --gl-blur:blur(14px) saturate(1.7) brightness(.92);
+  --gl-sheen:linear-gradient(160deg,rgba(255,255,255,.16),rgba(255,255,255,0) 38%,rgba(255,255,255,0) 70%,rgba(255,255,255,.06));
+}
+/* barra superior: sin fondo; al hacer scroll, el contenido se difumina bajo ella (scroll edge effect) */
+html[data-design="ios"] .appbar,html[data-design="ios"] .appbar.scrolled{background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;isolation:isolate}
+html[data-design="ios"] .appbar::before{content:"";position:absolute;inset:0 0 -28px;z-index:-1;pointer-events:none;opacity:0;transition:opacity .3s;
+  background:linear-gradient(var(--surface) 35%,color-mix(in srgb,var(--surface) 55%,transparent) 70%,transparent);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);-webkit-mask-image:linear-gradient(#000 60%,transparent);mask-image:linear-gradient(#000 60%,transparent)}
+html[data-design="ios"] .appbar.scrolled::before{opacity:1}
+/* buscador en cápsula de cristal + botones redondos de cristal separados, como la toolbar de iOS 26 */
+html[data-design="ios"] .searchbar{position:relative;isolation:isolate;height:48px;gap:8px;background:transparent!important;border-radius:999px!important;padding-left:14px}
+html[data-design="ios"] .searchbar::before{content:"";position:absolute;inset:0 104px 0 0;z-index:-1;border-radius:999px;
+  background:var(--gl-sheen),var(--gl-fill);box-shadow:var(--gl-hi),var(--gl-sh);-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur)}
+html[data-design="ios"] .searchbar input{font-size:17px}
+html[data-design="ios"] .searchbar .iconbtn{margin-left:0}
+html[data-design="ios"] .iconbtn{width:44px;height:44px;border-radius:50%!important;color:var(--on-surface);
+  background:var(--gl-sheen),var(--gl-fill);box-shadow:var(--gl-hi),var(--gl-sh);transition:transform .35s var(--ease-f)}
+html[data-design="ios"] .appbar .iconbtn{-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur)}
+html[data-design="ios"] .iconbtn .ms{font-size:22px;font-variation-settings:"FILL" 0,"wght" 500,"GRAD" 0,"opsz" 24}
+html[data-design="ios"] .iconbtn:hover{background:var(--gl-sheen),var(--gl-fill)}
+html[data-design="ios"] .iconbtn:active{transform:scale(1.12);border-radius:50%!important}
+html[data-design="ios"] .suggest{top:56px;border-radius:26px!important;background:color-mix(in srgb,var(--sc-low) 88%,transparent);
+  -webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);box-shadow:var(--gl-hi),0 18px 40px rgba(0,0,0,.18);overflow:hidden}
+/* títulos y cabeceras de sección de iOS 26 (sin mayúsculas, en negrita) */
+html[data-design="ios"] .overline{text-transform:none;font-size:20px;line-height:25px;font-weight:700;color:var(--on-surface);letter-spacing:-.4px;margin:28px 18px 10px}
+/* esquinas concéntricas grandes */
+html[data-design="ios"] :is(.group,.setgroup,.alertbar,.np-list,.prose){border-radius:var(--r-group)}
+html[data-design="ios"] :is(.favcard,.favcard:hover,.favcard:active,.state,.hero,.hero:hover,.linehead){border-radius:var(--r-group)}
+html[data-design="ios"] :is(.item,.setrow){min-height:56px}
+html[data-design="ios"] :is(.item .lead,.setrow .lead){border-radius:9px}
+html[data-design="ios"] .favcard{padding:18px 18px 16px}
+html[data-design="ios"] .hero{box-shadow:var(--gl-hi)}
+/* botones de cristal (.glass) y cristal destacado (.glassProminent), crecen al tocarlos */
+html[data-design="ios"] .btn{height:48px;padding:0 20px 0 16px;transition:transform .45s var(--ease-f),filter .2s}
+html[data-design="ios"] .btn:active{opacity:1;transform:scale(1.06)!important;filter:brightness(1.08)}
+html[data-design="ios"] :is(.btn.tonal,.btn.outlined,.btn.text){background:var(--gl-sheen),var(--gl-fill);color:var(--on-surface);box-shadow:var(--gl-hi),var(--gl-sh)}
+html[data-design="ios"] :is(.btn.tonal,.btn.outlined,.btn.text) .ms{color:var(--primary)}
+html[data-design="ios"] :is(.btn.filled,.btn.toggle.on){background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,0) 55%),var(--primary);color:#fff;
+  box-shadow:inset 1.2px 1.2px 0 rgba(255,255,255,.5),inset -1px -1px 0 rgba(255,255,255,.18),0 8px 20px color-mix(in srgb,var(--primary) 35%,transparent)}
+html[data-design="ios"] :is(.btn.filled,.btn.toggle.on) .ms{color:#fff}
+/* chips de tiempo y de opción: cápsulas de cristal */
+html[data-design="ios"] .pill{background:var(--gl-sheen),var(--gl-fill-2);box-shadow:var(--gl-hi),0 0 0 .5px var(--outline-variant)}
+html[data-design="ios"] .pill:first-child{background:linear-gradient(180deg,rgba(255,255,255,.22),transparent 55%),var(--primary);box-shadow:inset 1px 1px 0 rgba(255,255,255,.45)}
+html[data-design="ios"] :is(.choice,.minchip,.mchip){background:var(--gl-sheen),var(--gl-fill);box-shadow:var(--gl-hi),var(--gl-sh)}
+html[data-design="ios"] :is(.choice.on,.minchip.on){background:linear-gradient(180deg,rgba(255,255,255,.22),transparent 55%),var(--primary);box-shadow:inset 1px 1px 0 rgba(255,255,255,.45),0 6px 16px color-mix(in srgb,var(--primary) 30%,transparent)}
+/* control segmentado con pulgar de cristal */
+html[data-design="ios"] .segbtn{padding:3px;background:rgba(118,118,128,.12)}
+html[data-design="ios"][data-theme="dark"] .segbtn{background:rgba(118,118,128,.24)}
+html[data-design="ios"] .segbtn button{height:36px;transition:background .25s,box-shadow .25s,transform .4s var(--ease-f)}
+html[data-design="ios"] .segbtn button.on{background:var(--gl-sheen),var(--seg-on);box-shadow:var(--gl-hi),0 3px 10px rgba(0,0,0,.12)}
+html[data-design="ios"][data-theme="dark"] .segbtn button.on{background:var(--gl-sheen),rgba(255,255,255,.2)}
+html[data-design="ios"] .segbtn button:active{transform:scale(1.05);flex-grow:1!important}
+/* interruptor de iOS 26: más ancho, pulgar en cápsula que se vuelve de cristal al tocarlo */
+html[data-design="ios"] .switch{width:64px;height:28px;border-radius:14px}
+html[data-design="ios"] .switch .thumb,html[data-design="ios"] .switch.on .thumb{top:2px;left:2px;width:38px;height:24px;margin:0;border-radius:12px;background:#fff;
+  box-shadow:0 2px 6px rgba(0,0,0,.16),0 0 0 .5px rgba(0,0,0,.04);transition:left .45s var(--ease-f),transform .35s var(--ease-f),background .2s,box-shadow .2s}
+html[data-design="ios"] .switch.on .thumb{left:24px}
+html[data-design="ios"] .switch:active .thumb,html[data-design="ios"] .switch.on:active .thumb{width:38px;margin:0;transform:scale(1.32,1.5);
+  background:rgba(255,255,255,.28);box-shadow:inset 1px 1px 0 rgba(255,255,255,.95),inset -1px -1px 0 rgba(255,255,255,.5),0 4px 12px rgba(0,0,0,.18)}
+html[data-design="ios"] .switch.on:active .thumb{left:24px}
+/* deslizador de iOS 26: pista fina y pulgar en cápsula */
+html[data-design="ios"] .range{-webkit-appearance:none;appearance:none;height:28px;--v:50%}
+html[data-design="ios"] .range::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--primary) var(--v),rgba(120,120,128,.2) var(--v))}
+html[data-design="ios"] .range::-webkit-slider-thumb{-webkit-appearance:none;width:38px;height:24px;margin-top:-9px;border-radius:12px;background:#fff;
+  box-shadow:0 2px 7px rgba(0,0,0,.18),0 0 0 .5px rgba(0,0,0,.05);transition:transform .35s var(--ease-f),background .2s}
+html[data-design="ios"] .range:active::-webkit-slider-thumb{transform:scale(1.3,1.45);background:rgba(255,255,255,.3);box-shadow:inset 1px 1px 0 #fff,inset -1px -1px 0 rgba(255,255,255,.5),0 4px 12px rgba(0,0,0,.2)}
+/* barra de pestañas flotante de cristal (si no se usa la nativa AGSL) */
+html[data-design="ios"] .navbar{left:20px;right:20px;padding:5px 4px;background:var(--gl-sheen),var(--gl-fill);-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);
+  box-shadow:var(--gl-hi),0 12px 32px rgba(0,0,0,.16),0 0 0 .5px rgba(0,0,0,.06)}
+html[data-design="ios"] .navpill{height:54px;top:-3px;background:rgba(120,120,128,.16);box-shadow:inset 1px 1px 0 rgba(255,255,255,.5)}
+html[data-design="ios"][data-theme="dark"] .navpill{background:rgba(255,255,255,.12);box-shadow:inset 1px 1px 0 rgba(255,255,255,.18)}
+html[data-design="ios"] .navbar a{color:var(--on-surface)}
+html[data-design="ios"] .navbar a.on,html[data-design="ios"] .navbar a.on .ms{color:var(--primary)}
+html[data-design="ios"] .navbar .dot{box-shadow:none}
+/* botones flotantes, isla, hojas y avisos: cristal */
+html[data-design="ios"] .fab{height:52px;padding:0 20px;background:linear-gradient(180deg,rgba(255,255,255,.25),transparent 55%),var(--primary);
+  box-shadow:inset 1.2px 1.2px 0 rgba(255,255,255,.5),inset -1px -1px 0 rgba(255,255,255,.18),0 10px 26px color-mix(in srgb,var(--primary) 40%,transparent)}
+html[data-design="ios"] .sfab{border-radius:50%!important;color:var(--on-surface);background:var(--gl-sheen),var(--gl-fill);-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);box-shadow:var(--gl-hi),var(--gl-sh)}
+html[data-design="ios"] .mapcount{background:var(--gl-sheen),var(--gl-fill);color:var(--on-surface);-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);box-shadow:var(--gl-hi),var(--gl-sh)}
+html[data-design="ios"] .mini > *{border-radius:30px;box-shadow:inset 1.2px 1.2px 0 rgba(255,255,255,.3),inset -1px -1px 0 rgba(255,255,255,.1),0 12px 30px rgba(0,0,0,.25)}
+html[data-design="ios"] .sheet{left:8px;right:8px;bottom:calc(var(--navbar-h) + 6px);border-radius:34px;background:var(--gl-sheen),color-mix(in srgb,var(--sc-low) 94%,transparent);
+  box-shadow:var(--gl-hi),0 16px 44px rgba(0,0,0,.25);transform:translateY(calc(100% + var(--navbar-h) + 60px))}
+html[data-design="ios"] .sheet.open{transform:translateY(var(--drag,0px))}
+html[data-design="ios"] .sheet:not(.open){visibility:hidden;transition:transform var(--d-b) var(--ease-b),visibility 0s .5s}
+html[data-design="ios"] .sheet .handle{width:36px;height:5px;border-radius:3px;margin-top:8px}
+html[data-design="ios"] .sheet .arr .row{border-radius:12px!important}
+html[data-design="ios"] .snack{border-radius:999px;background:var(--gl-sheen),color-mix(in srgb,var(--sc-low) 92%,transparent);color:var(--on-surface);box-shadow:var(--gl-hi),0 12px 30px rgba(0,0,0,.2)}
+html[data-design="ios"] .snack .ms{color:var(--primary)}
+
 /* deslizador */
 .range{width:100%;height:28px;accent-color:var(--primary);background:transparent}
 
@@ -2271,7 +2378,7 @@ async function vAjustes() {
       ${row("animation", "Animaciones", null, seg("motion", [["system", "Sistema"], ["full", "Normales"], ["reduced", "Reducidas"]]), true)}
       ${row("style", "Estilo de diseño", "Material 3 Expressive (Android) o el estilo de iOS 27 de Apple", seg("design", [["material", "Material 3", "palette"], ["ios", "iOS 27", "phone_iphone"]]), true)}
       ${glassOk ? row("water_drop", "Barra de navegación", "Liquid Glass: cristal líquido con shader AGSL (refracción real del contenido)", seg("navStyle", [["material", "Material", "view_agenda"], ["glass", "Liquid Glass", "water_drop"]]), true) : ""}
-      ${glassOk ? row("opacity", "Transparencia del cristal", "Como en iOS 27: de totalmente transparente a tintado", `<input type="range" class="range" id="glassTint" min="0" max="100" step="1" value="${settings.glassTint}" aria-label="Transparencia del cristal">`, true) : ""}
+      ${glassOk ? row("opacity", "Transparencia del cristal", "Como en iOS 27: de totalmente transparente a tintado", `<input type="range" class="range" id="glassTint" min="0" max="100" step="1" value="${settings.glassTint}" style="--v:${settings.glassTint}%" aria-label="Transparencia del cristal">`, true) : ""}
     </div>
 
     <div class="overline"><span class="ms" style="font-size:20px">directions_bus</span>Datos de los buses</div>
@@ -2346,7 +2453,7 @@ async function vAjustes() {
   // acciones
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
   document.getElementById("glassTint")?.addEventListener("input", e => {
-    settings.glassTint = +e.target.value; saveSettings();
+    settings.glassTint = +e.target.value; saveSettings(); e.target.style.setProperty("--v", settings.glassTint + "%");
     if (document.body.classList.contains("glassnav")) GlassNav?.setTint({ amount: settings.glassTint / 100 }).catch(() => {});
   });
   on("a-notif", () => BusAlerts?.openNotificationSettings().catch(() => snack("No se pudieron abrir los ajustes", "error")));
