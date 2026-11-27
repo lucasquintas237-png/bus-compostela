@@ -127,13 +127,13 @@ public class GlassNavPlugin extends Plugin {
         "    ic2.rgb = mix(ic2.rgb, accent * ic2.a, 0.95);\n" +            // iconos y textos bajo la píldora → color de acento
         "    lc.rgb = mix(lc.rgb, accent, half(0.07 + 0.05 * lift));\n" +  // un toque del acento en el cristal de la lente
         "    lc = ic2 + lc * (1.0 - ic2.a);\n" +
-        "    half4 bg2 = badges.eval(sp - bar.xy) * half(inBar);\n" +  // el globo, ampliado pero con su rojo
-        "    lc = bg2 + lc * (1.0 - bg2.a);\n" +
         "    lc.a = 1.0;\n" +
         "    float pedge = 1.0 - smoothstep(0.0, 2.5, -dpl);\n" +
         "    float pl = clamp(dot(pdir, normalize(float2(-0.4, -1.0))), 0.0, 1.0);\n" +
         "    lc.rgb += half3(pedge * (0.22 + 0.6 * pl) * (0.55 + 0.45 * lift));\n" +
         "    outc = mix(outc, lc, half(clamp(0.5 - dpl, 0.0, 1.0)));\n" +
+        "    half4 bg2 = badges.eval(p - bar.xy);\n" +                  // el globo, encima de la lente y sin deformar: nunca desaparece
+        "    outc = bg2 + outc * (1.0 - bg2.a);\n" +
         "  }\n" +
         "  return outc;\n" +
         "}\n";
