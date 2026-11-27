@@ -748,6 +748,8 @@ body.glassnav .mapwrap{bottom:0}
 body.glassnav .mapfabs,body.glassnav .mapcount{bottom:calc(var(--navbar-h) + 14px)}
 body.glassnav .navpanel{bottom:calc(var(--navbar-h) + 12px)}
 body.glassnav .leaflet-bottom{bottom:var(--navbar-h)}
+/* las hojas (parada, avisos…) bajan hasta el borde y pasan por detrás de la barra de cristal, que las refracta */
+body.glassnav .sheet{bottom:0;padding-bottom:calc(var(--navbar-h) + 16px);max-height:calc(62vh + var(--navbar-h))}
 
 /* snackbar */
 .snack{position:fixed;left:50%;bottom:calc(var(--navbar-h) + 16px);z-index:40;transform:translate(-50%,40px) scale(.85);opacity:0;visibility:hidden;
