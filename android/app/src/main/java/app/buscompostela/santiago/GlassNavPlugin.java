@@ -1,17 +1,25 @@
 package app.buscompostela.santiago;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.RenderEffect;
 import android.graphics.RuntimeShader;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.util.TypedValue;
+import android.view.Choreographer;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
@@ -33,61 +41,93 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 /**
  * Barra de navegación "Liquid Glass" (opcional, Android 13+).
  *
- * - El cristal es un shader AGSL (RuntimeShader) aplicado a la WebView con RenderEffect: solo en la zona
- *   de la barra deforma el contenido como una lente (más refracción en el borde), lo desenfoca, añade
- *   aberración cromática en el canto y un brillo especular. Lo calcula la GPU.
- * - Encima va una barra nativa flotante (iconos + píldora de selección); al tocar avisa a la web ("tap").
+ * TODO lo que se ve (cristal de la barra, iconos y la píldora de selección) lo pinta un único shader AGSL
+ * aplicado a la WebView con RenderEffect:
+ *  - "content": lo que hay detrás (la propia web), refractado como una lente en la zona de la barra.
+ *  - "icons": una imagen con los iconos y textos, que el shader compone encima del cristal.
+ *  - la píldora es una SEGUNDA lente dentro del mismo shader: refracta el contenido y amplía los iconos
+ *    que tiene debajo. Al pulsar o arrastrar se "levanta": crece, amplía 1,16× y sigue al dedo con muelle;
+ *    al soltar cae con rebote sobre la pestaña y la abre (como la barra de pestañas de iOS 26).
+ * Encima solo queda una vista transparente que recibe los toques.
  */
 @CapacitorPlugin(name = "GlassNav")
 public class GlassNavPlugin extends Plugin {
 
-    // ---------------- shader AGSL ----------------
     private static final String GLASS_AGSL =
         "uniform shader content;\n" +
-        "uniform float4 bar;      // izquierda, arriba, derecha, abajo (px de la WebView)\n" +
+        "uniform shader icons;\n" +
+        "uniform float4 bar;\n" +       // rectángulo de la barra (px de la WebView)
         "uniform float radius;\n" +
         "uniform float dark;\n" +
+        "uniform float4 pill;\n" +      // rectángulo de la píldora/lente
+        "uniform float lift;\n" +       // 0 = en reposo, 1 = levantada (pulsada o arrastrando)
         "float sdRound(float2 p, float2 c, float2 hs, float r) {\n" +
         "  float2 q = abs(p - c) - (hs - r);\n" +
         "  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n" +
         "}\n" +
         "half4 main(float2 p) {\n" +
-        "  float2 c = (bar.xy + bar.zw) * 0.5;\n" +
-        "  float2 hs = (bar.zw - bar.xy) * 0.5;\n" +
-        "  float d = sdRound(p, c, hs, radius);\n" +
+        "  float2 bc = (bar.xy + bar.zw) * 0.5;\n" +
+        "  float2 bhs = (bar.zw - bar.xy) * 0.5;\n" +
+        "  float db = sdRound(p, bc, bhs, radius);\n" +
+        "  float2 pc = (pill.xy + pill.zw) * 0.5;\n" +
+        "  float2 phs = max((pill.zw - pill.xy) * 0.5, float2(1.0));\n" +
+        "  float dpl = sdRound(p, pc, phs, min(phs.x, phs.y));\n" +
         "  half4 base = content.eval(p);\n" +
-        "  if (d > 1.5) return base;\n" +
-        // lente: el contenido se curva hacia dentro cerca del borde
-        "  float rim = clamp(1.0 + d / 26.0, 0.0, 1.0);\n" +          // 1 en el borde, 0 hacia dentro
-        "  float bend = rim * rim * rim;\n" +
-        "  float2 n = (p - c) / max(hs, float2(1.0));\n" +
-        "  float2 dir = normalize(n + float2(0.0001));\n" +
-        "  float2 off = -dir * bend * 22.0;\n" +
-        // desenfoque suave (9 muestras)
-        "  half4 col = half4(0.0);\n" +
-        "  for (int i = -1; i <= 1; i++) {\n" +
-        "    for (int j = -1; j <= 1; j++) {\n" +
-        "      col += content.eval(p + off + float2(float(i), float(j)) * 3.5);\n" +
-        "    }\n" +
+        "  if (db > 1.5 && dpl > 1.5) return base;\n" +
+        "  half4 outc = base;\n" +
+        // ---------- cristal de la barra ----------
+        "  if (db < 1.5) {\n" +
+        "    float rim = clamp(1.0 + db / 26.0, 0.0, 1.0);\n" +
+        "    float bend = rim * rim * rim;\n" +
+        "    float2 n = (p - bc) / max(bhs, float2(1.0));\n" +
+        "    float2 dir = normalize(n + float2(0.0001));\n" +
+        "    float2 off = -dir * bend * 22.0;\n" +
+        "    half4 col = half4(0.0);\n" +
+        "    for (int i = -1; i <= 1; i++) { for (int j = -1; j <= 1; j++) {\n" +
+        "      col += content.eval(p + off + float2(float(i), float(j)) * 3.5); } }\n" +
+        "    col /= 9.0;\n" +
+        "    half rr = content.eval(p + off * 1.25).r;\n" +
+        "    half bb = content.eval(p + off * 0.75).b;\n" +
+        "    col.r = mix(col.r, rr, half(bend));\n" +
+        "    col.b = mix(col.b, bb, half(bend));\n" +
+        "    half3 tint = dark > 0.5 ? half3(0.06, 0.08, 0.07) : half3(1.0, 1.0, 1.0);\n" +
+        "    col.rgb = mix(col.rgb, tint, dark > 0.5 ? 0.30 : 0.24);\n" +
+        "    float edge = 1.0 - smoothstep(0.0, 3.0, -db);\n" +
+        "    float light = clamp(dot(dir, normalize(float2(-0.5, -1.0))), 0.0, 1.0);\n" +
+        "    col.rgb += half3(edge * (0.18 + 0.55 * light * light));\n" +
+        "    col.rgb -= half3(smoothstep(0.2, 1.0, n.y) * (1.0 - smoothstep(0.0, 10.0, -db)) * 0.08);\n" +
+        "    half4 ic = icons.eval(p - bar.xy);\n" +               // iconos (premultiplicados) sobre el cristal
+        "    col = ic + col * (1.0 - ic.a);\n" +
+        "    col.a = 1.0;\n" +
+        "    outc = mix(base, col, half(clamp(0.5 - db, 0.0, 1.0)));\n" +
         "  }\n" +
-        "  col /= 9.0;\n" +
-        // aberración cromática en el canto
-        "  half rr = content.eval(p + off * 1.25).r;\n" +
-        "  half bb = content.eval(p + off * 0.75).b;\n" +
-        "  col.r = mix(col.r, rr, half(bend));\n" +
-        "  col.b = mix(col.b, bb, half(bend));\n" +
-        // tinte del cristal
-        "  half3 tint = dark > 0.5 ? half3(0.06, 0.08, 0.07) : half3(1.0, 1.0, 1.0);\n" +
-        "  col.rgb = mix(col.rgb, tint, dark > 0.5 ? 0.30 : 0.22);\n" +
-        // brillo especular en el canto (luz desde arriba a la izquierda) y sombra interior abajo
-        "  float edge = 1.0 - smoothstep(0.0, 3.0, -d);\n" +
-        "  float light = clamp(dot(dir, normalize(float2(-0.5, -1.0))), 0.0, 1.0);\n" +
-        "  col.rgb += half3(edge * (0.18 + 0.55 * light * light));\n" +
-        "  float lowerShade = smoothstep(0.2, 1.0, n.y) * (1.0 - smoothstep(0.0, 10.0, -d));\n" +
-        "  col.rgb -= half3(lowerShade * 0.08);\n" +
-        // borde suavizado (antialias)
-        "  float a = clamp(0.5 - d, 0.0, 1.0);\n" +
-        "  return mix(base, col, half(a));\n" +
+        // ---------- píldora: segunda lente ----------
+        "  if (dpl < 1.5) {\n" +
+        "    float2 q = p - pc;\n" +
+        "    float mag = 1.0 + 0.16 * lift;\n" +                    // ampliación 1,16× al levantarla
+        "    float t = clamp(1.0 + dpl / 14.0, 0.0, 1.0);\n" +       // 1 en el canto, 0 a 14 px dentro
+        "    float prof = 1.0 - sqrt(max(1.0 - t * t, 0.0));\n" +  // perfil de lente circular
+        "    float2 pdir = normalize(q / phs + float2(0.0001));\n" +
+        "    float2 sp = pc + q / mag - pdir * prof * (6.0 + 16.0 * lift);\n" +
+        "    half4 lc = half4(0.0);\n" +
+        "    for (int i = -1; i <= 1; i++) { for (int j = -1; j <= 1; j++) {\n" +
+        "      lc += content.eval(sp + float2(float(i), float(j)) * 2.0); } }\n" +
+        "    lc /= 9.0;\n" +
+        "    float ca = prof * (1.0 + 2.0 * lift);\n" +               // aberración cromática en el canto
+        "    lc.r = mix(lc.r, content.eval(sp - pdir * ca * 2.7).r, half(prof));\n" +
+        "    lc.b = mix(lc.b, content.eval(sp + pdir * ca * 2.7).b, half(prof));\n" +
+        "    half3 tint2 = dark > 0.5 ? half3(0.20, 0.23, 0.22) : half3(1.0, 1.0, 1.0);\n" +
+        "    lc.rgb = mix(lc.rgb, tint2, dark > 0.5 ? 0.20 - 0.08 * lift : 0.34 - 0.14 * lift);\n" +
+        "    float inBar = step(bar.x, sp.x) * step(sp.x, bar.z) * step(bar.y, sp.y) * step(sp.y, bar.w);\n" +
+        "    half4 ic2 = icons.eval(sp - bar.xy) * half(inBar);\n" +  // iconos de debajo, ampliados por la lente
+        "    lc = ic2 + lc * (1.0 - ic2.a);\n" +
+        "    lc.a = 1.0;\n" +
+        "    float pedge = 1.0 - smoothstep(0.0, 2.5, -dpl);\n" +
+        "    float pl = clamp(dot(pdir, normalize(float2(-0.4, -1.0))), 0.0, 1.0);\n" +
+        "    lc.rgb += half3(pedge * (0.22 + 0.6 * pl) * (0.55 + 0.45 * lift));\n" +
+        "    outc = mix(outc, lc, half(clamp(0.5 - dpl, 0.0, 1.0)));\n" +
+        "  }\n" +
+        "  return outc;\n" +
         "}\n";
 
     private static final String[] TABS = { "inicio", "mapa", "lineas", "avisos" };
@@ -95,15 +135,18 @@ public class GlassNavPlugin extends Plugin {
     private static final int[] ICONS = { R.drawable.glass_ic_star, R.drawable.glass_ic_map, R.drawable.glass_ic_bus, R.drawable.glass_ic_campaign };
 
     private FrameLayout overlay, bar;
-    private View pill;
+    private LinearLayout row;
     private TextView badge;
     private final FrameLayout[] items = new FrameLayout[4];
     private final ImageView[] iconViews = new ImageView[4];
     private final TextView[] labelViews = new TextView[4];
     private String active = "inicio";
-    private boolean dark = false;
-    private int badgeCount = 0, bottomInset = 0;
+    private boolean dark = false, dragging = false;
+    private int badgeCount = 0, bottomInset = 0, hoverIdx = -1;
     private RuntimeShader shader;
+    private Bitmap iconsBmp;
+    private float pillX = -1, pillTargetX = 0, lift = 0;
+    private ValueAnimator settle, liftAnim;
 
     private int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getContext().getResources().getDisplayMetrics())); }
 
@@ -122,8 +165,8 @@ public class GlassNavPlugin extends Plugin {
         badgeCount = call.getInt("badge", badgeCount);
         getActivity().runOnUiThread(() -> {
             if (overlay == null) build();
-            refreshItems(false);
-            overlay.post(this::applyShader);
+            styleItems();
+            bar.post(() -> { pillX = -1; snapPillToActive(); renderIcons(); applyShader(); });
             JSObject r = new JSObject();
             r.put("height", Math.round((dp(64) + dp(12) + bottomInset) / getContext().getResources().getDisplayMetrics().density));
             call.resolve(r);
@@ -134,7 +177,7 @@ public class GlassNavPlugin extends Plugin {
     public void disable(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             WebView wv = getBridge().getWebView();
-            if (Build.VERSION.SDK_INT >= 31) wv.setRenderEffect(null);
+            wv.setRenderEffect(null);
             if (overlay != null) { ((ViewGroup) overlay.getParent()).removeView(overlay); overlay = null; }
             call.resolve();
         });
@@ -143,42 +186,43 @@ public class GlassNavPlugin extends Plugin {
     @PluginMethod
     public void setActive(PluginCall call) {
         String t = call.getString("tab", "inicio");
-        getActivity().runOnUiThread(() -> { active = t; if (overlay != null) refreshItems(true); call.resolve(); });
+        getActivity().runOnUiThread(() -> {
+            boolean changed = !t.equals(active);
+            active = t;
+            if (overlay != null && changed && !dragging) { styleItems(); renderIcons(); settleTo(indexOf(active)); }
+            call.resolve();
+        });
     }
 
     @PluginMethod
     public void setBadge(PluginCall call) {
         badgeCount = call.getInt("count", 0);
-        getActivity().runOnUiThread(() -> { if (overlay != null) refreshItems(false); call.resolve(); });
+        getActivity().runOnUiThread(() -> { if (overlay != null) { styleItems(); renderIcons(); applyShader(); } call.resolve(); });
     }
 
     @PluginMethod
     public void setDark(PluginCall call) {
         dark = Boolean.TRUE.equals(call.getBoolean("dark", false));
-        getActivity().runOnUiThread(() -> { if (overlay != null) { refreshItems(false); applyShader(); } call.resolve(); });
+        getActivity().runOnUiThread(() -> { if (overlay != null) { styleItems(); renderIcons(); applyShader(); } call.resolve(); });
     }
 
-    // ---------------- vista nativa ----------------
+    // ---------------- vistas (solo para medir y recibir toques; lo visible lo pinta el shader) ----------------
     private void build() {
         Activity a = getActivity();
         ViewGroup root = a.findViewById(android.R.id.content);
-        overlay = new FrameLayout(a);          // no intercepta toques fuera de la barra
+        overlay = new FrameLayout(a);
         root.addView(overlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         bar = new FrameLayout(a);
-        bar.setClickable(true);
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64), Gravity.BOTTOM);
         blp.leftMargin = dp(16); blp.rightMargin = dp(16); blp.bottomMargin = dp(12);
         overlay.addView(bar, blp);
 
-        pill = new View(a);
-        bar.addView(pill, new FrameLayout.LayoutParams(dp(64), dp(52), Gravity.CENTER_VERTICAL));
-
-        LinearLayout row = new LinearLayout(a);
+        row = new LinearLayout(a);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setAlpha(0f);   // invisible en pantalla: se dibuja en un bitmap que usa el shader
         bar.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         for (int i = 0; i < 4; i++) {
-            final int idx = i;
             FrameLayout item = new FrameLayout(a);
             LinearLayout col = new LinearLayout(a);
             col.setOrientation(LinearLayout.VERTICAL);
@@ -203,76 +247,138 @@ public class GlassNavPlugin extends Plugin {
                 GradientDrawable bg = new GradientDrawable(); bg.setColor(Color.parseColor("#BA1A1A")); bg.setCornerRadius(dp(9));
                 badge.setBackground(bg);
                 badge.setPadding(dp(4), 0, dp(4), 0);
+                badge.setMinWidth(dp(18));
                 FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(18), Gravity.CENTER_HORIZONTAL | Gravity.TOP);
                 bp.topMargin = dp(5); bp.leftMargin = dp(22);
-                badge.setMinWidth(dp(18));
                 item.addView(badge, bp);
             }
-            item.setOnClickListener(v -> {
-                v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
-                v.animate().scaleX(0.9f).scaleY(0.9f).setDuration(90).withEndAction(() ->
-                    v.animate().scaleX(1f).scaleY(1f).setInterpolator(new OvershootInterpolator(3f)).setDuration(260).start()).start();
-                JSObject d = new JSObject();
-                d.put("tab", TABS[idx]);
-                notifyListeners("tap", d);
-            });
             items[i] = item; iconViews[i] = iv; labelViews[i] = tv;
             row.addView(item, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         }
 
-        // flotar por encima de la barra de gestos del sistema
+        bar.setOnTouchListener(this::onBarTouch);
+
         ViewCompat.setOnApplyWindowInsetsListener(overlay, (v, ins) -> {
             Insets sys = ins.getInsets(WindowInsetsCompat.Type.systemBars());
             bottomInset = sys.bottom;
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) bar.getLayoutParams();
             lp.bottomMargin = dp(12) + bottomInset;
             bar.setLayoutParams(lp);
-            bar.post(this::applyShader);
+            bar.post(() -> { snapPillToActive(); applyShader(); });
             return ins;
         });
         ViewCompat.requestApplyInsets(overlay);
-        bar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (l != ol || t != ot || r != or || b != ob) { applyShader(); refreshItems(false); } });
+        bar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol || b - t != ob - ot) { renderIcons(); snapPillToActive(); }
+            applyShader();
+        });
     }
 
-    private void refreshItems(boolean animate) {
-        int fg = dark ? Color.parseColor("#F2F5F3") : Color.parseColor("#141A18");
-        int fgDim = dark ? Color.parseColor("#B3BCB8") : Color.parseColor("#3F4946");
-        int idx = 0;
-        for (int i = 0; i < 4; i++) if (TABS[i].equals(active)) idx = i;
+    private int indexOf(String tab) { for (int i = 0; i < 4; i++) if (TABS[i].equals(tab)) return i; return 0; }
+    private float centerOf(int i) { FrameLayout it = items[i]; return it == null ? 0 : it.getLeft() + it.getWidth() / 2f; }
+    private int tabAt(float x) { int w = Math.max(1, bar.getWidth()); return Math.max(0, Math.min(3, (int) (x / (w / 4f)))); }
+
+    private void snapPillToActive() {
+        if (bar == null || bar.getWidth() == 0) return;
+        if (pillX < 0 || (!dragging && (settle == null || !settle.isRunning()))) pillX = centerOf(indexOf(active));
+        pillTargetX = pillX;
+    }
+
+    private void styleItems() {
+        int fg = dark ? Color.parseColor("#E9EEEC") : Color.parseColor("#2A3330");
+        int accent = dark ? Color.parseColor("#82D5BF") : Color.parseColor("#00574A");
+        int idx = indexOf(active);
         for (int i = 0; i < 4; i++) {
             boolean on = i == idx;
-            iconViews[i].setColorFilter(on ? fg : fgDim);
-            labelViews[i].setTextColor(on ? fg : fgDim);
+            iconViews[i].setColorFilter(on ? accent : fg);
+            labelViews[i].setTextColor(on ? accent : fg);
             labelViews[i].setTypeface(on ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
         }
-        GradientDrawable pg = new GradientDrawable();
-        pg.setCornerRadius(dp(26));
-        pg.setColor(dark ? Color.argb(46, 255, 255, 255) : Color.argb(120, 255, 255, 255));
-        pg.setStroke(dp(1), dark ? Color.argb(40, 255, 255, 255) : Color.argb(90, 255, 255, 255));
-        pill.setBackground(pg);
         if (badge != null) {
             badge.setVisibility(badgeCount > 0 ? View.VISIBLE : View.GONE);
             badge.setText(String.valueOf(badgeCount));
         }
-        final int target = idx;
-        bar.post(() -> {
-            FrameLayout it = items[target];
-            if (it == null || it.getWidth() == 0) return;
-            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) pill.getLayoutParams();
-            int w = it.getWidth() - dp(10);
-            if (lp.width != w) { lp.width = w; pill.setLayoutParams(lp); }
-            float x = it.getLeft() + dp(5);
-            if (animate) {
-                // píldora líquida: se estira mientras viaja y rebota al llegar
-                float dist = Math.abs(x - pill.getTranslationX());
-                pill.animate().translationX(x).scaleX(1f).setInterpolator(new OvershootInterpolator(1.4f)).setDuration(420).start();
-                pill.setScaleX(1f + Math.min(dist / (float) dp(220), 0.35f));
-            } else {
-                pill.setTranslationX(x);
-            }
-        });
     }
 
+    /** Dibuja iconos y textos en un bitmap que el shader compone (y amplía dentro de la lente). */
+    private void renderIcons() {
+        if (row == null || row.getWidth() == 0 || row.getHeight() == 0) return;
+        if (iconsBmp == null || iconsBmp.getWidth() != row.getWidth() || iconsBmp.getHeight() != row.getHeight()) {
+            iconsBmp = Bitmap.createBitmap(row.getWidth(), row.getHeight(), Bitmap.Config.ARGB_8888);
+        }
+        iconsBmp.eraseColor(Color.TRANSPARENT);
+        row.draw(new Canvas(iconsBmp));
+        if (shader != null) shader.setInputShader("icons", new BitmapShader(iconsBmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+    }
+
+    // ---------------- interacción: la píldora se levanta, sigue al dedo y cae con rebote ----------------
+    private final Choreographer.FrameCallback follow = new Choreographer.FrameCallback() {
+        @Override public void doFrame(long t) {
+            if (!dragging || overlay == null) return;
+            pillX += (pillTargetX - pillX) * 0.28f;          // muelle suave hacia el dedo
+            applyShader();
+            Choreographer.getInstance().postFrameCallback(this);
+        }
+    };
+
+    private boolean onBarTouch(View v, MotionEvent e) {
+        float x = Math.max(dp(30), Math.min(bar.getWidth() - dp(30), e.getX()));
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                if (settle != null) settle.cancel();
+                dragging = true;
+                pillTargetX = x;
+                hoverIdx = tabAt(e.getX());
+                animateLift(1f, 170);
+                v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+                Choreographer.getInstance().postFrameCallback(follow);
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                pillTargetX = x;
+                int h = tabAt(e.getX());
+                if (h != hoverIdx) { hoverIdx = h; v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); }
+                return true;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                dragging = false;
+                int idx = e.getActionMasked() == MotionEvent.ACTION_UP ? tabAt(e.getX()) : indexOf(active);
+                boolean changed = !TABS[idx].equals(active);
+                active = TABS[idx];
+                styleItems(); renderIcons();
+                settleTo(idx);
+                animateLift(0f, 320);
+                if (e.getActionMasked() == MotionEvent.ACTION_UP) {
+                    v.performHapticFeedback(changed ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.CONTEXT_CLICK);
+                    JSObject d = new JSObject();
+                    d.put("tab", active);
+                    notifyListeners("tap", d);
+                }
+                return true;
+        }
+        return false;
+    }
+
+    private void animateLift(float to, long ms) {
+        if (liftAnim != null) liftAnim.cancel();
+        liftAnim = ValueAnimator.ofFloat(lift, to);
+        liftAnim.setDuration(ms);
+        liftAnim.setInterpolator(new DecelerateInterpolator());
+        liftAnim.addUpdateListener(an -> { lift = (float) an.getAnimatedValue(); if (!dragging) applyShader(); });
+        liftAnim.start();
+    }
+
+    private void settleTo(int idx) {
+        if (bar == null || bar.getWidth() == 0) return;
+        if (settle != null) settle.cancel();
+        float from = pillX < 0 ? centerOf(idx) : pillX, to = centerOf(idx);
+        settle = ValueAnimator.ofFloat(from, to);
+        settle.setDuration(460);
+        settle.setInterpolator(new OvershootInterpolator(1.8f));   // pequeño rebote al caer
+        settle.addUpdateListener(an -> { pillX = (float) an.getAnimatedValue(); pillTargetX = pillX; applyShader(); });
+        settle.start();
+    }
+
+    // ---------------- shader ----------------
     @RequiresApi(33)
     private void applyShader() {
         if (overlay == null || bar == null || bar.getWidth() == 0) return;
@@ -280,28 +386,42 @@ public class GlassNavPlugin extends Plugin {
         int[] wl = new int[2], bl = new int[2];
         wv.getLocationInWindow(wl);
         bar.getLocationInWindow(bl);
-        float l = bl[0] - wl[0], t = bl[1] - wl[1];
+        float l = bl[0] - wl[0], t = bl[1] - wl[1], bw = bar.getWidth(), bh = bar.getHeight();
         try {
             if (shader == null) {
                 shader = new RuntimeShader(GLASS_AGSL);
                 android.util.Log.i("GlassNav", "shader AGSL compilado");
+                if (iconsBmp == null) renderIcons();
+                if (iconsBmp != null) shader.setInputShader("icons", new BitmapShader(iconsBmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+                else shader.setInputShader("icons", new BitmapShader(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
             }
-            shader.setFloatUniform("bar", l, t, l + bar.getWidth(), t + bar.getHeight());
-            shader.setFloatUniform("radius", bar.getHeight() / 2f);
+            // la píldora: en reposo cabe en la barra; levantada crece (más ancha y se sale un poco por arriba y abajo)
+            float itemW = bw / 4f;
+            float pw = (itemW - dp(8)) * (1f + 0.22f * lift);
+            float ph = (bh - dp(12)) * (1f + 0.38f * lift);
+            float px = (pillX < 0 ? itemW / 2f : pillX);
+            shader.setFloatUniform("bar", l, t, l + bw, t + bh);
+            shader.setFloatUniform("radius", bh / 2f);
             shader.setFloatUniform("dark", dark ? 1f : 0f);
+            shader.setFloatUniform("pill", l + px - pw / 2f, t + bh / 2f - ph / 2f, l + px + pw / 2f, t + bh / 2f + ph / 2f);
+            shader.setFloatUniform("lift", lift);
             wv.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"));
         } catch (Exception e) {
-            // si el shader no compila en algún móvil, la barra sigue funcionando sin cristal
             android.util.Log.e("GlassNav", "shader AGSL no disponible: " + e.getMessage());
             wv.setRenderEffect(null);
+            row.setAlpha(1f);
             GradientDrawable fallback = new GradientDrawable();
-            fallback.setCornerRadius(bar.getHeight() / 2f);
+            fallback.setCornerRadius(bh / 2f);
             fallback.setColor(dark ? Color.argb(235, 30, 36, 34) : Color.argb(235, 245, 251, 247));
             bar.setBackground(fallback);
         }
-        // la web necesita la altura real (cápsula + margen + barra de gestos)
-        JSObject h = new JSObject();
-        h.put("height", Math.round((bar.getHeight() + dp(12) + bottomInset) / getContext().getResources().getDisplayMetrics().density));
-        notifyListeners("height", h);
+        int hDp = Math.round((bh + dp(12) + bottomInset) / getContext().getResources().getDisplayMetrics().density);
+        if (hDp != lastHeightDp) {
+            lastHeightDp = hDp;
+            JSObject h = new JSObject();
+            h.put("height", hDp);
+            notifyListeners("height", h);
+        }
     }
+    private int lastHeightDp = -1;
 }
