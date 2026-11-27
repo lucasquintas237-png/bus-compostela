@@ -38,11 +38,14 @@ public class BusAlertsPlugin extends Plugin {
     /** Al abrir la app: si hay avisos guardados pero el servicio no corre (p. ej. tras actualizar), reanudarlo. */
     @Override
     public void load() {
-        Context ctx = getContext();
-        if (BusAlertService.load(ctx).length() == 0) return;
-        try {
-            ContextCompat.startForegroundService(ctx, new Intent(ctx, BusAlertService.class));
-        } catch (IllegalStateException ignored) { }
+        // Se hace 2 s después para no competir con el arranque de la app (WebView y primera pantalla)
+        final Context ctx = getContext().getApplicationContext();
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            if (BusAlertService.load(ctx).length() == 0) return;
+            try {
+                ContextCompat.startForegroundService(ctx, new Intent(ctx, BusAlertService.class));
+            } catch (IllegalStateException ignored) { }
+        }, 2000);
     }
 
     @PluginMethod

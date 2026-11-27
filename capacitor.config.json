@@ -3,10 +3,15 @@
   "appName": "Bus Compostela",
   "webDir": "public",
   "android": {
-    "allowMixedContent": false,
-    "backgroundColor": "#f5fbf7"
+    "allowMixedContent": false
   },
   "plugins": {
-    "SplashScreen": { "launchShowDuration": 0 }
+    "SplashScreen": {
+      "launchAutoHide": false,
+      "launchFadeOutDuration": 250,
+      "showSpinner": false,
+      "splashFullScreen": false,
+      "splashImmersive": false
+    }
   }
 }

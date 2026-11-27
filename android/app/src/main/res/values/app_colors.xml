@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Superficie de la app (tema claro) y fondo del icono del splash -->
+    <color name="app_bg">#FFF5FBF7</color>
+    <color name="splash_icon_bg">#FF006B5A</color>
+</resources>
