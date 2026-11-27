@@ -56,6 +56,7 @@ public class GlassNavPlugin extends Plugin {
     private static final String GLASS_AGSL =
         "uniform shader content;\n" +
         "uniform shader icons;\n" +
+        "uniform shader badges;\n" +    // globo de avisos (rojo), aparte para que la píldora no lo tiña
         "uniform float4 bar;\n" +       // rectángulo de la barra (px de la WebView)
         "uniform float radius;\n" +
         "uniform float dark;\n" +
@@ -99,6 +100,8 @@ public class GlassNavPlugin extends Plugin {
         "    col.rgb -= half3(smoothstep(0.2, 1.0, n.y) * (1.0 - smoothstep(0.0, 10.0, -db)) * 0.08);\n" +
         "    half4 ic = icons.eval(p - bar.xy);\n" +               // iconos (premultiplicados) sobre el cristal
         "    col = ic + col * (1.0 - ic.a);\n" +
+        "    half4 bg1 = badges.eval(p - bar.xy);\n" +
+        "    col = bg1 + col * (1.0 - bg1.a);\n" +
         "    col.a = 1.0;\n" +
         "    outc = mix(base, col, half(clamp(0.5 - db, 0.0, 1.0)));\n" +
         "  }\n" +
@@ -124,6 +127,8 @@ public class GlassNavPlugin extends Plugin {
         "    ic2.rgb = mix(ic2.rgb, accent * ic2.a, 0.95);\n" +            // iconos y textos bajo la píldora → color de acento
         "    lc.rgb = mix(lc.rgb, accent, half(0.07 + 0.05 * lift));\n" +  // un toque del acento en el cristal de la lente
         "    lc = ic2 + lc * (1.0 - ic2.a);\n" +
+        "    half4 bg2 = badges.eval(sp - bar.xy) * half(inBar);\n" +  // el globo, ampliado pero con su rojo
+        "    lc = bg2 + lc * (1.0 - bg2.a);\n" +
         "    lc.a = 1.0;\n" +
         "    float pedge = 1.0 - smoothstep(0.0, 2.5, -dpl);\n" +
         "    float pl = clamp(dot(pdir, normalize(float2(-0.4, -1.0))), 0.0, 1.0);\n" +
@@ -147,7 +152,7 @@ public class GlassNavPlugin extends Plugin {
     private boolean dark = false, dragging = false;
     private int badgeCount = 0, bottomInset = 0, hoverIdx = -1;
     private RuntimeShader shader;
-    private Bitmap iconsBmp;
+    private Bitmap iconsBmp, badgeBmp;
     private float pillX = -1, pillTargetX = 0, lift = 0;
     private Integer accentColor = null;   // primario del tema web (p. ej. el azul de Material You)
     private ValueAnimator settle, liftAnim;
@@ -320,10 +325,31 @@ public class GlassNavPlugin extends Plugin {
         if (row == null || row.getWidth() == 0 || row.getHeight() == 0) return;
         if (iconsBmp == null || iconsBmp.getWidth() != row.getWidth() || iconsBmp.getHeight() != row.getHeight()) {
             iconsBmp = Bitmap.createBitmap(row.getWidth(), row.getHeight(), Bitmap.Config.ARGB_8888);
+            badgeBmp = Bitmap.createBitmap(row.getWidth(), row.getHeight(), Bitmap.Config.ARGB_8888);
         }
+        // el globo de avisos va en su propia capa: así la píldora no lo tiñe del color de acento
+        boolean showBadge = badge != null && badge.getVisibility() == View.VISIBLE;
+        if (showBadge) badge.setVisibility(View.INVISIBLE);
         iconsBmp.eraseColor(Color.TRANSPARENT);
         row.draw(new Canvas(iconsBmp));
-        if (shader != null) shader.setInputShader("icons", new BitmapShader(iconsBmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+        badgeBmp.eraseColor(Color.TRANSPARENT);
+        if (showBadge) {
+            badge.setVisibility(View.VISIBLE);
+            Canvas c = new Canvas(badgeBmp);
+            float x = 0, y = 0;
+            for (View v = badge; v != null && v != row; v = (View) v.getParent()) { x += v.getLeft() + v.getTranslationX(); y += v.getTop() + v.getTranslationY(); }
+            c.translate(x, y);
+            badge.draw(c);
+        }
+        setInputs();
+    }
+
+    private void setInputs() {
+        if (shader == null) return;
+        Bitmap empty = null;
+        if (iconsBmp == null || badgeBmp == null) empty = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+        shader.setInputShader("icons", new BitmapShader(iconsBmp != null ? iconsBmp : empty, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+        shader.setInputShader("badges", new BitmapShader(badgeBmp != null ? badgeBmp : empty, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
     }
 
     // ---------------- interacción: la píldora se levanta, sigue al dedo y cae con rebote ----------------
@@ -407,8 +433,7 @@ public class GlassNavPlugin extends Plugin {
                 shader = new RuntimeShader(GLASS_AGSL);
                 android.util.Log.i("GlassNav", "shader AGSL compilado");
                 if (iconsBmp == null) renderIcons();
-                if (iconsBmp != null) shader.setInputShader("icons", new BitmapShader(iconsBmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
-                else shader.setInputShader("icons", new BitmapShader(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+                setInputs();
             }
             // la píldora: en reposo cabe en la barra; levantada crece (más ancha y se sale un poco por arriba y abajo)
             float itemW = bw / 4f;
