@@ -971,7 +971,51 @@ html[data-design="ios"] .fab{height:52px;padding:0 20px;background:linear-gradie
   box-shadow:inset 1.2px 1.2px 0 rgba(255,255,255,.5),inset -1px -1px 0 rgba(255,255,255,.18),0 10px 26px color-mix(in srgb,var(--primary) 40%,transparent)}
 html[data-design="ios"] .sfab{border-radius:50%!important;color:var(--on-surface);background:var(--gl-sheen),var(--gl-fill);-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);box-shadow:var(--gl-hi),var(--gl-sh)}
 html[data-design="ios"] .mapcount{background:var(--gl-sheen),var(--gl-fill);color:var(--on-surface);-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);box-shadow:var(--gl-hi),var(--gl-sh)}
-html[data-design="ios"] .mini > *{border-radius:30px;box-shadow:inset 1.2px 1.2px 0 rgba(255,255,255,.3),inset -1px -1px 0 rgba(255,255,255,.1),0 12px 30px rgba(0,0,0,.25)}
+/* isla → "accesorio inferior" de cristal (como el mini reproductor de Música en iOS 26) */
+html[data-design="ios"] .isl{--ink:var(--on-surface);--ink2:var(--on-surface-variant);--glass:rgba(120,120,128,.14);border-radius:30px;
+  background:var(--gl-sheen),color-mix(in srgb,var(--sc-low) 93%,transparent);box-shadow:var(--gl-hi),0 14px 34px rgba(0,0,0,.16),0 0 0 .5px rgba(0,0,0,.06)}
+html[data-design="ios"][data-theme="dark"] .isl{background:var(--gl-sheen),color-mix(in srgb,#2C2C2E 94%,transparent);box-shadow:var(--gl-hi),0 14px 34px rgba(0,0,0,.5)}
+html[data-design="ios"] .mini.expanded .isl{border-radius:44px;background:var(--gl-sheen),var(--sc-low)}
+html[data-design="ios"][data-theme="dark"] .mini.expanded .isl{background:var(--gl-sheen),#2C2C2E}
+html[data-design="ios"] .xbtns .btn{padding:0 8px;min-width:0;gap:6px;font-size:14px;background:var(--gl-sheen),rgba(120,120,128,.16);color:var(--ink);box-shadow:var(--gl-hi)}
+html[data-design="ios"] .xbtns .btn .ms{color:inherit}
+html[data-design="ios"] .xbtns .btn.go{background:linear-gradient(180deg,rgba(255,255,255,.22),transparent 55%),var(--c);color:var(--oc)}
+html[data-design="ios"] .xbtns .btn.danger{color:var(--error)}
+html[data-design="ios"] .isl::before{box-shadow:none}
+html[data-design="ios"] .isl .badge.m{border-radius:12px;animation:none!important}
+html[data-design="ios"] :is(.cnt b,.xclock b){color:var(--c);font-weight:700;letter-spacing:-.5px;font-variation-settings:normal}
+html[data-design="ios"][data-theme="dark"] :is(.cnt b,.xclock b){color:color-mix(in srgb,var(--c) 55%,#fff)}
+html[data-design="ios"] .xclock b{font-size:64px;letter-spacing:-2.5px}
+html[data-design="ios"] .isl .wv .pa{background:var(--c)}
+html[data-design="ios"] .wv .pt{background:rgba(120,120,128,.2)}
+html[data-design="ios"] .wv .pd{background:var(--c)}
+html[data-design="ios"] .dots i{background:rgba(120,120,128,.35)}
+html[data-design="ios"] .dots i.on{background:var(--ink)}
+html[data-design="ios"] .xh .grab{background:rgba(120,120,128,.4)}
+html[data-design="ios"] .xinfo{background:rgba(120,120,128,.1);border-radius:22px}
+html[data-design="ios"] .xinfo .est{background:rgba(120,120,128,.18)}
+html[data-design="ios"] .isl .more{background:rgba(120,120,128,.16)}
+/* iconos de colores como en Ajustes del iPhone */
+html[data-design="ios"] .setgroup > .setrow:nth-child(8n+1) .lead{background:#007AFF}
+html[data-design="ios"] .setgroup > .setrow:nth-child(8n+2) .lead{background:#34C759}
+html[data-design="ios"] .setgroup > .setrow:nth-child(8n+3) .lead{background:#FF9500}
+html[data-design="ios"] .setgroup > .setrow:nth-child(8n+4) .lead{background:#5856D6}
+html[data-design="ios"] .setgroup > .setrow:nth-child(8n+5) .lead{background:#FF2D55}
+html[data-design="ios"] .setgroup > .setrow:nth-child(8n+6) .lead{background:#32ADE6}
+html[data-design="ios"] .setgroup > .setrow:nth-child(8n+7) .lead{background:#8E8E93}
+html[data-design="ios"] .setgroup > .setrow:nth-child(8n+8) .lead{background:#AF52DE}
+html[data-design="ios"] .setgroup > .setrow.danger .lead{background:#FF3B30}
+html[data-design="ios"] :is(.item .lead,.setrow .lead) .ms{font-variation-settings:"FILL" 1,"wght" 500,"GRAD" 0,"opsz" 20}
+/* filas: título 17 regular, subtítulo 15 gris, chevron terciario */
+html[data-design="ios"] :is(.setrow,.item) .title-m{font-size:17px;line-height:22px;font-weight:400;letter-spacing:-.43px}
+html[data-design="ios"] :is(.setrow,.item) :is(.body-m,.sub){font-size:15px;line-height:20px;letter-spacing:-.23px}
+html[data-design="ios"] :is(.item > .ms:last-child,.setrow.act > .ms:last-child,.favcard .top > .ms:last-child){color:rgba(60,60,67,.3)!important;font-size:20px;font-variation-settings:"FILL" 0,"wght" 600,"GRAD" 0,"opsz" 20}
+html[data-design="ios"][data-theme="dark"] :is(.item > .ms:last-child,.setrow.act > .ms:last-child,.favcard .top > .ms:last-child){color:rgba(235,235,245,.3)!important}
+html[data-design="ios"] .favcard .title-m{font-size:17px;font-weight:600;letter-spacing:-.43px}
+html[data-design="ios"] .headline{letter-spacing:.1px;font-optical-sizing:auto}
+/* "Cerca de mí": botón de cristal (en iOS 26 lo destacado se reserva a una sola acción) */
+html[data-design="ios"] .fab{color:var(--primary);background:var(--gl-sheen),var(--gl-fill);-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);box-shadow:var(--gl-hi),var(--gl-sh)}
+html[data-design="ios"] .fab .ms{color:var(--primary)}
 html[data-design="ios"] .sheet{left:8px;right:8px;bottom:calc(var(--navbar-h) + 6px);border-radius:34px;background:var(--gl-sheen),color-mix(in srgb,var(--sc-low) 94%,transparent);
   box-shadow:var(--gl-hi),0 16px 44px rgba(0,0,0,.25);transform:translateY(calc(100% + var(--navbar-h) + 60px))}
 html[data-design="ios"] .sheet.open{transform:translateY(var(--drag,0px))}
