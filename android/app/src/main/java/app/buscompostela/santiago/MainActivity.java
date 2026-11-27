@@ -14,6 +14,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(BusAlertsPlugin.class);
+        registerPlugin(GlassNavPlugin.class);
         super.onCreate(savedInstanceState);
         takeRoute(getIntent());   // arranque en frío: la web la recoge con BusAlerts.consumeRoute()
     }

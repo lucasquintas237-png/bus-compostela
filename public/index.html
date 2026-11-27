@@ -740,6 +740,13 @@ body.navmode .mapfabs{bottom:calc(var(--navpanel-h,180px) + 24px)}
   .page-head{transform-origin:0 50%}
 }
 
+/* barra Liquid Glass (nativa): se oculta la barra HTML; el mapa llega hasta abajo para verse a través del cristal */
+body.glassnav .navbar{display:none}
+body.glassnav .mapwrap{bottom:0}
+body.glassnav .mapfabs,body.glassnav .mapcount{bottom:calc(var(--navbar-h) + 14px)}
+body.glassnav .navpanel{bottom:calc(var(--navbar-h) + 12px)}
+body.glassnav .leaflet-bottom{bottom:var(--navbar-h)}
+
 /* snackbar */
 .snack{position:fixed;left:50%;bottom:calc(var(--navbar-h) + 16px);z-index:40;transform:translate(-50%,40px) scale(.85);opacity:0;visibility:hidden;
   pointer-events:none;display:flex;align-items:center;gap:10px;
@@ -848,6 +855,9 @@ const BusAlerts = IN_APP
   ? (window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin("BusAlerts") : (window.Capacitor.Plugins || {}).BusAlerts) || null
   : null;
 let currentStop = null;
+/* Barra "Liquid Glass" nativa con shader AGSL (opcional, Android 13+) */
+const GlassNav = IN_APP ? (window.Capacitor.Plugins || {}).GlassNav || null : null;
+let glassH = 0, currentTab = "inicio", avisosCount = 0;
 /* Widget de Android: copia las favoritas (localStorage) al lado nativo */
 function syncWidget() {
   if (!BusAlerts) return;
@@ -856,7 +866,7 @@ function syncWidget() {
 /* =====================================================================
    ajustes (se guardan en localStorage "ajustes")
    ===================================================================== */
-const DEFAULTS = { theme: "system", dynamic: false, motion: "system", lang: "es", refresh: 30, start: "inicio", alertDefault: 5 };
+const DEFAULTS = { theme: "system", dynamic: false, motion: "system", lang: "es", refresh: 30, start: "inicio", alertDefault: 5, navStyle: "material" };
 const settings = Object.assign({}, DEFAULTS, (() => { try { return JSON.parse(localStorage.getItem("ajustes") || "{}"); } catch { return {}; } })());
 const saveSettings = () => localStorage.setItem("ajustes", JSON.stringify(settings));
 const darkMQ = matchMedia("(prefers-color-scheme: dark)"), motionMQ = matchMedia("(prefers-reduced-motion: reduce)");
@@ -866,6 +876,7 @@ function applyTheme() {
   const r = document.documentElement;
   r.dataset.theme = dark ? "dark" : "light";
   r.style.colorScheme = dark ? "dark" : "light";
+  if (GlassNav && document.body.classList.contains("glassnav")) GlassNav.setDark({ dark }).catch(() => {});
   return applyDynamic();
 }
 function applyMotion() {
@@ -2077,9 +2088,11 @@ document.getElementById("locate").onclick = () => { if (location.hash === "#/cer
    ===================================================================== */
 async function vAjustes() {
   const tok = routeToken;
-  const [colors, notif, info] = IN_APP && BusAlerts
-    ? await Promise.all([BusAlerts.getSystemColors().catch(() => ({ supported: false })), BusAlerts.getNotificationStatus().catch(() => null), BusAlerts.getAppInfo().catch(() => null)])
-    : [{ supported: false }, null, null];
+  const [colors, notif, info, glassSup] = IN_APP && BusAlerts
+    ? await Promise.all([BusAlerts.getSystemColors().catch(() => ({ supported: false })), BusAlerts.getNotificationStatus().catch(() => null), BusAlerts.getAppInfo().catch(() => null),
+        GlassNav ? GlassNav.isSupported().catch(() => ({ supported: false })) : { supported: false }])
+    : [{ supported: false }, null, null, { supported: false }];
+  const glassOk = !!(glassSup && glassSup.supported);
   if (tok !== routeToken) return;
 
   const seg = (key, opts) => `<div class="segbtn" role="radiogroup" data-key="${key}">${opts.map(([v, label, icon]) =>
@@ -2108,6 +2121,7 @@ async function vAjustes() {
       ${row("contrast", "Tema", null, seg("theme", [["system", "Sistema", "brightness_auto"], ["light", "Claro", "light_mode"], ["dark", "Oscuro", "dark_mode"]]), true)}
       ${row("format_color_fill", "Colores de tu fondo", colors.supported ? "Material You: la app usa los colores de tu fondo de pantalla" : (IN_APP ? "Necesita Android 12 o posterior" : "Solo en la app de Android"), sw("dynamic", settings.dynamic && colors.supported, !colors.supported))}
       ${row("animation", "Animaciones", null, seg("motion", [["system", "Sistema"], ["full", "Normales"], ["reduced", "Reducidas"]]), true)}
+      ${glassOk ? row("water_drop", "Barra de navegación", "Liquid Glass: cristal líquido con shader AGSL (refracción real del contenido)", seg("navStyle", [["material", "Material", "view_agenda"], ["glass", "Liquid Glass", "water_drop"]]), true) : ""}
     </div>
 
     <div class="overline"><span class="ms" style="font-size:20px">directions_bus</span>Datos de los buses</div>
@@ -2157,6 +2171,7 @@ async function vAjustes() {
     navigator.vibrate?.(6);
     if (key === "theme") applyTheme();
     if (key === "motion") applyMotion();
+    if (key === "navStyle") { applyNavStyle(); snack(settings.navStyle === "glass" ? "Barra Liquid Glass activada" : "Barra Material activada", "water_drop"); }
     if (key === "lang") { lineasCache = null; snack(settings.lang === "gl" ? "Textos de TUSSA en galego" : settings.lang === "en" ? "TUSSA texts in English" : "Textos de TUSSA en español", "translate"); }
     if (key === "start") snack("La próxima vez se abrirá en " + b.lastElementChild.textContent, "home");
   }));
@@ -2294,7 +2309,7 @@ window.addEventListener("scroll", () => {
 function measure() {
   const s = document.documentElement.style;
   s.setProperty("--appbar-h", document.getElementById("appbar").offsetHeight + "px");
-  s.setProperty("--navbar-h", document.querySelector(".navbar").offsetHeight + "px");
+  s.setProperty("--navbar-h", (document.body.classList.contains("glassnav") ? glassH : document.querySelector(".navbar").offsetHeight) + "px");
 }
 async function route() {
   clearInterval(timer); timer = null; manualRefresh = null; routeToken++; prevMins = {};
@@ -2309,6 +2324,8 @@ async function route() {
   const tab = { parada: "inicio", buscar: "inicio", cerca: "mapa", mapa: "mapa", lineas: "lineas", linea: "lineas", avisos: "avisos" }[r] || "inicio";
   document.querySelectorAll(".navbar a").forEach(x => x.classList.toggle("on", x.dataset.tab === tab));
   moveNavPill();
+  currentTab = tab;
+  if (GlassNav && document.body.classList.contains("glassnav")) GlassNav.setActive({ tab }).catch(() => {});
   window.scrollTo(0, 0);
   try {
     if (r === "parada" && a) await vParada(a, b);
@@ -2340,7 +2357,35 @@ if ((!location.hash || location.hash === "#" || location.hash === "#/") && setti
   history.replaceState(null, "", settings.start === "mapa" ? "#/mapa" : "#/cerca");
 }
 route().finally(() => window.__hideSplash && window.__hideSplash());   // quitar el splash con la primera pantalla ya pintada
-api(`/incidencias?lang=${settings.lang}`).then(is => { if (is && is.length) document.getElementById("badge").outerHTML = `<span class="dot">${is.length}</span>`; }).catch(() => {});
+api(`/incidencias?lang=${settings.lang}`).then(is => {
+  if (is && is.length) document.getElementById("badge").outerHTML = `<span class="dot">${is.length}</span>`;
+  avisosCount = is ? is.length : 0;
+  if (GlassNav && document.body.classList.contains("glassnav")) GlassNav.setBadge({ count: avisosCount }).catch(() => {});
+}).catch(() => {});
+/* activar la barra de cristal si está elegida en Ajustes */
+async function applyNavStyle() {
+  const want = settings.navStyle === "glass" && !!GlassNav;
+  if (want) {
+    try {
+      const r = await GlassNav.enable({ active: currentTab, badge: avisosCount, dark: document.documentElement.dataset.theme === "dark" });
+      glassH = r && r.height ? r.height : 88;
+      document.body.classList.add("glassnav");
+    } catch { document.body.classList.remove("glassnav"); }
+  } else if (document.body.classList.contains("glassnav")) {
+    document.body.classList.remove("glassnav");
+    await GlassNav?.disable().catch(() => {});
+  }
+  measure(); moveNavPill(false);
+  if (map) map.invalidateSize();
+}
+if (GlassNav) {
+  GlassNav.addListener("height", ({ height }) => { if (height && height !== glassH) { glassH = height; if (document.body.classList.contains("glassnav")) { measure(); if (map) map.invalidateSize(); } } });
+  GlassNav.addListener("tap", ({ tab }) => {
+    const h = { inicio: "#/", mapa: "#/mapa", lineas: "#/lineas", avisos: "#/avisos" }[tab] || "#/";
+    if (location.hash === h || (h === "#/" && !location.hash)) route(); else location.hash = h;
+  });
+  if (settings.navStyle === "glass") applyNavStyle();
+}
 </script>
 </body>
 </html>
