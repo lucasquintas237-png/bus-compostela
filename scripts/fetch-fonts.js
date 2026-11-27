@@ -14,7 +14,6 @@ const CODEPOINTS = "https://raw.githubusercontent.com/google/material-design-ico
   console.log(`iconos detectados: ${icons.length}`);
   const FAMILIES = [
     { css: "https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wdth,wght@8..144,25..151,100..1000&display=swap", keep: ["latin", "latin-ext"] },
-    { css: "https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,100..900&display=swap", keep: ["latin", "latin-ext"], prefix: "inter-" },
     { css: "https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block&icon_names=" + icons.join(","), keep: null },
   ];
   let css = "/* Fuentes servidas desde la propia app (sin depender de la red al arrancar). Licencias: OFL / Apache 2.0 */\n";
@@ -28,7 +27,7 @@ const CODEPOINTS = "https://raw.githubusercontent.com/google/material-design-ico
       if (f.keep && !f.keep.includes(subset)) continue;
       const url = (b.match(/url\((https:[^)]+)\)\s*format\('woff2'\)/) || [])[1];
       if (!url) continue;
-      const name = (b.includes("Material Symbols") ? "material-symbols-rounded" : (f.prefix || "roboto-flex-") + subset) + ".woff2";
+      const name = (b.includes("Material Symbols") ? "material-symbols-rounded" : "roboto-flex-" + subset) + ".woff2";
       const buf = Buffer.from(await (await fetch(url, { headers: { "User-Agent": UA } })).arrayBuffer());
       fs.writeFileSync(path.join(out, name), buf);
       css += b.replace(url, name).trim() + "\n";
