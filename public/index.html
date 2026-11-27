@@ -329,13 +329,17 @@ details.alert .prose{background:none;padding:0 20px 18px;margin:0;color:var(--on
 @keyframes lmorph{0%,100%{clip-path:var(--shape-c9)}16%{clip-path:var(--shape-c4)}33%{clip-path:var(--shape-pill)}50%{clip-path:var(--shape-c6)}66%{clip-path:var(--shape-sq)}83%{clip-path:var(--shape-c12)}}
 
 /* FAB */
-.fab{position:fixed;right:16px;bottom:calc(var(--navbar-h) + 16px);z-index:25;display:flex;align-items:center;gap:12px;height:64px;padding:0 24px 0 20px;
+.fab{position:fixed;right:16px;bottom:calc(var(--navbar-h) + 16px);z-index:25;display:flex;align-items:center;gap:0;height:64px;padding:0 20px;overflow:hidden;
   border-radius:var(--r-l);background:var(--primary-container);color:var(--on-primary-container);font-weight:750;font-size:16px;
   box-shadow:0 4px 8px 3px rgba(0,0,0,.12),0 1px 3px rgba(0,0,0,.2);
   transition:border-radius var(--d-b) var(--ease-b),transform var(--d-b) var(--ease-b);animation:fabin var(--d-b) var(--ease-b) both .25s}
 .fab:hover{border-radius:var(--r-xl)}
 .fab:active{transform:scale(.92);border-radius:var(--r-xxl)}
 .fab .ms{font-size:26px}
+/* M3: el botón extendido se encoge a solo icono al bajar y vuelve al subir (solo transform/opacity en la etiqueta) */
+.fab .lbl{display:inline-block;max-width:140px;margin-left:12px;white-space:nowrap;transition:max-width var(--d-b) var(--ease-b),margin var(--d-b) var(--ease-b),opacity .18s}
+.fab.mini .lbl{max-width:0;margin-left:0;opacity:0}
+.fab.mini{border-radius:var(--r-l)}
 @keyframes fabin{from{transform:scale(.3) translateY(60px) rotate(-10deg);opacity:0}}
 @media (min-width:760px){.fab{right:calc(50% - 344px)}}
 
@@ -344,11 +348,16 @@ details.alert .prose{background:none;padding:0 20px 18px;margin:0;color:var(--on
    ===================================================================== */
 .navbar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-content:center;background:var(--sc);
   padding:12px 8px calc(16px + env(safe-area-inset-bottom))}
-.navbar .wrap{display:flex;width:100%;max-width:560px}
+.navbar .wrap{position:relative;display:flex;width:100%;max-width:560px}
+/* píldora única que se desliza (y se estira) entre pestañas: solo transform */
+.navpill{position:absolute;top:0;left:0;width:64px;height:32px;border-radius:16px;background:var(--secondary-container);pointer-events:none;
+  will-change:transform;transform:translateX(var(--px,0px))}
+.navbar a{position:relative;z-index:1}
+.navbar a:active .ms{transform:scale(.86);transition:transform .12s}
 .navbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--on-surface-variant);font-size:12px;font-weight:650;
   transition:color .2s}
 .navbar .ind{position:relative;width:64px;height:32px;display:grid;place-items:center;border-radius:var(--r-full);overflow:visible}
-.navbar .ind::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--secondary-container);transform:scaleX(.2);opacity:0;
+.navbar .ind::before{display:none;
   transition:transform var(--d-b) var(--ease-b),opacity .15s}
 .navbar .ind .ms{position:relative}
 .navbar a.on{color:var(--on-surface);font-weight:800}
@@ -699,6 +708,38 @@ body.navmode .mapfabs{bottom:calc(var(--navpanel-h,180px) + 24px)}
 .switch:active .thumb{width:28px;height:28px;margin:-14px 0 0 -14px}
 .switch:disabled{opacity:.38}
 
+/* esqueletos de carga (el brillo se mueve con transform: va por la GPU) */
+.skel{padding-top:12px}
+.sk{position:relative;overflow:hidden;background:var(--sc-high);border-radius:var(--r-m)}
+.sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);
+  background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--sc-lowest) 70%,transparent),transparent);animation:shimmer 1.25s ease-in-out infinite}
+:root[data-theme="dark"] .sk::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,.07),transparent)}
+@keyframes shimmer{to{transform:translateX(100%)}}
+.sk-title{height:34px;width:62%;border-radius:12px;margin:6px 4px 10px}
+.sk-sub{height:14px;width:40%;border-radius:7px;margin:0 4px 22px}
+.sk-card{height:104px;border-radius:var(--r-xl);margin-top:10px}
+.sk-hero{height:190px;border-radius:var(--r-xxl);margin-top:14px}
+.sk-row{height:72px;border-radius:var(--r-xs);margin-top:2px}
+.sk-row:first-of-type{border-top-left-radius:var(--r-xl);border-top-right-radius:var(--r-xl)}
+.sk-row:last-child{border-bottom-left-radius:var(--r-xl);border-bottom-right-radius:var(--r-xl)}
+.sk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:12px 8px;margin-top:8px}
+.sk-grid .sk{aspect-ratio:1;border-radius:40%}
+
+/* deslizar hacia abajo para actualizar */
+.ptr{position:fixed;left:50%;top:calc(var(--appbar-h) + 6px);z-index:29;width:48px;height:48px;margin-left:-24px;border-radius:50%;
+  background:var(--sc-highest);box-shadow:0 2px 8px rgba(0,0,0,.2);display:grid;place-items:center;pointer-events:none;
+  transform:translateY(-80px) scale(.6);opacity:0;will-change:transform,opacity}
+.ptr i{width:30px;height:30px;background:var(--primary);clip-path:var(--shape-c9)}
+.ptr.go{transition:transform var(--d-b) var(--ease-b),opacity .2s}
+.ptr.loading i{animation:lmorph 2.8s var(--ease-s) infinite,spin 1.2s linear infinite}
+
+/* el título grande se desvanece al hacer scroll (animación enlazada al desplazamiento, en el compositor) */
+@supports (animation-timeline: scroll()) {
+  .page-head{animation:headout linear both;animation-timeline:scroll(root);animation-range:0 120px}
+  @keyframes headout{to{opacity:.15;transform:translateY(-14px) scale(.96)}}
+  .page-head{transform-origin:0 50%}
+}
+
 /* snackbar */
 .snack{position:fixed;left:50%;bottom:calc(var(--navbar-h) + 16px);z-index:40;transform:translate(-50%,40px) scale(.85);opacity:0;visibility:hidden;
   pointer-events:none;display:flex;align-items:center;gap:10px;
@@ -999,7 +1040,17 @@ function render(html, animate = true) {
   }
   go(); return Promise.resolve();
 }
-const showLoading = () => { $view.classList.remove("enter"); $view.innerHTML = loader(); };
+/* esqueletos con la forma de cada pantalla (se ven antes que un indicador en el centro) */
+const SKEL = {
+  fav: () => `<div class="sk sk-card"></div>`.repeat(3),
+  stop: () => `<div class="sk sk-hero"></div><div style="margin-top:28px">${`<div class="sk sk-row"></div>`.repeat(3)}</div>`,
+  grid: () => `<div class="sk-grid">${`<div class="sk"></div>`.repeat(12)}</div>`,
+  list: () => `<div>${`<div class="sk sk-row"></div>`.repeat(6)}</div>`,
+};
+const showLoading = (kind = "list") => {
+  $view.classList.remove("enter");
+  $view.innerHTML = `<div class="skel" aria-busy="true" aria-label="Cargando"><div class="sk sk-title"></div><div class="sk sk-sub"></div>${(SKEL[kind] || SKEL.list)()}</div>`;
+};
 const showError = e => render(state("cloud_off", esc(e.message || e), true));
 
 function startRefresh(load) {
@@ -1009,7 +1060,7 @@ function startRefresh(load) {
     try { await load(false); bar(); } catch {} };
   bar();
   timer = setInterval(run, REFRESH_MS);
-  manualRefresh = () => { clearInterval(timer); run(); timer = setInterval(run, REFRESH_MS); };
+  manualRefresh = () => { clearInterval(timer); const p = run(); timer = setInterval(run, REFRESH_MS); return p; };
 }
 document.addEventListener("click", e => { if (e.target.closest("#refresh") && manualRefresh) manualRefresh(); });
 
@@ -1024,7 +1075,7 @@ function num(key, value) {
    vistas
    ===================================================================== */
 async function vInicio() {
-  $fab.innerHTML = `<a class="fab" href="#/cerca"><span class="ms">near_me</span>Cerca de mí</a>`;
+  $fab.innerHTML = `<a class="fab" href="#/cerca"><span class="ms">near_me</span><span class="lbl">Cerca de mí</span></a>`;
   const fs = favs.all();
   if (!fs.length) {
     return render(head("Favoritas", "Tus paradas, siempre a mano") +
@@ -1047,13 +1098,13 @@ async function vInicio() {
     else document.getElementById("favs").innerHTML = cards;
     refreshAlertsSlot();
   };
-  showLoading();
+  showLoading("fav");
   await load();
   startRefresh(load);
 }
 
 async function vParada(id, lineaFiltro) {
-  showLoading();
+  showLoading("stop");
   const tok = routeToken;
   const load = async (anim = true) => {
     const p = await api("/paradas/" + id);
@@ -1140,7 +1191,7 @@ async function vBuscar(q) {
 
 async function vLineas() {
   const tok = routeToken;
-  showLoading();
+  showLoading("grid");
   const ls = await getLineas();
   if (tok !== routeToken) return;
   render(head("Líneas", `${ls.length} líneas urbanas · toca una para ver su recorrido`) +
@@ -2169,6 +2220,77 @@ async function vAjustes() {
   });
 }
 
+/* =====================================================================
+   micro-interacciones globales (solo transform / opacity)
+   ===================================================================== */
+/* píldora de la barra inferior que se desliza y se estira entre pestañas */
+const $navWrap = document.querySelector(".navbar .wrap");
+const $navPill = document.createElement("span");
+$navPill.className = "navpill";
+$navWrap.prepend($navPill);
+let navPillX = null;
+function moveNavPill(animate = true) {
+  const ind = document.querySelector(".navbar a.on .ind");
+  if (!ind) { $navPill.style.opacity = "0"; return; }
+  const x = ind.getBoundingClientRect().left - $navWrap.getBoundingClientRect().left;
+  $navPill.style.opacity = "1";
+  $navPill.style.transform = `translateX(${x}px)`;
+  if (animate && navPillX != null && navPillX !== x && !reduced && $navPill.animate) {
+    const mid = (navPillX + x) / 2, stretch = 1 + Math.min(Math.abs(x - navPillX) / 160, .9);
+    $navPill.animate([
+      { transform: `translateX(${navPillX}px)` },
+      { transform: `translateX(${mid}px) scaleX(${stretch})`, offset: .45 },
+      { transform: `translateX(${x}px)` },
+    ], { duration: 520, easing: springEase() });
+  }
+  navPillX = x;
+}
+window.addEventListener("resize", () => moveNavPill(false));
+
+/* botón "Cerca de mí": se encoge a solo icono al bajar, vuelve al subir */
+let lastScrollY = 0;
+window.addEventListener("scroll", () => {
+  const y = scrollY, fab = document.querySelector(".fab");
+  if (fab) { if (y > lastScrollY + 6 && y > 40) fab.classList.add("mini"); else if (y < lastScrollY - 6) fab.classList.remove("mini"); }
+  lastScrollY = y;
+}, { passive: true });
+
+/* deslizar hacia abajo para actualizar (pantallas con lista) */
+(() => {
+  const ptr = document.createElement("div");
+  ptr.className = "ptr"; ptr.innerHTML = "<i></i>"; document.body.appendChild(ptr);
+  let y0 = null, dy = 0, busy = false;
+  const blocked = t => document.body.classList.contains("mapmode") || document.body.classList.contains("mini-open") ||
+    document.body.classList.contains("sheet-open") || !!(t && t.closest && t.closest(".mini,.sheet,.searchwrap,.leaflet-container,.pills,.shapes"));
+  window.addEventListener("touchstart", e => {
+    if (busy || scrollY > 0 || blocked(e.target)) { y0 = null; return; }
+    y0 = e.touches[0].clientY; dy = 0; ptr.classList.remove("go", "loading");
+  }, { passive: true });
+  window.addEventListener("touchmove", e => {
+    if (y0 == null) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy <= 0) { ptr.style.transform = ""; ptr.style.opacity = ""; return; }
+    const d = Math.min(dy * .45, 96);
+    ptr.style.opacity = String(Math.min(1, d / 50));
+    ptr.style.transform = `translateY(${d - 60}px) rotate(${dy * 1.2}deg) scale(${.6 + Math.min(d / 96, 1) * .4})`;
+  }, { passive: true });
+  window.addEventListener("touchend", async () => {
+    if (y0 == null) return;
+    y0 = null;
+    ptr.classList.add("go");
+    if (dy * .45 < 64) { ptr.style.transform = ""; ptr.style.opacity = ""; return; }
+    busy = true;
+    ptr.classList.add("loading");
+    ptr.style.transform = "translateY(20px) scale(1)"; ptr.style.opacity = "1";
+    navigator.vibrate?.(8);
+    const t0 = Date.now();
+    try { if (manualRefresh) await manualRefresh(); else await route(); } catch {}
+    await sleep(Math.max(0, 600 - (Date.now() - t0)));   // que el indicador se vea al menos un momento
+    ptr.style.transform = ""; ptr.style.opacity = "";
+    setTimeout(() => { ptr.classList.remove("loading"); busy = false; }, 400);
+  });
+})();
+
 function measure() {
   const s = document.documentElement.style;
   s.setProperty("--appbar-h", document.getElementById("appbar").offsetHeight + "px");
@@ -2186,6 +2308,7 @@ async function route() {
   const myTok = routeToken;
   const tab = { parada: "inicio", buscar: "inicio", cerca: "mapa", mapa: "mapa", lineas: "lineas", linea: "lineas", avisos: "avisos" }[r] || "inicio";
   document.querySelectorAll(".navbar a").forEach(x => x.classList.toggle("on", x.dataset.tab === tab));
+  moveNavPill();
   window.scrollTo(0, 0);
   try {
     if (r === "parada" && a) await vParada(a, b);
