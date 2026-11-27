@@ -438,8 +438,10 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
    ===================================================================== */
 .sheet{position:fixed;left:0;right:0;bottom:var(--navbar-h);z-index:28;max-width:720px;margin:0 auto;background:var(--sc-low);
   border-radius:var(--r-xxl) var(--r-xxl) 0 0;box-shadow:0 -4px 24px rgba(0,0,0,.18);padding:0 16px 16px;max-height:62vh;overflow:auto;
-  transform:translateY(110%);transition:transform var(--d-b) var(--ease-b);touch-action:none}
-.sheet.open{transform:translateY(var(--drag,0px))}
+  transform:translateY(calc(100% + var(--navbar-h) + 40px));visibility:hidden;
+  transition:transform var(--d-b) var(--ease-b),visibility 0s .6s;touch-action:none}
+/* cerrada: fuera del todo y oculta (con la barra Liquid Glass, el cristal la refractaba y parecía un menú atascado) */
+.sheet.open{transform:translateY(var(--drag,0px));visibility:visible;transition:transform var(--d-b) var(--ease-b),visibility 0s}
 .sheet.dragging{transition:none}
 .sheet .handle{width:32px;height:4px;border-radius:2px;background:var(--outline-variant);margin:12px auto 8px}
 .sheet .shead{display:flex;align-items:center;gap:14px;cursor:grab}
@@ -1017,9 +1019,7 @@ html[data-design="ios"] .headline{letter-spacing:.1px;font-optical-sizing:auto}
 html[data-design="ios"] .fab{color:var(--primary);background:var(--gl-sheen),var(--gl-fill);-webkit-backdrop-filter:var(--gl-blur);backdrop-filter:var(--gl-blur);box-shadow:var(--gl-hi),var(--gl-sh)}
 html[data-design="ios"] .fab .ms{color:var(--primary)}
 html[data-design="ios"] .sheet{left:8px;right:8px;bottom:calc(var(--navbar-h) + 6px);border-radius:34px;background:var(--gl-sheen),color-mix(in srgb,var(--sc-low) 94%,transparent);
-  box-shadow:var(--gl-hi),0 16px 44px rgba(0,0,0,.25);transform:translateY(calc(100% + var(--navbar-h) + 60px))}
-html[data-design="ios"] .sheet.open{transform:translateY(var(--drag,0px))}
-html[data-design="ios"] .sheet:not(.open){visibility:hidden;transition:transform var(--d-b) var(--ease-b),visibility 0s .5s}
+  box-shadow:var(--gl-hi),0 16px 44px rgba(0,0,0,.25);}
 html[data-design="ios"] .sheet .handle{width:36px;height:5px;border-radius:3px;margin-top:8px}
 html[data-design="ios"] .sheet .arr .row{border-radius:12px!important}
 html[data-design="ios"] .snack{border-radius:999px;background:var(--gl-sheen),color-mix(in srgb,var(--sc-low) 92%,transparent);color:var(--on-surface);box-shadow:var(--gl-hi),0 12px 30px rgba(0,0,0,.2)}
