@@ -878,7 +878,7 @@ function applyTheme() {
   const r = document.documentElement;
   r.dataset.theme = dark ? "dark" : "light";
   r.style.colorScheme = dark ? "dark" : "light";
-  if (GlassNav && document.body.classList.contains("glassnav")) GlassNav.setDark({ dark }).catch(() => {});
+
   return applyDynamic();
 }
 function applyMotion() {
@@ -897,7 +897,18 @@ const DYN_KEYS = ["--primary", "--on-primary", "--primary-container", "--on-prim
   "--inverse-surface", "--inverse-on-surface", "--inverse-primary"];
 let sysColors = null;
 const mixHex = (a, b, w) => "#" + [1, 3, 5].map(i => Math.round(parseInt(a.substr(i, 2), 16) * (1 - w) + parseInt(b.substr(i, 2), 16) * w).toString(16).padStart(2, "0")).join("");
-async function applyDynamic() {
+// color de acento (el azul/primario del tema) para la barra Liquid Glass nativa: lo que tapa la píldora se tiñe de él
+function primaryHex() {
+  const e = document.createElement("i"); e.style.color = "var(--primary)"; document.body.appendChild(e);
+  const m = (getComputedStyle(e).color.match(/\d+/g) || [0, 87, 74]).slice(0, 3); e.remove();
+  return "#" + m.map(x => (+x).toString(16).padStart(2, "0")).join("");
+}
+function syncGlassTheme() {
+  if (!GlassNav || !document.body.classList.contains("glassnav")) return;
+  GlassNav.setDark({ dark: document.documentElement.dataset.theme === "dark", accent: primaryHex() }).catch(() => {});
+}
+async function applyDynamic() { try { await applyDynamicColors(); } finally { syncGlassTheme(); } }
+async function applyDynamicColors() {
   const st = document.documentElement.style;
   const meta = () => { const m = document.getElementById("metatheme"); if (m) m.content = getComputedStyle(document.documentElement).getPropertyValue("--surface").trim(); };
   if (!settings.dynamic || !BusAlerts) { DYN_KEYS.forEach(k => st.removeProperty(k)); meta(); return; }
@@ -2369,7 +2380,7 @@ async function applyNavStyle() {
   const want = settings.navStyle === "glass" && !!GlassNav;
   if (want) {
     try {
-      const r = await GlassNav.enable({ active: currentTab, badge: avisosCount, dark: document.documentElement.dataset.theme === "dark" });
+      const r = await GlassNav.enable({ active: currentTab, badge: avisosCount, dark: document.documentElement.dataset.theme === "dark", accent: primaryHex() });
       glassH = r && r.height ? r.height : 88;
       document.body.classList.add("glassnav");
     } catch { document.body.classList.remove("glassnav"); }

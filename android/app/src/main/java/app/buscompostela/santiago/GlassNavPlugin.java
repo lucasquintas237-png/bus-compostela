@@ -61,6 +61,7 @@ public class GlassNavPlugin extends Plugin {
         "uniform float dark;\n" +
         "uniform float4 pill;\n" +      // rectángulo de la píldora/lente
         "uniform float lift;\n" +       // 0 = en reposo, 1 = levantada (pulsada o arrastrando)
+        "uniform half3 accent;\n" +     // color de acento del tema (azul): lo que tapa la píldora se tiñe de él
         "float sdRound(float2 p, float2 c, float2 hs, float r) {\n" +
         "  float2 q = abs(p - c) - (hs - r);\n" +
         "  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n" +
@@ -120,6 +121,8 @@ public class GlassNavPlugin extends Plugin {
         "    lc.rgb = mix(lc.rgb, tint2, dark > 0.5 ? 0.20 - 0.08 * lift : 0.34 - 0.14 * lift);\n" +
         "    float inBar = step(bar.x, sp.x) * step(sp.x, bar.z) * step(bar.y, sp.y) * step(sp.y, bar.w);\n" +
         "    half4 ic2 = icons.eval(sp - bar.xy) * half(inBar);\n" +  // iconos de debajo, ampliados por la lente
+        "    ic2.rgb = mix(ic2.rgb, accent * ic2.a, 0.95);\n" +            // iconos y textos bajo la píldora → color de acento
+        "    lc.rgb = mix(lc.rgb, accent, half(0.07 + 0.05 * lift));\n" +  // un toque del acento en el cristal de la lente
         "    lc = ic2 + lc * (1.0 - ic2.a);\n" +
         "    lc.a = 1.0;\n" +
         "    float pedge = 1.0 - smoothstep(0.0, 2.5, -dpl);\n" +
@@ -146,7 +149,17 @@ public class GlassNavPlugin extends Plugin {
     private RuntimeShader shader;
     private Bitmap iconsBmp;
     private float pillX = -1, pillTargetX = 0, lift = 0;
+    private Integer accentColor = null;   // primario del tema web (p. ej. el azul de Material You)
     private ValueAnimator settle, liftAnim;
+
+    private void readAccent(PluginCall call) {
+        String a = call.getString("accent", null);
+        if (a != null && a.matches("#[0-9a-fA-F]{6}")) { try { accentColor = Color.parseColor(a); } catch (Exception ignored) {} }
+    }
+    private int accentColor() {
+        if (accentColor != null) return accentColor;
+        return dark ? Color.parseColor("#82D5BF") : Color.parseColor("#00574A");
+    }
 
     private int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getContext().getResources().getDisplayMetrics())); }
 
@@ -163,6 +176,7 @@ public class GlassNavPlugin extends Plugin {
         active = call.getString("active", active);
         dark = Boolean.TRUE.equals(call.getBoolean("dark", dark));
         badgeCount = call.getInt("badge", badgeCount);
+        readAccent(call);
         getActivity().runOnUiThread(() -> {
             if (overlay == null) build();
             styleItems();
@@ -203,6 +217,7 @@ public class GlassNavPlugin extends Plugin {
     @PluginMethod
     public void setDark(PluginCall call) {
         dark = Boolean.TRUE.equals(call.getBoolean("dark", false));
+        readAccent(call);
         getActivity().runOnUiThread(() -> { if (overlay != null) { styleItems(); renderIcons(); applyShader(); } call.resolve(); });
     }
 
@@ -286,7 +301,7 @@ public class GlassNavPlugin extends Plugin {
 
     private void styleItems() {
         int fg = dark ? Color.parseColor("#E9EEEC") : Color.parseColor("#2A3330");
-        int accent = dark ? Color.parseColor("#82D5BF") : Color.parseColor("#00574A");
+        int accent = accentColor();
         int idx = indexOf(active);
         for (int i = 0; i < 4; i++) {
             boolean on = i == idx;
@@ -405,6 +420,8 @@ public class GlassNavPlugin extends Plugin {
             shader.setFloatUniform("dark", dark ? 1f : 0f);
             shader.setFloatUniform("pill", l + px - pw / 2f, t + bh / 2f - ph / 2f, l + px + pw / 2f, t + bh / 2f + ph / 2f);
             shader.setFloatUniform("lift", lift);
+            int ac = accentColor();
+            shader.setFloatUniform("accent", Color.red(ac) / 255f, Color.green(ac) / 255f, Color.blue(ac) / 255f);
             wv.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"));
         } catch (Exception e) {
             android.util.Log.e("GlassNav", "shader AGSL no disponible: " + e.getMessage());
