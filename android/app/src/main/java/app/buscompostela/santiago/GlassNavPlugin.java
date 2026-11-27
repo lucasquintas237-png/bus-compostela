@@ -86,12 +86,10 @@ public class GlassNavPlugin extends Plugin {
         "    for (int i = -1; i <= 1; i++) { for (int j = -1; j <= 1; j++) {\n" +
         "      col += content.eval(p + off + float2(float(i), float(j)) * 3.5); } }\n" +
         "    col /= 9.0;\n" +
-        // aberración cromática del canto: rojo y azul separados en sentidos opuestos (2-8 px), franja ancha
-        "    float2 caOff = dir * (2.0 + 6.0 * rim * rim);\n" +
-        "    half rr = content.eval(p + off + caOff).r;\n" +
-        "    half bb = content.eval(p + off - caOff).b;\n" +
-        "    col.r = mix(col.r, rr, half(rim * 0.9));\n" +
-        "    col.b = mix(col.b, bb, half(rim * 0.9));\n" +
+        "    half rr = content.eval(p + off * 1.25).r;\n" +
+        "    half bb = content.eval(p + off * 0.75).b;\n" +
+        "    col.r = mix(col.r, rr, half(bend));\n" +
+        "    col.b = mix(col.b, bb, half(bend));\n" +
         "    half3 tint = dark > 0.5 ? half3(0.06, 0.08, 0.07) : half3(1.0, 1.0, 1.0);\n" +
         "    col.rgb = mix(col.rgb, tint, dark > 0.5 ? 0.30 : 0.24);\n" +
         "    float edge = 1.0 - smoothstep(0.0, 3.0, -db);\n" +
@@ -115,18 +113,13 @@ public class GlassNavPlugin extends Plugin {
         "    for (int i = -1; i <= 1; i++) { for (int j = -1; j <= 1; j++) {\n" +
         "      lc += content.eval(sp + float2(float(i), float(j)) * 2.0); } }\n" +
         "    lc /= 9.0;\n" +
-        // aberración cromática de la lente: 2,5 px en reposo, ~9,5 px levantada, más fuerte hacia el canto
-        "    float2 cav = pdir * (2.5 + 7.0 * lift) * (0.35 + 0.65 * prof);\n" +
-        "    lc.r = mix(lc.r, content.eval(sp - cav).r, half(0.45 + 0.55 * prof));\n" +
-        "    lc.b = mix(lc.b, content.eval(sp + cav).b, half(0.45 + 0.55 * prof));\n" +
+        "    float ca = prof * (1.0 + 2.0 * lift);\n" +               // aberración cromática en el canto
+        "    lc.r = mix(lc.r, content.eval(sp - pdir * ca * 2.7).r, half(prof));\n" +
+        "    lc.b = mix(lc.b, content.eval(sp + pdir * ca * 2.7).b, half(prof));\n" +
         "    half3 tint2 = dark > 0.5 ? half3(0.20, 0.23, 0.22) : half3(1.0, 1.0, 1.0);\n" +
         "    lc.rgb = mix(lc.rgb, tint2, dark > 0.5 ? 0.20 - 0.08 * lift : 0.34 - 0.14 * lift);\n" +
         "    float inBar = step(bar.x, sp.x) * step(sp.x, bar.z) * step(bar.y, sp.y) * step(sp.y, bar.w);\n" +
-        // iconos de debajo, ampliados por la lente y con separación de color (como en iOS al arrastrar)
-        "    half4 icG = icons.eval(sp - bar.xy);\n" +
-        "    half4 icR = icons.eval(sp - cav * 0.7 - bar.xy);\n" +
-        "    half4 icB = icons.eval(sp + cav * 0.7 - bar.xy);\n" +
-        "    half4 ic2 = half4(icR.r, icG.g, icB.b, max(max(icR.a, icG.a), icB.a)) * half(inBar);\n" +
+        "    half4 ic2 = icons.eval(sp - bar.xy) * half(inBar);\n" +  // iconos de debajo, ampliados por la lente
         "    lc = ic2 + lc * (1.0 - ic2.a);\n" +
         "    lc.a = 1.0;\n" +
         "    float pedge = 1.0 - smoothstep(0.0, 2.5, -dpl);\n" +
