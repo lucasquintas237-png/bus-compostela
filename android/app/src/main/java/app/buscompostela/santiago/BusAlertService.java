@@ -308,7 +308,9 @@ public class BusAlertService extends Service {
                 String line = a.optString("line");
                 b.setContentTitle(last >= 0 ? (last == 0 ? "El " + line + " está llegando" : "El " + line + " llega en " + minutesText(last))
                                             : line + " · buscando el próximo paso")
-                 .setContentText(a.optString("stopName") + " · te aviso a " + a.optInt("minutes") + " min")
+                 .setContentText(a.optString("stopName") + (a.has("walk")
+                     ? " · te aviso para salir (" + a.optInt("walk") + " min andando)"
+                     : " · te aviso a " + a.optInt("minutes") + " min"))
                  .setShortCriticalText(shortText(line, last))
                  .addAction(0, "Cancelar aviso", cancelIntent(a.optString("id")));
             }
@@ -335,14 +337,18 @@ public class BusAlertService extends Service {
 
     private void notifyArrival(JSONObject a, int m) {
         String line = a.optString("line");
-        String title = m <= 0 ? "🚌 El " + line + " está llegando" : "🚌 El " + line + " llega en " + minutesText(m);
-        String text = "a " + a.optString("stopName") + (a.optString("lineName").isEmpty() ? "" : " · " + a.optString("lineName"));
+        boolean walk = a.has("walk");
+        String title = walk ? "🚶 Sal ya hacia " + a.optString("stopName")
+            : m <= 0 ? "🚌 El " + line + " está llegando" : "🚌 El " + line + " llega en " + minutesText(m);
+        String text = walk
+            ? "El " + line + " llega en " + minutesText(m) + " y tardas " + a.optInt("walk") + " min andando"
+            : "a " + a.optString("stopName") + (a.optString("lineName").isEmpty() ? "" : " · " + a.optString("lineName"));
         Notification n = new NotificationCompat.Builder(this, CH_ARRIVAL)
             .setSmallIcon(R.drawable.ic_stat_bus)
             .setColor(Color.parseColor("#006b5a"))
             .setContentTitle(title)
             .setContentText(text)
-            .setStyle(new NotificationCompat.BigTextStyle().bigText(text + "\nEs hora de salir hacia la parada."))
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(text + (walk ? "\nSi sales ahora, llegas a tiempo." : "\nEs hora de salir hacia la parada.")))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setDefaults(NotificationCompat.DEFAULT_SOUND)

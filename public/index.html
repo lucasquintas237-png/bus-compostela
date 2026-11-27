@@ -493,6 +493,42 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
 .minchip.on{background:var(--primary);color:var(--on-primary);border-radius:var(--r-full);transform:scale(1.04)}
 .minchip.soon:not(.on){opacity:.5}
 .hint{margin:12px 4px 0;min-height:40px}
+/* hoja de aviso: modo "Sal ya" y "Repetir cada semana" */
+.amode{margin-top:14px}
+.aq{margin:14px 4px 0;font-size:15px;min-height:20px}
+.minchips[hidden]{display:none}
+.arepeat{display:flex;align-items:center;gap:14px;width:100%;margin-top:6px;padding:12px 14px;border-radius:var(--r-l);background:var(--sc);
+  color:var(--on-surface);text-align:left;font:inherit}
+.arepeat > .ms{color:var(--primary)}
+.arepeat .t{flex:1;display:flex;flex-direction:column;gap:1px;min-width:0}
+.arepeat .t b{font-size:15px;font-weight:700}
+.arepeat .t small{font-size:12.5px;color:var(--on-surface-variant)}
+.arepeat .switch{pointer-events:none}
+.arepbox{margin-top:10px;animation:rise var(--d-b) var(--ease-b) both}
+.arepbox[hidden]{display:none}
+.daychips{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.daychips .choice{height:44px;padding:0;justify-content:center;border-radius:var(--r-full);font-weight:800}
+.timefield{display:flex;align-items:center;gap:10px;margin-top:10px;padding:8px 8px 8px 14px;border-radius:var(--r-l);background:var(--sc);font-size:15px;font-weight:600}
+.timefield .ms{color:var(--primary)}
+.timefield span:nth-child(2){flex:1}
+.timefield input{font:inherit;font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;border:0;border-radius:var(--r-m);padding:6px 10px;
+  background:var(--sc-highest);color:var(--on-surface);color-scheme:inherit}
+/* avisos programados */
+.schrow{display:flex;align-items:center;gap:14px}
+.schrow .txt{flex:1;min-width:0}
+.tip{margin:4px 6px 0;padding:12px 14px;border-radius:var(--r-l);background:var(--sc);color:var(--on-surface-variant)}
+
+/* =====================================================================
+   Modo simple: letra grande, sin animaciones y solo lo básico (sin mapa)
+   ===================================================================== */
+html.simple #view{zoom:1.16}
+html.simple .sheet{zoom:1.1}
+html.simple .navbar a[data-tab="mapa"],html.simple a[href^="#/mapa"],html.simple .wavy,html.simple footer,html.simple .blob{display:none!important}
+html.simple .navbar a{font-size:14px}
+html.simple .navbar .ind .ms{font-size:28px}
+html.simple .searchbar input{font-size:18px}
+html.simple .pill{font-size:17px}
+html.simple .hero .display{font-size:84px}
 
 /* =====================================================================
    Isla del aviso activo (inspirada en la Dynamic Island)
@@ -867,10 +903,23 @@ function syncWidget() {
   if (!BusAlerts) return;
   try { BusAlerts.setFavorites({ favs: JSON.parse(localStorage.getItem("favParadas") || "[]"), apiBase: WORKER }).catch(() => {}); } catch {}
 }
+/* Desvíos de tus líneas: Android revisa cada ~2 h las incidencias de las líneas que pasan por tus favoritas */
+async function syncWatch() {
+  if (!BusAlerts) return;
+  let lines = [];
+  if (settings.watch) {
+    try {
+      const ids = new Set(favs.all().map(f => String(f.id)));
+      const all = await getAllStops();
+      lines = [...new Set(all.filter(s => ids.has(String(s.id))).flatMap(s => (s.lineas || []).map(l => l.sinoptico)))];
+    } catch {}
+  }
+  return BusAlerts.setWatch({ enabled: !!settings.watch, lines, lang: settings.lang, apiBase: WORKER });
+}
 /* =====================================================================
    ajustes (se guardan en localStorage "ajustes")
    ===================================================================== */
-const DEFAULTS = { theme: "system", dynamic: false, motion: "system", lang: "es", refresh: 30, start: "inicio", alertDefault: 5, navStyle: "material" };
+const DEFAULTS = { theme: "system", dynamic: false, motion: "system", lang: "es", refresh: 30, start: "inicio", alertDefault: 5, navStyle: "material", watch: false, simple: false };
 const settings = Object.assign({}, DEFAULTS, (() => { try { return JSON.parse(localStorage.getItem("ajustes") || "{}"); } catch { return {}; } })());
 const saveSettings = () => localStorage.setItem("ajustes", JSON.stringify(settings));
 const darkMQ = matchMedia("(prefers-color-scheme: dark)"), motionMQ = matchMedia("(prefers-reduced-motion: reduce)");
@@ -887,7 +936,9 @@ function applyMotion() {
   const r = document.documentElement;
   r.classList.toggle("reduce-motion", settings.motion === "reduced");
   r.classList.toggle("full-motion", settings.motion === "full");
-  reduced = settings.motion === "reduced" || (settings.motion === "system" && motionMQ.matches);
+  reduced = settings.simple || settings.motion === "reduced" || (settings.motion === "system" && motionMQ.matches);
+  r.classList.toggle("simple", !!settings.simple);
+  if (settings.simple) r.classList.add("reduce-motion");
 }
 darkMQ.addEventListener?.("change", () => { if (settings.theme === "system") applyTheme(); });
 motionMQ.addEventListener?.("change", applyMotion);
@@ -1008,7 +1059,7 @@ const favs = {
     let a = favs.all(); const had = favs.has(p.id);
     a = had ? a.filter(f => f.id != p.id) : [...a, { id: p.id, nombre: p.nombre }];
     localStorage.setItem("favParadas", JSON.stringify(a));
-    syncWidget();
+    syncWidget(); syncWatch().catch(() => {});
     navigator.vibrate?.(had ? 8 : [8, 40, 12]);
     snack(had ? "Quitada de favoritas" : "Guardada en favoritas", had ? "star" : "kid_star");
     return !had;
@@ -1258,9 +1309,21 @@ async function vLinea(id) {
 async function vAvisos() {
   const tok = routeToken;
   showLoading();
-  const is = await api(`/incidencias?lang=${settings.lang}`);
+  const [is, sch] = await Promise.all([api(`/incidencias?lang=${settings.lang}`),
+    BusAlerts ? BusAlerts.listSchedules().then(r => r.schedules || []).catch(() => []) : []]);
   if (tok !== routeToken) return;
-  render(head("Avisos", `${is.length} aviso${is.length === 1 ? "" : "s"} activo${is.length === 1 ? "" : "s"}`) +
+  // avisos programados (solo en la app): "L-V a las 8:10, avísame del L6 en Praza de Galicia"
+  const schHtml = !BusAlerts ? "" : `<div class="overline"><span class="ms" style="font-size:20px">event_repeat</span>Tus avisos programados</div>` +
+    (sch.length ? `<div class="group">${sch.map(s => { const c = color(s.color); return `
+      <div class="item schrow">
+        <span class="badge m" style="--c:${c};background:${c};color:${onColor(c)}">${esc(s.line)}</span>
+        <div class="txt"><div class="title-m">${esc(s.stopName)}</div>
+          <div class="body-m">${daysText(s.days || [])} a las ${fmtHM(s.hour, s.minute)} · ${alertWhat(s)}</div></div>
+        <button class="iconbtn" data-del-sch="${esc(s.id)}" title="Borrar aviso programado" aria-label="Borrar aviso programado"><span class="ms">delete</span></button>
+      </div>`; }).join("")}</div>`
+    : `<p class="body-m tip"><span class="ms" style="font-size:18px;vertical-align:-4px">lightbulb</span> En una parada, pulsa la campana de una línea y activa <b>Repetir cada semana</b>: el aviso se pondrá solo cada día a la hora que elijas.</p>`) +
+    `<div class="overline"><span class="ms" style="font-size:20px">construction</span>Incidencias de TUSSA</div>`;
+  render(head("Avisos", `${is.length} incidencia${is.length === 1 ? "" : "s"} activa${is.length === 1 ? "" : "s"}`) + schHtml +
     (is.length ? group(is.map((i, n) => `
       <details class="alert">
         <summary><span class="lead"><span class="ms">construction</span></span>
@@ -1269,6 +1332,16 @@ async function vAvisos() {
         <div class="prose">${cleanHtml(i.descripcion)}</div>
       </details>`)) : state("check_circle", "No hay incidencias. Todo funciona con normalidad.")));
 }
+// borrar un aviso programado (delegado: la lista se vuelve a pintar)
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-del-sch]"); if (!b || !BusAlerts) return;
+  b.disabled = true;
+  await BusAlerts.cancelSchedule({ id: b.dataset.delSch }).catch(() => {});
+  const row = b.closest(".schrow");
+  if (row && !reduced) { row.style.transition = "opacity .2s, transform .3s"; row.style.opacity = "0"; row.style.transform = "translateX(40px)"; await new Promise(r => setTimeout(r, 220)); }
+  snack("Aviso programado borrado", "event_busy");
+  if (location.hash === "#/avisos") route();
+});
 
 /* =====================================================================
    mapa (Leaflet + OpenStreetMap)
@@ -1734,7 +1807,7 @@ function alertsBanner(list) {
     return `<div class="alertrow" style="--c:${c};--oc:${onColor(c)};--i:${i}">
       <span class="bell"><span class="ms fill">notifications_active</span></span>
       <div class="txt"><div class="title-m">${esc(a.line)} · ${esc(a.stopName)}</div>
-        <div class="body-m">${a.last >= 0 ? `Ahora a ${a.last} min · ` : "Buscando el próximo paso · "}te aviso a ${a.minutes} min</div></div>
+        <div class="body-m">${a.last >= 0 ? `Ahora a ${a.last} min · ` : "Buscando el próximo paso · "}${alertWhat(a)}</div></div>
       <button class="iconbtn" data-cancel-alert="${esc(a.id)}" title="Cancelar aviso" aria-label="Cancelar aviso"><span class="ms">close</span></button>
     </div>`;
   }).join("")}</div>`;
@@ -1748,53 +1821,145 @@ async function refreshAlertsSlot() {
   if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
 }
 
+/* días de la semana con la numeración de Android (Calendar.DAY_OF_WEEK: 1 = domingo) */
+const WEEK = [[2, "L", "lunes"], [3, "M", "martes"], [4, "X", "miércoles"], [5, "J", "jueves"], [6, "V", "viernes"], [7, "S", "sábado"], [1, "D", "domingo"]];
+function daysText(ds) {
+  const s = new Set(ds.map(Number));
+  if (s.size === 7) return "todos los días";
+  if (s.size === 5 && [2, 3, 4, 5, 6].every(d => s.has(d))) return "de lunes a viernes";
+  if (s.size === 2 && s.has(7) && s.has(1)) return "los fines de semana";
+  return WEEK.filter(([d]) => s.has(d)).map(([, , n]) => n).join(", ").replace(/, ([^,]*)$/, " y $1");
+}
+const fmtHM = (h, m) => `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+const alertWhat = a => a.walk != null ? `sal ya · ${a.walk} min andando` : `te aviso a ${a.minutes} min`;
+
+/* minutos andando desde donde estás hasta la parada (ruta a pie real; si falla, en línea recta) */
+async function walkMinutesTo(stopId) {
+  const all = await getAllStops();
+  const s = all.find(x => x.id == stopId);
+  if (!s) throw new Error("No encuentro la parada");
+  if (!navigator.geolocation) throw new Error("Tu móvil no permite la ubicación");
+  const pos = await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }));
+  const from = [pos.coords.latitude, pos.coords.longitude], to = [s.lat, s.lon];
+  const d = haversine(from, to);
+  if (d < 60) return 1;
+  try {
+    const r = await fetch(`${WORKER || "https://bus-compostela.lucasquintas237.workers.dev"}/api/ruta?from=${from[0].toFixed(5)},${from[1].toFixed(5)}&to=${to[0].toFixed(5)},${to[1].toFixed(5)}`);
+    const j = await r.json();
+    if (!r.ok) throw 0;
+    return Math.max(1, Math.ceil(Math.max(j.duration, j.distance / 1.25) / 60));
+  } catch { return Math.max(1, Math.ceil(d * 1.3 / 1.25 / 60)); }
+}
+
 function openAlertSheet(p, l) {
   clearInterval(sheetTimer); sheetStop = null;
   const cur = l.minutosProximoPaso;
-  const opts = [1, 2, 3, 5, 7, 10, 15, 20];
+  const opts = [1, 2, 3, 5, 7, 10, 15, 20], margins = [1, 2, 3, 5];
   const def = settings.alertDefault;
   let sel = cur > def ? def : Math.max(1, cur - 1);
+  let mode = "min", walk = null, walkErr = null, margin = 2, repeat = false;
+  let days = [2, 3, 4, 5, 6];
+  const now = new Date();
+  let time = fmtHM(now.getHours(), now.getMinutes());
   const c = color(l.estilo);
   $sb.innerHTML = `
     <div class="shead"><span class="lead bell-lead" style="--c:${c};--oc:${onColor(c)}"><span class="ms fill">notifications_active</span></span>
       <div style="flex:1;min-width:0"><div class="title-l">Avisarme</div><div class="body-m">${badge(l)} ${esc(l.nombre)}</div></div>
       <button class="iconbtn" id="sclose" title="Cerrar"><span class="ms">close</span></button></div>
-    <p class="body-m" style="margin:14px 4px 0;font-size:15px">El <b>${esc(l.sinoptico)}</b> llega a <b>${esc(p.nombre)}</b> en <b>${cur} min</b>.
-      ¿Cuánto antes quieres que te avise?</p>
-    <div class="minchips" id="minchips">${opts.map((o, i) => `<button class="minchip${o === sel ? " on" : ""}${o >= cur ? " soon" : ""}" style="--n:${i}" data-m="${o}"><b>${o}</b><span>min</span></button>`).join("")}</div>
+    <p class="body-m" style="margin:14px 4px 0;font-size:15px">El <b>${esc(l.sinoptico)}</b> llega a <b>${esc(p.nombre)}</b> en <b>${cur} min</b>.</p>
+    <div class="segbtn amode" id="amode" role="radiogroup">
+      <button class="on" role="radio" aria-checked="true" data-v="min"><span class="ms chk">check</span><span class="ms ic">timer</span><span>Cuando falten…</span></button>
+      <button role="radio" aria-checked="false" data-v="walk"><span class="ms chk">check</span><span class="ms ic">directions_walk</span><span>Sal ya</span></button>
+    </div>
+    <p class="body-m aq" id="aq"></p>
+    <div class="minchips" id="minchips"></div>
     <p class="body-m hint" id="ahint"></p>
+    <button class="arepeat" id="arepeat" role="switch" aria-checked="false">
+      <span class="ms">event_repeat</span><span class="t"><b>Repetir cada semana</b><small>Se activa solo, sin abrir la app</small></span>
+      <span class="switch"><span class="thumb"><span class="ms">close</span></span></span></button>
+    <div class="arepbox" id="arepbox" hidden>
+      <div class="daychips" id="adays">${WEEK.map(([d, t, n]) => `<button class="choice${days.includes(d) ? " on" : ""}" data-d="${d}" aria-label="${n}">${t}</button>`).join("")}</div>
+      <label class="timefield"><span class="ms">schedule</span><span>Activar el aviso a las</span><input type="time" id="atime" value="${time}"></label>
+    </div>
     <div class="btngroup">
       <button class="btn outlined" id="acancel">Cancelar</button>
-      <button class="btn filled" id="aok"><span class="ms">notifications_active</span>Activar aviso</button>
+      <button class="btn filled" id="aok"><span class="ms">notifications_active</span><span id="aoktxt">Activar aviso</span></button>
     </div>`;
-  const hint = () => {
-    document.getElementById("ahint").innerHTML = sel >= cur
-      ? `<span class="ms" style="font-size:16px;vertical-align:-3px">bolt</span> Ya faltan ${cur} min o menos: te avisará enseguida.`
-      : `<span class="ms" style="font-size:16px;vertical-align:-3px">info</span> Funciona con la app cerrada: verás los minutos en una notificación y sonará al faltar ${sel} min.`;
+  const $aq = document.getElementById("aq"), $chips = document.getElementById("minchips"), $hint = document.getElementById("ahint"), $ok = document.getElementById("aok");
+  const eff = () => mode === "walk" ? Math.min(60, (walk ?? 0) + margin) : sel;
+  const I = n => `<span class="ms" style="font-size:16px;vertical-align:-3px">${n}</span>`;
+  const update = () => {
+    const vals = mode === "walk" ? margins : opts, on = mode === "walk" ? margin : sel;
+    $chips.innerHTML = vals.map((o, i) => `<button class="minchip${o === on ? " on" : ""}${mode === "min" && !repeat && o >= cur ? " soon" : ""}" style="--n:${i}" data-m="${o}"><b>${mode === "walk" ? "+" : ""}${o}</b><span>min</span></button>`).join("");
+    $chips.hidden = mode === "walk" && walk == null;
+    if (mode === "min") $aq.textContent = "¿Cuánto antes quieres que te avise?";
+    else if (walkErr) $aq.innerHTML = `${I("location_off")} ${esc(walkErr)}`;
+    else if (walk == null) $aq.innerHTML = `${I("hourglass_top")} Calculando lo que tardas andando hasta la parada…`;
+    else $aq.innerHTML = `Tardas <b>${walk} min</b> andando hasta la parada. ¿Cuánto margen quieres?`;
+    let h;
+    const dt = daysText(days);
+    if (repeat) h = !days.length ? `${I("event")} Elige al menos un día.` : `${I("event_repeat")} ${dt[0].toUpperCase() + dt.slice(1)} a las ${time} empezará a seguir el ${esc(l.sinoptico)} y ${mode === "walk" ? `te dirá cuándo salir` : `sonará al faltar ${sel} min`}.${mode === "walk" && walk != null ? " Usa lo que tardas desde donde estás ahora." : ""}`;
+    else if (mode === "walk") h = walk == null ? "" : `${I("directions_walk")} Te avisaré para salir cuando el bus esté a <b>${eff()} min</b> (${walk} andando + ${margin} de margen).${eff() >= cur ? " ¡Ya es hora: sal ahora!" : ""}`;
+    else h = sel >= cur ? `${I("bolt")} Ya faltan ${cur} min o menos: te avisará enseguida.`
+      : `${I("info")} Funciona con la app cerrada: verás los minutos en una notificación y sonará al faltar ${sel} min.`;
+    $hint.innerHTML = h;
+    document.getElementById("aoktxt").textContent = repeat ? "Programar" : mode === "walk" ? "Avisarme para salir" : "Activar aviso";
+    $ok.disabled = (mode === "walk" && walk == null) || (repeat && !days.length);
   };
-  hint();
+  update();
   $sheet.style.setProperty("--drag", "0px");
   $sheet.classList.add("open"); document.body.classList.add("sheet-open");
   document.getElementById("sclose").onclick = closeSheet;
   document.getElementById("acancel").onclick = closeSheet;
-  document.getElementById("minchips").onclick = e => {
-    const b = e.target.closest("[data-m]"); if (!b) return;
-    sel = +b.dataset.m;
-    document.querySelectorAll(".minchip").forEach(x => x.classList.toggle("on", x === b));
-    navigator.vibrate?.(6); hint();
+  document.getElementById("amode").onclick = e => {
+    const b = e.target.closest("[data-v]"); if (!b || b.dataset.v === mode) return;
+    mode = b.dataset.v;
+    document.querySelectorAll("#amode button").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", x === b); });
+    navigator.vibrate?.(6);
+    if (mode === "walk" && walk == null) {
+      walkErr = null;
+      walkMinutesTo(p.id).then(m => { walk = m; }).catch(err => { walkErr = err && err.code === 1 ? "Permite la ubicación para calcular lo que tardas andando." : (err && err.message) || "No se pudo calcular el tiempo andando."; })
+        .finally(() => { if (sheetStop === null && document.getElementById("amode")) update(); });
+    }
+    update();
   };
-  document.getElementById("aok").onclick = async e => {
-    const btn = e.currentTarget; btn.disabled = true;
+  $chips.onclick = e => {
+    const b = e.target.closest("[data-m]"); if (!b) return;
+    if (mode === "walk") margin = +b.dataset.m; else sel = +b.dataset.m;
+    navigator.vibrate?.(6); update();
+  };
+  document.getElementById("arepeat").onclick = e => {
+    repeat = !repeat;
+    const sw = e.currentTarget; sw.setAttribute("aria-checked", repeat);
+    sw.querySelector(".switch").classList.toggle("on", repeat); sw.querySelector(".switch .ms").textContent = repeat ? "check" : "close";
+    document.getElementById("arepbox").hidden = !repeat;
+    navigator.vibrate?.(8); update();
+  };
+  document.getElementById("adays").onclick = e => {
+    const b = e.target.closest("[data-d]"); if (!b) return;
+    const d = +b.dataset.d;
+    days = days.includes(d) ? days.filter(x => x !== d) : [...days, d];
+    b.classList.toggle("on", days.includes(d)); navigator.vibrate?.(6); update();
+  };
+  document.getElementById("atime").oninput = e => { if (e.target.value) { time = e.target.value; update(); } };
+  $ok.onclick = async () => {
+    $ok.disabled = true;
+    const base = { stopId: +p.id, lineId: +l.id, line: l.sinoptico, lineName: l.nombre, stopName: p.nombre, color: c, minutes: eff(), apiBase: WORKER };
+    if (mode === "walk") base.walk = walk;
     try {
-      await BusAlerts.start({
-        stopId: +p.id, lineId: +l.id, line: l.sinoptico, lineName: l.nombre, stopName: p.nombre,
-        color: c, minutes: sel, current: cur, apiBase: WORKER,
-      });
-      closeSheet();
-      snack(`Te avisaré cuando el ${l.sinoptico} esté a ${sel} min`, "notifications_active");
-      setTimeout(() => { refreshAlertsSlot(); updateMini(); }, 300);
+      if (repeat) {
+        const [h, m] = time.split(":").map(Number);
+        await BusAlerts.schedule({ ...base, days, hour: h, minute: m });
+        closeSheet();
+        snack(`Programado ${daysText(days)} a las ${fmtHM(h, m)}`, "event_repeat");
+      } else {
+        await BusAlerts.start({ ...base, current: cur });
+        closeSheet();
+        snack(mode === "walk" ? `Te avisaré cuando tengas que salir hacia la parada` : `Te avisaré cuando el ${l.sinoptico} esté a ${sel} min`, mode === "walk" ? "directions_walk" : "notifications_active");
+        setTimeout(() => { refreshAlertsSlot(); updateMini(); }, 300);
+      }
     } catch (err) {
-      btn.disabled = false;
+      $ok.disabled = false;
       snack(/PERMISSION/i.test(err.code || err.message) ? "Activa las notificaciones para poder avisarte" : "No se pudo crear el aviso", "notifications_off");
     }
   };
@@ -1945,7 +2110,7 @@ async function updateMini() {
   $mini.classList.toggle("near", last >= 0 && last <= a.minutes + 2);
   for (const id of ["mini-badge", "ix-badge"]) { const b = document.getElementById(id); b.textContent = a.line; b.style.cssText = `--c:${c};--oc:${oc}`; }
   document.getElementById("mini-t1").textContent = a.stopName;
-  document.getElementById("mini-t2").textContent = `${a.line} · te aviso a ${a.minutes} min`;
+  document.getElementById("mini-t2").textContent = `${a.line} · ${alertWhat(a)}`;
   document.getElementById("mini-dots").innerHTML = miniList.length > 1 ? miniList.map(x => `<i class="${x.id === a.id ? "on" : ""}"></i>`).join("") : "";
   // expandida
   document.getElementById("ix-line").textContent = `Línea ${a.line}`;
@@ -1953,7 +2118,7 @@ async function updateMini() {
   document.getElementById("ix-k").textContent = last === 0 ? "Está llegando a" : last < 0 ? "Buscando el próximo bus a" : "Llega a";
   document.getElementById("ix-v").textContent = a.stopName;
   const t = targetAt(a);
-  document.getElementById("ix-eta").innerHTML = t ? `Llegada ≈ <b>${new Date(t).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}</b> · te aviso a ${a.minutes} min` : `Te aviso cuando falten ${a.minutes} min`;
+  document.getElementById("ix-eta").innerHTML = t ? `Llegada ≈ <b>${new Date(t).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}</b> · ${alertWhat(a)}` : (a.walk != null ? `Te aviso para salir (${a.walk} min andando)` : `Te aviso cuando falten ${a.minutes} min`);
   document.getElementById("ix-from").textContent = a.start > 0 ? `Al crear: ${a.start} min` : "";
   document.getElementById("ix-at").innerHTML = `<span class="ms fill" style="font-size:14px;vertical-align:-2px">notifications_active</span> a ${a.minutes} min`;
   document.getElementById("ix-where-btn").setAttribute("href", `#/mapa/bus/${a.stopId}/${a.lineId}`);
@@ -2137,6 +2302,7 @@ async function vAjustes() {
     ${head("Ajustes", "Personaliza Bus Compostela")}
     <div class="overline"><span class="ms" style="font-size:20px">palette</span>Apariencia</div>
     <div class="setgroup">
+      ${row("accessibility_new", "Modo simple", "Letra más grande, sin animaciones y solo lo básico: tus paradas, líneas y avisos", sw("simple", settings.simple))}
       ${row("contrast", "Tema", null, seg("theme", [["system", "Sistema", "brightness_auto"], ["light", "Claro", "light_mode"], ["dark", "Oscuro", "dark_mode"]]), true)}
       ${row("format_color_fill", "Colores de tu fondo", colors.supported ? "Material You: la app usa los colores de tu fondo de pantalla" : (IN_APP ? "Necesita Android 12 o posterior" : "Solo en la app de Android"), sw("dynamic", settings.dynamic && colors.supported, !colors.supported))}
       ${row("animation", "Animaciones", null, seg("motion", [["system", "Sistema"], ["full", "Normales"], ["reduced", "Reducidas"]]), true)}
@@ -2153,6 +2319,7 @@ async function vAjustes() {
     ${IN_APP ? `<div class="overline"><span class="ms" style="font-size:20px">notifications</span>Avisos de llegada</div>
     <div class="setgroup">
       ${row("timer", "Avisar por defecto a", "Lo que aparece marcado al crear un aviso", chips("alertDefault", [1, 2, 3, 5, 7, 10], " min"), true)}
+      ${row("campaign", "Desvíos de tus líneas", "Te avisa cuando TUSSA publique un desvío u obra en las líneas de tus paradas favoritas", sw("watch", settings.watch))}
       ${action("notifications_active", "Notificaciones", notifSub, "a-notif")}
     </div>
     <div class="overline"><span class="ms" style="font-size:20px">widgets</span>En tu móvil</div>
@@ -2191,7 +2358,7 @@ async function vAjustes() {
     if (key === "theme") applyTheme();
     if (key === "motion") applyMotion();
     if (key === "navStyle") { applyNavStyle(); snack(settings.navStyle === "glass" ? "Barra Liquid Glass activada" : "Barra Material activada", "water_drop"); }
-    if (key === "lang") { lineasCache = null; snack(settings.lang === "gl" ? "Textos de TUSSA en galego" : settings.lang === "en" ? "TUSSA texts in English" : "Textos de TUSSA en español", "translate"); }
+    if (key === "lang") { lineasCache = null; if (settings.watch) syncWatch().catch(() => {}); snack(settings.lang === "gl" ? "Textos de TUSSA en galego" : settings.lang === "en" ? "TUSSA texts in English" : "Textos de TUSSA en español", "translate"); }
     if (key === "start") snack("La próxima vez se abrirá en " + b.lastElementChild.textContent, "home");
   }));
   // chips
@@ -2210,6 +2377,31 @@ async function vAjustes() {
     b.querySelector(".ms").textContent = settings.dynamic ? "check" : "close";
     navigator.vibrate?.(8);
     await applyDynamic();
+  });
+  // modo simple
+  v.querySelector('.switch[data-key="simple"]')?.addEventListener("click", e => {
+    const b = e.currentTarget;
+    settings.simple = !settings.simple; saveSettings();
+    b.classList.toggle("on", settings.simple); b.setAttribute("aria-checked", settings.simple);
+    b.querySelector(".ms").textContent = settings.simple ? "check" : "close";
+    navigator.vibrate?.(8);
+    applyMotion(); applyNavStyle();
+    snack(settings.simple ? "Modo simple activado" : "Modo simple desactivado", "accessibility_new");
+    setTimeout(() => { measure(); moveNavPill(false); }, 60);
+  });
+  // desvíos e incidencias de tus líneas
+  v.querySelector('.switch[data-key="watch"]')?.addEventListener("click", async e => {
+    const b = e.currentTarget;
+    settings.watch = !settings.watch; saveSettings();
+    const set = on => { b.classList.toggle("on", on); b.setAttribute("aria-checked", on); b.querySelector(".ms").textContent = on ? "check" : "close"; };
+    set(settings.watch); navigator.vibrate?.(8);
+    try {
+      await syncWatch();
+      snack(settings.watch ? (favs.all().length ? "Te avisaré de desvíos en las líneas de tus favoritas" : "Guarda alguna parada favorita para saber qué líneas vigilar") : "Avisos de desvíos desactivados", "campaign");
+    } catch (err) {
+      settings.watch = false; saveSettings(); set(false);
+      snack(/PERMISSION/i.test(err.code || err.message) ? "Activa las notificaciones para poder avisarte" : "No se pudo activar", "notifications_off");
+    }
   });
   // acciones
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
@@ -2340,8 +2532,11 @@ async function route() {
   if (map) { try { map.stop(); map.off(); map.remove(); } catch {} map = null; }
   document.body.classList.remove("mapmode");
   const [r, a, b, c] = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  // modo simple: sin mapa (se cambia por la lista de paradas cercanas)
+  if (settings.simple && r === "mapa") { history.replaceState(null, "", "#/cerca"); return route(); }
   const myTok = routeToken;
-  const tab = { parada: "inicio", buscar: "inicio", cerca: "mapa", mapa: "mapa", lineas: "lineas", linea: "lineas", avisos: "avisos" }[r] || "inicio";
+  let tab = { parada: "inicio", buscar: "inicio", cerca: "mapa", mapa: "mapa", lineas: "lineas", linea: "lineas", avisos: "avisos" }[r] || "inicio";
+  if (settings.simple && tab === "mapa") tab = "inicio";   // en modo simple no hay pestaña de mapa
   document.querySelectorAll(".navbar a").forEach(x => x.classList.toggle("on", x.dataset.tab === tab));
   moveNavPill();
   currentTab = tab;
@@ -2405,7 +2600,7 @@ api(`/incidencias?lang=${settings.lang}`).then(is => {
 }).catch(() => {});
 /* activar la barra de cristal si está elegida en Ajustes */
 async function applyNavStyle() {
-  const want = settings.navStyle === "glass" && !!GlassNav;
+  const want = settings.navStyle === "glass" && !settings.simple && !!GlassNav;   // el modo simple usa la barra normal (3 pestañas)
   if (want) {
     try {
       const r = await GlassNav.enable({ active: currentTab, badge: avisosCount, dark: document.documentElement.dataset.theme === "dark", accent: primaryHex() });
@@ -2427,6 +2622,8 @@ if (GlassNav) {
   });
   if (settings.navStyle === "glass") applyNavStyle();
 }
+// desvíos de tus líneas: refrescar la lista de líneas vigiladas al abrir la app (sin molestar al arranque)
+if (settings.watch) setTimeout(() => syncWatch().catch(() => {}), 4000);
 </script>
 </body>
 </html>

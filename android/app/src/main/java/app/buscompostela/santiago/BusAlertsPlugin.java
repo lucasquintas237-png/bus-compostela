@@ -50,6 +50,8 @@ public class BusAlertsPlugin extends Plugin {
         // Se hace 2 s después para no competir con el arranque de la app (WebView y primera pantalla)
         final Context ctx = getContext().getApplicationContext();
         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            AlertAlarmReceiver.scheduleAll(ctx);          // por si se perdieron las alarmas (p. ej. forzar detención)
+            AlertAlarmReceiver.scheduleIncidents(ctx);
             if (BusAlertService.load(ctx).length() == 0) return;
             try {
                 ContextCompat.startForegroundService(ctx, new Intent(ctx, BusAlertService.class));
@@ -95,6 +97,8 @@ public class BusAlertsPlugin extends Plugin {
             a.put("created", System.currentTimeMillis());
             a.put("last", call.getInt("current", -1));
             a.put("start", call.getInt("current", -1)); // minutos al crear el aviso (para la barra de progreso)
+            Integer walk = call.getInt("walk");
+            if (walk != null && walk >= 0) a.put("walk", walk);  // "Sal ya": minutos andando hasta la parada
 
             String api = call.getString("apiBase");
             if (api != null && api.startsWith("https://")) BusAlertService.prefs(ctx).edit().putString("api", api).apply();
@@ -285,6 +289,136 @@ public class BusAlertsPlugin extends Plugin {
     protected void handleOnPause() {
         super.handleOnPause();
         FavsWidget.requestUpdate(getContext());
+    }
+
+    // ---------- avisos programados (se repiten por días y hora) ----------
+
+    /** BusAlerts.schedule({ stopId, lineId, line, lineName, stopName, color, minutes, walk?, days:[1..7], hour, minute }) */
+    @PluginMethod
+    public void schedule(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
+            requestPermissionForAlias("notifications", call, "schedulePermissionCallback");
+            return;
+        }
+        doSchedule(call);
+    }
+
+    @PermissionCallback
+    private void schedulePermissionCallback(PluginCall call) {
+        if (getPermissionState("notifications") == PermissionState.GRANTED) doSchedule(call);
+        else call.reject("Sin permiso para mostrar notificaciones", "PERMISSION_DENIED");
+    }
+
+    private void doSchedule(PluginCall call) {
+        Integer stopId = call.getInt("stopId"), lineId = call.getInt("lineId"), minutes = call.getInt("minutes");
+        Integer hour = call.getInt("hour"), minute = call.getInt("minute");
+        JSArray days = call.getArray("days");
+        if (stopId == null || lineId == null || minutes == null || hour == null || minute == null || days == null || days.length() == 0
+            || hour < 0 || hour > 23 || minute < 0 || minute > 59 || minutes < 0 || minutes > 60) {
+            call.reject("Faltan datos del aviso programado");
+            return;
+        }
+        Context ctx = getContext();
+        try {
+            String id = "p" + stopId + "-" + lineId + "-" + hour + "-" + minute;
+            JSONObject s = new JSONObject();
+            s.put("id", id);
+            s.put("stopId", stopId);
+            s.put("lineId", lineId);
+            s.put("line", call.getString("line", "Bus"));
+            s.put("lineName", call.getString("lineName", ""));
+            s.put("stopName", call.getString("stopName", "tu parada"));
+            s.put("color", call.getString("color", "#006b5a"));
+            s.put("minutes", minutes);
+            Integer walk = call.getInt("walk");
+            if (walk != null && walk >= 0) s.put("walk", walk);
+            JSONArray ds = new JSONArray();
+            for (int k = 0; k < days.length(); k++) { int d = days.optInt(k); if (d >= 1 && d <= 7) ds.put(d); }
+            s.put("days", ds);
+            s.put("hour", hour);
+            s.put("minute", minute);
+            s.put("enabled", true);
+            String api = call.getString("apiBase");
+            if (api != null && api.startsWith("https://")) BusAlertService.prefs(ctx).edit().putString("api", api).apply();
+
+            JSONArray all = AlertAlarmReceiver.loadSchedules(ctx), out = new JSONArray();
+            for (int k = 0; k < all.length(); k++) { JSONObject o = all.optJSONObject(k); if (o != null && !id.equals(o.optString("id"))) out.put(o); }
+            out.put(s);
+            AlertAlarmReceiver.saveSchedules(ctx, out);
+            AlertAlarmReceiver.scheduleAll(ctx);
+
+            JSObject ret = new JSObject();
+            ret.put("id", id);
+            ret.put("next", AlertAlarmReceiver.nextTrigger(s, System.currentTimeMillis()));
+            call.resolve(ret);
+        } catch (JSONException e) {
+            call.reject("No se pudo programar el aviso: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void listSchedules(PluginCall call) {
+        JSONArray a = AlertAlarmReceiver.loadSchedules(getContext());
+        JSArray out = new JSArray();
+        long now = System.currentTimeMillis();
+        for (int k = 0; k < a.length(); k++) {
+            JSONObject o = a.optJSONObject(k);
+            if (o == null) continue;
+            try { o.put("next", AlertAlarmReceiver.nextTrigger(o, now)); } catch (JSONException ignored) { }
+            out.put(o);
+        }
+        JSObject ret = new JSObject();
+        ret.put("schedules", out);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void cancelSchedule(PluginCall call) {
+        String id = call.getString("id");
+        Context ctx = getContext();
+        if (id != null) {
+            AlertAlarmReceiver.cancelAlarm(ctx, id);
+            JSONArray all = AlertAlarmReceiver.loadSchedules(ctx), out = new JSONArray();
+            for (int k = 0; k < all.length(); k++) { JSONObject o = all.optJSONObject(k); if (o != null && !id.equals(o.optString("id"))) out.put(o); }
+            AlertAlarmReceiver.saveSchedules(ctx, out);
+        }
+        call.resolve();
+    }
+
+    // ---------- incidencias de tus líneas ----------
+
+    /** BusAlerts.setWatch({ enabled, lines:["L6","L8"], lang, apiBase }) */
+    @PluginMethod
+    public void setWatch(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        if (enabled && Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
+            requestPermissionForAlias("notifications", call, "watchPermissionCallback");
+            return;
+        }
+        doWatch(call, enabled);
+    }
+
+    @PermissionCallback
+    private void watchPermissionCallback(PluginCall call) {
+        if (getPermissionState("notifications") == PermissionState.GRANTED) doWatch(call, true);
+        else call.reject("Sin permiso para mostrar notificaciones", "PERMISSION_DENIED");
+    }
+
+    private void doWatch(PluginCall call, boolean enabled) {
+        Context ctx = getContext().getApplicationContext();
+        JSArray lines = call.getArray("lines");
+        android.content.SharedPreferences.Editor ed = BusAlertService.prefs(ctx).edit()
+            .putBoolean("watchOn", enabled)
+            .putString("watchLines", lines != null ? lines.toString() : "[]")
+            .putString("watchLang", call.getString("lang", "es"));
+        String api = call.getString("apiBase");
+        if (api != null && api.startsWith("https://")) ed.putString("api", api);
+        ed.apply();
+        AlertAlarmReceiver.scheduleIncidents(ctx);
+        // la primera vez memoriza las incidencias actuales (para avisar solo de las nuevas)
+        if (enabled && !BusAlertService.prefs(ctx).getBoolean("incidentsSeeded", false))
+            new Thread(() -> AlertAlarmReceiver.checkIncidents(ctx)).start();
+        call.resolve();
     }
 
     @PluginMethod

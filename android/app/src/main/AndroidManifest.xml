@@ -63,6 +63,19 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/favs_widget_info" />
         </receiver>
+
+        <!-- Avisos programados (L-V a las 8:10…) y comprobación de incidencias: solo los lanzan nuestras alarmas -->
+        <receiver android:name=".AlertAlarmReceiver" android:exported="false" />
+
+        <!-- Reprogramar las alarmas tras reiniciar, actualizar la app o cambiar la hora (difusiones protegidas del sistema) -->
+        <receiver android:name=".BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 
     <!-- Permissions -->
@@ -79,4 +92,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Android 16: permite mostrar el aviso como Live Update (isla / chip en la barra de estado) -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!-- Avisos programados: alarma exacta a la hora elegida (y poder arrancar el seguimiento desde ella) -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 </manifest>
