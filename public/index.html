@@ -960,7 +960,7 @@ const absBase = () => `${WORKER_URL}/${cityId()}`;                     // para e
 function applyCity() {
   WORKER = ORIGIN + "/" + cityId();
   const f = document.getElementById("footer"); if (f) f.innerHTML = cityCfg().footer;
-  const q = document.getElementById("q"); if (q) q.placeholder = `Buscar parada en ${cityCfg().name}`;
+  const q = document.getElementById("q"); if (q) q.placeholder = `Buscar en ${cityCfg().name}`;
 }
 function setCity(c, fromSettings) {
   if (!CITIES[c]) return;
