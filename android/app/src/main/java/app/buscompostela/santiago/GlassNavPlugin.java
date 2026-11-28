@@ -123,8 +123,10 @@ public class GlassNavPlugin extends Plugin {
         "    lc.b = mix(lc.b, content.eval(sp + pdir * ca * 2.7).b, half(prof));\n" +
         "    half3 tint2 = dark > 0.5 ? half3(0.20, 0.23, 0.22) : half3(1.0, 1.0, 1.0);\n" +
         "    lc.rgb = mix(lc.rgb, tint2, dark > 0.5 ? 0.20 - 0.08 * lift : 0.34 - 0.14 * lift);\n" +
-        "    float inBar = step(bar.x, sp.x) * step(sp.x, bar.z) * step(bar.y, sp.y) * step(sp.y, bar.w);\n" +
-        "    half4 ic2 = icons.eval(sp - bar.xy) * half(inBar);\n" +  // iconos de debajo, ampliados por la lente
+        // iconos: solo la ampliación (sin el tirón del canto), así no desaparecen al quedar la píldora entre dos
+        "    float2 ip = pc + q / mag;\n" +
+        "    float inBar = step(bar.x, ip.x) * step(ip.x, bar.z) * step(bar.y, ip.y) * step(ip.y, bar.w);\n" +
+        "    half4 ic2 = icons.eval(ip - bar.xy) * half(inBar);\n" +  // iconos de debajo, ampliados por la lente
         "    ic2.rgb = mix(ic2.rgb, accent * ic2.a, 0.95);\n" +            // iconos y textos bajo la píldora → color de acento
         "    lc.rgb = mix(lc.rgb, accent, half(0.07 + 0.05 * lift));\n" +  // un toque del acento en el cristal de la lente
         "    lc = ic2 + lc * (1.0 - ic2.a);\n" +
