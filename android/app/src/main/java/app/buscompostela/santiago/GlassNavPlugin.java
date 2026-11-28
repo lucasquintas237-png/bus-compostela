@@ -170,7 +170,8 @@ public class GlassNavPlugin extends Plugin {
         "    lc.rgb = mix(lc.rgb, tint2, dark > 0.5 ? 0.20 - 0.08 * lift : 0.34 - 0.14 * lift);\n" +
         // iconos: la misma lente, y cada icono escala de 1 a 1,2 alrededor de su propio centro al pulsar (como Kyant0)
         "    float tabW = (bar.z - bar.x) * 0.25;\n" +
-        "    float2 lp = rc - bar.xy;\n" +
+        // solo la componente horizontal: en vertical el canto de abajo (píldora aplastada) recogía el texto otra vez
+        "    float2 lp = float2(rc.x, p.y) - bar.xy;\n" +
         "    float2 tcen = float2((floor(lp.x / tabW) + 0.5) * tabW, (bar.w - bar.y) * 0.5);\n" +
         "    float2 ip = bar.xy + tcen + (lp - tcen) / (1.0 + 0.2 * lift);\n" +
         "    float inBar = step(bar.x, ip.x) * step(ip.x, bar.z) * step(bar.y, ip.y) * step(ip.y, bar.w);\n" +
