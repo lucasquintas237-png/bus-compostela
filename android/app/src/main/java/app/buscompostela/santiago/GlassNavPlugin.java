@@ -113,7 +113,7 @@ public class GlassNavPlugin extends Plugin {
         "    float t = clamp(1.0 + dpl / 26.0, 0.0, 1.0);\n" +       // 1 en el canto, 0 a 26 px dentro (banda de refracción ancha)
         "    float prof = 1.0 - sqrt(max(1.0 - t * t, 0.0));\n" +  // perfil de lente circular
         "    float2 pdir = normalize(q / phs + float2(0.0001));\n" +
-        "    float2 sp = pc + q / mag - pdir * prof * (10.0 + 22.0 * lift);\n" +
+        "    float2 sp = pc + q / mag + pdir * prof * (9.0 + 16.0 * lift);\n" +   // el canto toma lo de FUERA (comprimido): lo que entra se ve doblarse, sin franja tapada
         "    half4 lc = half4(0.0);\n" +
         "    for (int i = -1; i <= 1; i++) { for (int j = -1; j <= 1; j++) {\n" +
         "      lc += content.eval(sp + float2(float(i), float(j)) * 2.0); } }\n" +
@@ -122,7 +122,7 @@ public class GlassNavPlugin extends Plugin {
         "    lc.r = mix(lc.r, content.eval(sp - pdir * ca * 2.7).r, half(prof));\n" +
         "    lc.b = mix(lc.b, content.eval(sp + pdir * ca * 2.7).b, half(prof));\n" +
         "    half3 tint2 = dark > 0.5 ? half3(0.20, 0.23, 0.22) : half3(1.0, 1.0, 1.0);\n" +
-        "    lc.rgb = mix(lc.rgb, tint2, dark > 0.5 ? 0.20 - 0.08 * lift : 0.34 - 0.14 * lift);\n" +
+        "    lc.rgb = mix(lc.rgb, tint2, dark > 0.5 ? 0.12 - 0.05 * lift : 0.20 - 0.08 * lift);\n" +   // velo más ligero: deja ver lo que hay debajo
         "    float inBar = step(bar.x, sp.x) * step(sp.x, bar.z) * step(bar.y, sp.y) * step(sp.y, bar.w);\n" +
         "    half4 ic2 = icons.eval(sp - bar.xy) * half(inBar);\n" +  // iconos de debajo, ampliados por la lente
         "    ic2.rgb = mix(ic2.rgb, accent * ic2.a, 0.95);\n" +            // iconos y textos bajo la píldora → color de acento
