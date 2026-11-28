@@ -9,6 +9,10 @@
  * API no oficial: puede cambiar sin aviso.
  */
 
+import { vigoApi } from "./vigo.js";
+import { corunaApi } from "./coruna.js";
+import { json as cjson } from "./common.js";
+
 const UPSTREAM = "https://app.tussa.org/tussa/api";
 const UA = "bus-compostela-worker/1.0 (unofficial client)";
 
@@ -35,11 +39,13 @@ const ENDPOINTS = [
 
 const ROUTER = "https://routing.openstreetmap.de/routed-foot/route/v1/driving";
 const inSantiago = (lat, lon) => lat > 42.7 && lat < 43.05 && lon > -8.75 && lon < -8.35;
+// rutas a pie: dentro de Galicia (Santiago, Vigo, A Coruña)
+const inGalicia = (lat, lon) => lat > 41.8 && lat < 43.85 && lon > -9.4 && lon < -6.7;
 const parsePoint = s => {
   const m = /^(-?\d{1,3}\.\d+),(-?\d{1,3}\.\d+)$/.exec(s || "");
   if (!m) return null;
   const lat = Number(m[1]), lon = Number(m[2]);
-  return inSantiago(lat, lon) ? [Number(lat.toFixed(5)), Number(lon.toFixed(5))] : null;
+  return inGalicia(lat, lon) ? [Number(lat.toFixed(5)), Number(lon.toFixed(5))] : null;
 };
 
 /** Ruta a pie: se piden solo los datos necesarios y se devuelve una versión reducida. */
@@ -191,10 +197,36 @@ async function handleApi(request, ctx) {
   return res;
 }
 
+/** /vigo/api/… y /coruna/api/…: adaptadores que devuelven la misma forma que TUSSA. */
+async function handleCity(city, rest, request, env, ctx) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (request.method !== "GET") return cjson({ error: "Solo se permite GET" }, 405);
+  const url = new URL(request.url);
+  const p = rest.replace(/\/+$/, "").split("/").filter(Boolean);
+  if (p[0] === "ruta" && p.length === 1) return handleRoute(url, ctx);
+  if (!p.length) return cjson({ name: `Bus Galicia API (no oficial) · ${city}`, endpoints: ENDPOINTS.map(([route, description]) => ({ route: `/${city}` + route.slice(4), description })),
+    source: city === "vigo" ? "Fuente de los datos: Ayuntamiento de Vigo — https://datos.vigo.org (CC BY 4.0)" : "API interna de iTranvías (Cía. Tranvías de La Coruña)" });
+  try {
+    const res = await (city === "vigo" ? vigoApi : corunaApi)(p, url.searchParams, env, ctx);
+    return res || cjson({ error: "Ruta no encontrada o parámetros no válidos", docs: `/${city}/api` }, 404);
+  } catch (e) {
+    return cjson({ error: city === "vigo" ? "No se pudo contactar con los datos abiertos de Vigo" : "No se pudo contactar con iTranvías", detalle: String(e && e.message || e).slice(0, 160) }, 502);
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // Santiago (TUSSA): /api/… (compatibilidad con las apps ya instaladas) y /santiago/api/…
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return handleApi(request, ctx);
+    const m = /^\/(santiago|vigo|coruna)\/api(\/.*)?$/.exec(url.pathname);
+    if (m) {
+      if (m[1] === "santiago") {
+        const u = new URL(request.url); u.pathname = "/api" + (m[2] || "");
+        return handleApi(new Request(u.toString(), request), ctx);
+      }
+      return handleCity(m[1], m[2] || "", request, env, ctx);
+    }
     return env.ASSETS.fetch(request);
   },
 };

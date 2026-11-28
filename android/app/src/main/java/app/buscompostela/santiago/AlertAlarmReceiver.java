@@ -81,7 +81,7 @@ public class AlertAlarmReceiver extends BroadcastReceiver {
         try {
             JSONObject a = new JSONObject();
             a.put("id", s.optInt("stopId") + "-" + s.optInt("lineId"));
-            for (String k : new String[] { "stopId", "lineId", "line", "lineName", "stopName", "color", "minutes", "walk" })
+            for (String k : new String[] { "stopId", "lineId", "line", "lineName", "stopName", "color", "minutes", "walk", "api" })
                 if (s.has(k)) a.put(k, s.get(k));
             a.put("created", System.currentTimeMillis());
             a.put("last", -1);

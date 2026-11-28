@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Bus Compostela</string>
-    <string name="title_activity_main">Bus Compostela</string>
+    <string name="app_name">Bus Galicia</string>
+    <string name="title_activity_main">Bus Galicia</string>
     <string name="package_name">app.buscompostela.santiago</string>
     <string name="custom_url_scheme">app.buscompostela.santiago</string>
     <string name="widget_label">Paradas favoritas</string>

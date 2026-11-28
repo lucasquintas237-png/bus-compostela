@@ -27,7 +27,7 @@ public class FavsTileService extends TileService {
         super.onStartListening();
         JSONObject fav = firstFav();
         if (fav == null) {
-            paint("Bus Compostela", "Sin favoritas", Tile.STATE_INACTIVE);
+            paint("Bus Galicia", "Sin favoritas", Tile.STATE_INACTIVE);
             return;
         }
         String name = fav.optString("nombre", "Parada " + fav.optInt("id"));
@@ -35,7 +35,7 @@ public class FavsTileService extends TileService {
         final int stopId = fav.optInt("id");
         new Thread(() -> {
             String api = BusAlertService.prefs(this).getString("api", BusAlertService.DEFAULT_API);
-            List<JSONObject> buses = FavsWidget.fetchBuses(api, stopId);
+            List<JSONObject> buses = FavsWidget.fetchBuses(this, api, stopId);
             String sub;
             if (buses == null) sub = "Sin conexión";
             else if (buses.isEmpty()) sub = "Sin buses próximos";

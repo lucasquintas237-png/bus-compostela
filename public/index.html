@@ -34,7 +34,7 @@
   } catch (e) {}
 })();
 </script>
-<title>Bus Compostela</title>
+<title>Bus Galicia</title>
 <!-- Fuentes incluidas en la app (sin esperar a la red al arrancar) -->
 <link rel="preload" href="fonts/material-symbols-rounded.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/roboto-flex-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -517,6 +517,22 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
 .schrow{display:flex;align-items:center;gap:14px}
 .schrow .txt{flex:1;min-width:0}
 .tip{margin:4px 6px 0;padding:12px 14px;border-radius:var(--r-l);background:var(--sc);color:var(--on-surface-variant)}
+/* ciudad */
+.citychip{display:inline-flex;align-items:center;gap:4px;margin:0 8px 2px 0;padding:3px 8px 3px 6px;border-radius:var(--r-full);border:0;font:inherit;
+  font-size:13px;font-weight:700;background:var(--primary-container);color:var(--on-primary-container);vertical-align:1px;transition:transform var(--d-f) var(--ease-f)}
+.citychip .ms{font-size:16px}
+.citychip:active{transform:scale(.92)}
+.citylist{display:flex;flex-direction:column;gap:6px;margin-top:14px}
+.cityopt{display:flex;align-items:center;gap:14px;width:100%;padding:14px 16px;border:0;border-radius:var(--r-l);background:var(--sc);color:var(--on-surface);
+  font:inherit;text-align:left;transition:transform var(--d-f) var(--ease-f),background .2s}
+.cityopt .ms{color:var(--primary)}
+.cityopt .t{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.cityopt .t b{font-size:16px}
+.cityopt .t small{font-size:13px;color:var(--on-surface-variant)}
+.cityopt.on{background:var(--primary-container);color:var(--on-primary-container)}
+.cityopt:active{transform:scale(.97)}
+.citylist.big .cityopt{padding:20px 18px;border-radius:var(--r-xl)}
+.citylist.big .cityopt .t b{font-size:19px}
 
 /* =====================================================================
    Modo simple: letra grande, sin animaciones y solo lo básico (sin mapa)
@@ -811,7 +827,7 @@ body.glassnav .sheet{bottom:0;padding-bottom:calc(var(--navbar-h) + 16px);max-he
 
 <main id="view"></main>
 <div id="fabslot"></div>
-<footer>Web no oficial · datos en tiempo real de la API de MáisBus (TUSSA) · mapa © OpenStreetMap</footer>
+<footer id="footer"></footer>
 
 <div class="sheet" id="sheet" aria-live="polite"><div class="handle"></div><div id="sheetbody"></div></div>
 <div class="mini" id="mini" role="status" aria-live="polite"></div>
@@ -889,7 +905,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 /* Dentro de la app Android (Capacitor) la web se sirve desde el propio APK, así que se llama
    al Worker con su URL completa. */
 const IN_APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
-const WORKER = IN_APP ? "https://bus-compostela.lucasquintas237.workers.dev" : "";
+const WORKER_URL = "https://bus-compostela.lucasquintas237.workers.dev";
+const ORIGIN = /^bus-compostela\.[a-z0-9-]+\.workers\.dev$/.test(location.host) ? "" : WORKER_URL;
+let WORKER = ORIGIN + "/santiago";   // se ajusta a la ciudad elegida (applyCity)
 /* Plugin nativo de avisos de llegada (solo existe dentro de la app Android) */
 const BusAlerts = IN_APP
   ? (window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin("BusAlerts") : (window.Capacitor.Plugins || {}).BusAlerts) || null
@@ -901,7 +919,7 @@ let glassH = 0, currentTab = "inicio", avisosCount = 0;
 /* Widget de Android: copia las favoritas (localStorage) al lado nativo */
 function syncWidget() {
   if (!BusAlerts) return;
-  try { BusAlerts.setFavorites({ favs: JSON.parse(localStorage.getItem("favParadas") || "[]"), apiBase: WORKER }).catch(() => {}); } catch {}
+  try { BusAlerts.setFavorites({ favs: JSON.parse(localStorage.getItem(SK("favParadas")) || "[]"), apiBase: absBase() }).catch(() => {}); } catch {}
 }
 /* Desvíos de tus líneas: Android revisa cada ~2 h las incidencias de las líneas que pasan por tus favoritas */
 async function syncWatch() {
@@ -914,7 +932,7 @@ async function syncWatch() {
       lines = [...new Set(all.filter(s => ids.has(String(s.id))).flatMap(s => (s.lineas || []).map(l => l.sinoptico)))];
     } catch {}
   }
-  return BusAlerts.setWatch({ enabled: !!settings.watch, lines, lang: settings.lang, apiBase: WORKER });
+  return BusAlerts.setWatch({ enabled: !!settings.watch, lines, lang: settings.lang, apiBase: absBase() });
 }
 /* =====================================================================
    ajustes (se guardan en localStorage "ajustes")
@@ -922,6 +940,86 @@ async function syncWatch() {
 const DEFAULTS = { theme: "system", dynamic: false, motion: "system", lang: "es", refresh: 30, start: "inicio", alertDefault: 5, navStyle: "material", watch: false, simple: false };
 const settings = Object.assign({}, DEFAULTS, (() => { try { return JSON.parse(localStorage.getItem("ajustes") || "{}"); } catch { return {}; } })());
 const saveSettings = () => localStorage.setItem("ajustes", JSON.stringify(settings));
+
+/* =====================================================================
+   ciudades: cada una con su API (en nuestro Worker), centro del mapa y créditos.
+   Favoritas y caché se guardan por ciudad (Santiago conserva las claves de siempre).
+   ===================================================================== */
+const CITIES = {
+  santiago: { name: "Santiago", full: "Santiago de Compostela", op: "TUSSA", center: [42.8782, -8.5448], incid: "Incidencias de TUSSA",
+    footer: "App no oficial · Santiago: datos en tiempo real de la API de MáisBus (TUSSA) · mapa © OpenStreetMap" },
+  vigo: { name: "Vigo", full: "Vigo", op: "Vitrasa", center: [42.2328, -8.7226], incid: "Avisos del Concello: cortes y desvíos",
+    footer: `App no oficial · Vigo: Fuente de los datos: <a href="https://datos.vigo.org" target="_blank" rel="noopener">Ayuntamiento de Vigo</a> (CC BY 4.0) · mapa © OpenStreetMap` },
+  coruna: { name: "A Coruña", full: "A Coruña", op: "Tranvías", center: [43.3623, -8.4115], incid: "Avisos",
+    footer: "App no oficial · A Coruña: tiempos de iTranvías (Cía. de Tranvías de La Coruña) · mapa © OpenStreetMap" },
+};
+const cityId = () => CITIES[settings.city] ? settings.city : "santiago";
+const cityCfg = () => CITIES[cityId()];
+const SK = k => cityId() === "santiago" ? k : `${k}:${cityId()}`;      // clave de localStorage por ciudad
+const absBase = () => `${WORKER_URL}/${cityId()}`;                     // para el lado nativo (avisos, widget)
+function applyCity() {
+  WORKER = ORIGIN + "/" + cityId();
+  const f = document.getElementById("footer"); if (f) f.innerHTML = cityCfg().footer;
+  const q = document.getElementById("q"); if (q) q.placeholder = `Buscar parada en ${cityCfg().name}`;
+}
+function setCity(c, fromSettings) {
+  if (!CITIES[c]) return;
+  settings.city = c; saveSettings(); applyCity();
+  allStops = null; lineasCache = null;
+  closeSheet();
+  syncWidget(); if (settings.watch) syncWatch().catch(() => {});
+  refreshAvisosBadge();
+  snack(`Ciudad: ${cityCfg().full}`, "location_city");
+  if (fromSettings) route(); else if (location.hash === "#/" || !location.hash) route(); else location.hash = "#/";
+}
+const cityChip = () => `<button class="citychip" data-citypick><span class="ms">location_city</span>${cityCfg().name}<span class="ms">expand_more</span></button>`;
+function openCitySheet() {
+  sheetStop = null; clearInterval(sheetTimer);
+  $sb.innerHTML = `<div class="shead"><span class="lead"><span class="ms">location_city</span></span>
+      <div style="flex:1;min-width:0"><div class="title-l">Elige tu ciudad</div><div class="body-m">Favoritas y avisos se guardan por ciudad</div></div>
+      <button class="iconbtn" id="sclose" title="Cerrar"><span class="ms">close</span></button></div>
+    <div class="citylist">${Object.entries(CITIES).map(([k, c]) => `<button class="cityopt${k === cityId() ? " on" : ""}" data-city="${k}">
+      <span class="ms">${k === cityId() ? "radio_button_checked" : "radio_button_unchecked"}</span><span class="t"><b>${c.full}</b><small>Autobuses urbanos · ${c.op}</small></span></button>`).join("")}</div>`;
+  $sheet.style.setProperty("--drag", "0px");
+  $sheet.classList.add("open"); document.body.classList.add("sheet-open");
+  document.getElementById("sclose").onclick = closeSheet;
+}
+document.addEventListener("click", e => {
+  if (e.target.closest("[data-citypick]")) { openCitySheet(); return; }
+  const o = e.target.closest("[data-city]"); if (o) { navigator.vibrate?.(8); setCity(o.dataset.city); }
+});
+/* primera vez: quien ya usaba la app (favoritas de Santiago) sigue en Santiago; si no, se elige ciudad */
+function cityChooser() {
+  $fab.innerHTML = "";
+  return render(head("Bus Galicia", "¿En qué ciudad coges el bus?") + `<div class="citylist big">${Object.entries(CITIES).map(([k, c]) =>
+    `<button class="cityopt" data-city="${k}"><span class="ms">location_city</span><span class="t"><b>${c.full}</b><small>Autobuses urbanos · ${c.op}</small></span><span class="ms">chevron_right</span></button>`).join("")}</div>
+    <p class="body-m" style="margin:16px 6px;color:var(--on-surface-variant)">Puedes cambiarla cuando quieras en Ajustes o tocando el nombre de la ciudad en Favoritas.</p>`);
+}
+
+/* A Coruña: iTranvías limita las IP de Cloudflare, así que en la app el tiempo real se pide desde el móvil (HTTP nativo) */
+async function corunaLive(stopId, lineId) {
+  const H = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp;
+  if (!H) return null;
+  const r = await H.get({ url: "https://itranvias.com/queryitr_v3.php", params: { func: "0", dato: String(stopId) }, headers: { Accept: "application/json" } });
+  let j = r && r.data;
+  if (typeof j === "string") j = JSON.parse(j);
+  if (!j || j.resultado !== "OK") throw new Error("iTranvías no respondió. Prueba de nuevo en un momento.");
+  const [stops, lines] = await Promise.all([getAllStops(), getLineas()]);
+  const s = stops.find(x => x.id == stopId);
+  if (!s) throw Object.assign(new Error("Esa parada o línea no existe."), { final: true });
+  const now = Date.now(), two = n => String(n).padStart(2, "0");
+  const fmtP = ms => { const d = new Date(ms); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`; };
+  const lineas = ((j.buses && j.buses.lineas) || []).map(x => {
+    const l = lines.find(y => y.id == x.linea);
+    const bs = (x.buses || []).map(b => ({ min: String(b.tiempo).includes("<") ? 0 : Math.max(0, parseInt(b.tiempo, 10) || 0), m: b.distancia })).sort((a, b) => a.min - b.min);
+    if (!bs.length) return null;
+    return { id: l ? l.id : +x.linea, sinoptico: l ? l.sinoptico : String(x.linea), nombre: l ? l.nombre : "", estilo: l ? l.estilo : "#607d8b",
+      proximoPaso: fmtP(now + bs[0].min * 60000), minutosProximoPaso: bs[0].min, metros: bs[0].m, siguientes: bs.slice(1).map(b => b.min) };
+  }).filter(Boolean).sort((a, b) => a.minutosProximoPaso - b.minutosProximoPaso);
+  return { id: s.id, codigo: s.codigo, nombre: s.nombre, zona: "", coordenadas: { latitud: s.lat, longitud: s.lon },
+    lineas: lineId != null ? lineas.filter(x => x.id == lineId) : lineas };
+}
+applyCity();
 const darkMQ = matchMedia("(prefers-color-scheme: dark)"), motionMQ = matchMedia("(prefers-reduced-motion: reduce)");
 
 function applyTheme() {
@@ -1014,6 +1112,24 @@ function proxyUrl(path, body) {
   return WORKER + "/api" + path;
 }
 async function api(path, body) {
+  // A Coruña en la app: tiempo real directo a iTranvías desde el móvil
+  if (cityId() === "coruna" && IN_APP && body === undefined) {
+    const m = path.match(/^\/paradas\/(\d+)$/) || path.match(/^\/lineas\/(\d+)\/parada\/(\d+)$/);
+    if (m) {
+      const live = m.length === 2 ? await corunaLive(m[1]) : await corunaLive(m[2], m[1]);
+      if (live) return live;
+    }
+  }
+  if (cityId() !== "santiago") {   // Vigo y A Coruña: solo a través de nuestro Worker
+    const u = proxyUrl(path, body);
+    let r;
+    try { r = await fetch(u, { headers: { Accept: "application/json" } }); } catch { throw new Error("No se pudo conectar. Revisa tu conexión."); }
+    if (r.ok) return r.json();
+    if (r.status === 404) throw new Error("Esa parada o línea no existe.");
+    if (r.status === 400 && /\/cerca\?/.test(u)) throw new Error(`Estás fuera de ${cityCfg().full}. Cambia de ciudad tocando su nombre en Favoritas.`);
+    if (r.status === 502 && cityId() === "coruna") throw new Error("Los tiempos de A Coruña solo están disponibles en la app de Android.");
+    throw new Error("El servidor respondió con un error (" + r.status + ").");
+  }
   if (useProxy) {
     const u = proxyUrl(path, body);
     if (u) {
@@ -1036,11 +1152,11 @@ async function api(path, body) {
 const getLineas = async () => lineasCache ||= await api("/lineas");
 async function getAllStops() {
   if (allStops) return allStops;
-  try { const c = JSON.parse(localStorage.getItem("allStops") || "null"); if (c && Date.now() - c.t < 864e5) return allStops = c.d; } catch {}
+  try { const c = JSON.parse(localStorage.getItem(SK("allStops")) || "null"); if (c && Date.now() - c.t < 864e5) return allStops = c.d; } catch {}
   const d = await api("/paradas", { nombre: "" });
   allStops = d.filter(p => p.coordenadas).map(p => ({ id: p.id, codigo: p.codigo, nombre: p.nombre, zona: p.zona,
     lat: p.coordenadas.latitud, lon: p.coordenadas.longitud, lineas: (p.lineas || []).map(l => ({ sinoptico: l.sinoptico, estilo: l.estilo })) }));
-  try { localStorage.setItem("allStops", JSON.stringify({ t: Date.now(), d: allStops })); } catch {}
+  try { localStorage.setItem(SK("allStops"), JSON.stringify({ t: Date.now(), d: allStops })); } catch {}
   return allStops;
 }
 
@@ -1053,12 +1169,12 @@ function cleanHtml(html) {
 }
 
 const favs = {
-  all: () => JSON.parse(localStorage.getItem("favParadas") || "[]"),
+  all: () => JSON.parse(localStorage.getItem(SK("favParadas")) || "[]"),
   has: id => favs.all().some(f => f.id == id),
   toggle(p) {
     let a = favs.all(); const had = favs.has(p.id);
     a = had ? a.filter(f => f.id != p.id) : [...a, { id: p.id, nombre: p.nombre }];
-    localStorage.setItem("favParadas", JSON.stringify(a));
+    localStorage.setItem(SK("favParadas"), JSON.stringify(a));
     syncWidget(); syncWatch().catch(() => {});
     navigator.vibrate?.(had ? 8 : [8, 40, 12]);
     snack(had ? "Quitada de favoritas" : "Guardada en favoritas", had ? "star" : "kid_star");
@@ -1155,7 +1271,7 @@ async function vInicio() {
   $fab.innerHTML = `<a class="fab" href="#/cerca"><span class="ms">near_me</span><span class="lbl">Cerca de mí</span></a>`;
   const fs = favs.all();
   if (!fs.length) {
-    return render(head("Favoritas", "Tus paradas, siempre a mano") +
+    return render(head("Favoritas", cityChip() + "Tus paradas, siempre a mano") +
       state("kid_star", "Guarda tus paradas habituales y verás aquí sus próximos buses de un vistazo.") +
       `<div class="btngroup" style="justify-content:center"><a class="btn filled" href="#/mapa"><span class="ms">map</span>Abrir mapa</a><a class="btn tonal" href="#/lineas"><span class="ms">directions_bus</span>Ver líneas</a></div>`);
   }
@@ -1171,7 +1287,7 @@ async function vInicio() {
         <div class="pills">${p ? (next.length ? next.map((l, j) => `<span class="pill" style="--i:${anim ? j : 0};${anim ? "" : "animation:none"}">${badge(l)}${l.minutosProximoPaso <= 0 ? "Ya" : num(f.id + "-" + l.id, l.minutosProximoPaso) + " min"}</span>`).join("")
           : `<span class="body-m">Sin buses próximos</span>`) : `<span class="body-m">Sin datos</span>`}</div></a>`;
     }).join("");
-    if (anim) await render(head("Favoritas", "Próximos buses en tus paradas", refreshBtn()) + wavy() + `<div id="favs">${cards}</div>`);
+    if (anim) await render(head("Favoritas", cityChip() + "Próximos buses en tus paradas", refreshBtn()) + wavy() + `<div id="favs">${cards}</div>`);
     else document.getElementById("favs").innerHTML = cards;
     refreshAlertsSlot();
   };
@@ -1322,7 +1438,7 @@ async function vAvisos() {
         <button class="iconbtn" data-del-sch="${esc(s.id)}" title="Borrar aviso programado" aria-label="Borrar aviso programado"><span class="ms">delete</span></button>
       </div>`; }).join("")}</div>`
     : `<p class="body-m tip"><span class="ms" style="font-size:18px;vertical-align:-4px">lightbulb</span> En una parada, pulsa la campana de una línea y activa <b>Repetir cada semana</b>: el aviso se pondrá solo cada día a la hora que elijas.</p>`) +
-    `<div class="overline"><span class="ms" style="font-size:20px">construction</span>Incidencias de TUSSA</div>`;
+    `<div class="overline"><span class="ms" style="font-size:20px">construction</span>${esc(cityCfg().incid)}</div>`;
   render(head("Avisos", `${is.length} incidencia${is.length === 1 ? "" : "s"} activa${is.length === 1 ? "" : "s"}`) + schHtml +
     (is.length ? group(is.map((i, n) => `
       <details class="alert">
@@ -1380,7 +1496,7 @@ async function vMapa(mode, a, b) {
 
   const cs = getComputedStyle(document.documentElement);
   const C = { primary: cs.getPropertyValue("--primary").trim(), surface: cs.getPropertyValue("--surface").trim(), dim: cs.getPropertyValue("--outline").trim() };
-  map = L.map("map", { zoomControl: false, preferCanvas: true, attributionControl: true }).setView(CENTER, 14);
+  map = L.map("map", { zoomControl: false, preferCanvas: true, attributionControl: true }).setView(cityCfg().center, 14);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
   setTimeout(() => document.getElementById("maploading")?.classList.add("gone"), 150);
 
@@ -1527,7 +1643,7 @@ function startBusTrack(L, stop, lineId, tok, C, lineas) {
     <div class="navcard trackcard" id="navcard" style="--c:${lc};--oc:${loc}">
       <div class="nc-main"><span class="nc-icon"><span class="ms">directions_bus</span></span>
         <div class="nc-txt"><div class="nc-dist" id="tc-title">Buscando el ${esc(ln.sinoptico)}…</div><div class="nc-instr" id="tc-sub">Calculando a partir de los tiempos de llegada</div></div></div>
-      <div class="nc-foot"><span class="ms" style="font-size:18px">info</span><span>Posición estimada · TUSSA no publica el GPS</span>
+      <div class="nc-foot"><span class="ms" style="font-size:18px">info</span><span>Posición estimada · no se publica el GPS de los buses</span>
         <button class="nc-close" id="nc-close"><span class="ms">close</span>Salir</button></div>
     </div>
     <div class="navpanel" id="navpanel">
@@ -1654,7 +1770,7 @@ async function startNav(L, stop, tok, C) {
     if (fetching) return; fetching = true; lastFetch = Date.now();
     try {
       const q = `from=${from[0].toFixed(5)},${from[1].toFixed(5)}&to=${stop.lat.toFixed(5)},${stop.lon.toFixed(5)}`;
-      const url = (useProxy ? WORKER : "https://bus-compostela.lucasquintas237.workers.dev") + "/api/ruta?" + q;
+      const url = WORKER + "/api/ruta?" + q;
       const r = await fetch(url);
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "No se pudo calcular la ruta");
       const data = await r.json();
@@ -1844,7 +1960,7 @@ async function walkMinutesTo(stopId) {
   const d = haversine(from, to);
   if (d < 60) return 1;
   try {
-    const r = await fetch(`${WORKER || "https://bus-compostela.lucasquintas237.workers.dev"}/api/ruta?from=${from[0].toFixed(5)},${from[1].toFixed(5)}&to=${to[0].toFixed(5)},${to[1].toFixed(5)}`);
+    const r = await fetch(`${WORKER}/api/ruta?from=${from[0].toFixed(5)},${from[1].toFixed(5)}&to=${to[0].toFixed(5)},${to[1].toFixed(5)}`);
     const j = await r.json();
     if (!r.ok) throw 0;
     return Math.max(1, Math.ceil(Math.max(j.duration, j.distance / 1.25) / 60));
@@ -1944,7 +2060,7 @@ function openAlertSheet(p, l) {
   document.getElementById("atime").oninput = e => { if (e.target.value) { time = e.target.value; update(); } };
   $ok.onclick = async () => {
     $ok.disabled = true;
-    const base = { stopId: +p.id, lineId: +l.id, line: l.sinoptico, lineName: l.nombre, stopName: p.nombre, color: c, minutes: eff(), apiBase: WORKER };
+    const base = { stopId: +p.id, lineId: +l.id, line: l.sinoptico, lineName: l.nombre, stopName: p.nombre, color: c, minutes: eff(), apiBase: absBase() };
     if (mode === "walk") base.walk = walk;
     try {
       if (repeat) {
@@ -2299,7 +2415,7 @@ async function vAjustes() {
     : "Permitidas";
 
   await render(`
-    ${head("Ajustes", "Personaliza Bus Compostela")}
+    ${head("Ajustes", "Personaliza Bus Galicia")}
     <div class="overline"><span class="ms" style="font-size:20px">palette</span>Apariencia</div>
     <div class="setgroup">
       ${row("accessibility_new", "Modo simple", "Letra más grande, sin animaciones y solo lo básico: tus paradas, líneas y avisos", sw("simple", settings.simple))}
@@ -2311,7 +2427,8 @@ async function vAjustes() {
 
     <div class="overline"><span class="ms" style="font-size:20px">directions_bus</span>Datos de los buses</div>
     <div class="setgroup">
-      ${row("translate", "Idioma de líneas y avisos", "Textos que da TUSSA: nombres de líneas, horarios e incidencias", seg("lang", [["es", "Español"], ["gl", "Galego"], ["en", "English"]]), true)}
+      ${row("location_city", "Ciudad", "Tus favoritas y avisos se guardan por separado en cada ciudad", seg("city", Object.entries(CITIES).map(([k, c]) => [k, c.name])), true)}
+      ${cityId() === "coruna" ? "" : row("translate", "Idioma de líneas y avisos", cityId() === "vigo" ? "Avisos del Concello de Vigo" : "Textos que da TUSSA: nombres de líneas, horarios e incidencias", seg("lang", cityId() === "vigo" ? [["es", "Español"], ["gl", "Galego"]] : [["es", "Español"], ["gl", "Galego"], ["en", "English"]]), true)}
       ${row("update", "Actualizar tiempos cada", "Más a menudo gasta algo más de datos y batería", chips("refresh", [15, 30, 60], " s"), true)}
       ${row("home", "Abrir la app en", null, seg("start", [["inicio", "Favoritas", "star"], ["mapa", "Mapa", "map"], ["cerca", "Cerca", "near_me"]]), true)}
     </div>
@@ -2319,7 +2436,7 @@ async function vAjustes() {
     ${IN_APP ? `<div class="overline"><span class="ms" style="font-size:20px">notifications</span>Avisos de llegada</div>
     <div class="setgroup">
       ${row("timer", "Avisar por defecto a", "Lo que aparece marcado al crear un aviso", chips("alertDefault", [1, 2, 3, 5, 7, 10], " min"), true)}
-      ${row("campaign", "Desvíos de tus líneas", "Te avisa cuando TUSSA publique un desvío u obra en las líneas de tus paradas favoritas", sw("watch", settings.watch))}
+      ${row("campaign", "Desvíos de tus líneas", "Te avisa cuando se publique un desvío u obra en las líneas de tus paradas favoritas (Santiago y Vigo)", sw("watch", settings.watch))}
       ${action("notifications_active", "Notificaciones", notifSub, "a-notif")}
     </div>
     <div class="overline"><span class="ms" style="font-size:20px">widgets</span>En tu móvil</div>
@@ -2341,9 +2458,9 @@ async function vAjustes() {
     <div class="setgroup">
       <div class="setrow about">
         <span class="lead logo"><span class="ms fill">directions_bus</span></span>
-        <div class="txt"><div class="title-m">Bus Compostela ${info ? "v" + esc(info.version) : ""}</div>
-          <div class="body-m">App no oficial, sin relación con TUSSA ni con el Concello de Santiago.<br>
-          Tiempos: API de MáisBus (TUSSA) a través de nuestro propio servidor · Mapa © colaboradores de OpenStreetMap ·
+        <div class="txt"><div class="title-m">Bus Galicia ${info ? "v" + esc(info.version) : ""}</div>
+          <div class="body-m">App no oficial, sin relación con TUSSA, Vitrasa, Tranvías de A Coruña ni con los concellos.<br>
+          Santiago: API de MáisBus (TUSSA) · Vigo: Fuente de los datos: <a href="https://datos.vigo.org" target="_blank" rel="noopener">Ayuntamiento de Vigo</a> (CC BY 4.0) · A Coruña: iTranvías (Cía. de Tranvías de La Coruña) · Mapa © colaboradores de OpenStreetMap ·
           Rutas a pie: OSRM (FOSSGIS)${info ? ` · Android ${esc(info.android)}` : ""}</div></div>
       </div>
     </div>`);
@@ -2358,7 +2475,8 @@ async function vAjustes() {
     if (key === "theme") applyTheme();
     if (key === "motion") applyMotion();
     if (key === "navStyle") { applyNavStyle(); snack(settings.navStyle === "glass" ? "Barra Liquid Glass activada" : "Barra Material activada", "water_drop"); }
-    if (key === "lang") { lineasCache = null; if (settings.watch) syncWatch().catch(() => {}); snack(settings.lang === "gl" ? "Textos de TUSSA en galego" : settings.lang === "en" ? "TUSSA texts in English" : "Textos de TUSSA en español", "translate"); }
+    if (key === "city") { setCity(settings.city, true); return; }
+    if (key === "lang") { lineasCache = null; if (settings.watch) syncWatch().catch(() => {}); snack(settings.lang === "gl" ? "Textos en galego" : settings.lang === "en" ? "Texts in English" : "Textos en español", "translate"); }
     if (key === "start") snack("La próxima vez se abrirá en " + b.lastElementChild.textContent, "home");
   }));
   // chips
@@ -2427,20 +2545,20 @@ async function vAjustes() {
       if (!Array.isArray(list)) throw 0;
       const cur = favs.all(); let added = 0;
       for (const f of list) if (f && /^\d{1,6}$/.test(String(f.id)) && !cur.some(c => c.id == f.id)) { cur.push({ id: +f.id, nombre: String(f.nombre || "Parada " + f.id).slice(0, 80) }); added++; }
-      localStorage.setItem("favParadas", JSON.stringify(cur)); syncWidget();
+      localStorage.setItem(SK("favParadas"), JSON.stringify(cur)); syncWidget();
       snack(added ? `${added} favorita${added === 1 ? "" : "s"} importada${added === 1 ? "" : "s"}` : "No había favoritas nuevas", "download_done");
       route();
     } catch { snack("Ese código no es válido", "error"); }
   });
   on("a-cache", () => {
-    localStorage.removeItem("allStops"); allStops = null; lineasCache = null; sysColors = null;
+    localStorage.removeItem(SK("allStops")); allStops = null; lineasCache = null; sysColors = null;
     snack("Caché borrada", "cleaning_services");
   });
   on("a-delfavs", () => {
     const n = favs.all().length;
     if (!n) return snack("No tienes favoritas", "info");
     if (!confirm(`¿Borrar tus ${n} parada${n === 1 ? "" : "s"} favorita${n === 1 ? "" : "s"}? No se puede deshacer.`)) return;
-    localStorage.setItem("favParadas", "[]"); syncWidget();
+    localStorage.setItem(SK("favParadas"), "[]"); syncWidget();
     snack("Favoritas borradas", "delete");
     route();
   });
@@ -2531,6 +2649,11 @@ async function route() {
   // parar animaciones (flyTo/zoom) antes de quitar el mapa: si no, Leaflet lanza "_leaflet_pos" al salir mientras se mueve
   if (map) { try { map.stop(); map.off(); map.remove(); } catch {} map = null; }
   document.body.classList.remove("mapmode");
+  // primera vez: elegir ciudad (quien ya tenía favoritas de Santiago sigue en Santiago)
+  if (!settings.city) {
+    if (localStorage.getItem("favParadas")) { settings.city = "santiago"; saveSettings(); applyCity(); }
+    else { document.body.classList.remove("mapmode"); window.scrollTo(0, 0); return cityChooser(); }
+  }
   const [r, a, b, c] = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
   // modo simple: sin mapa (se cambia por la lista de paradas cercanas)
   if (settings.simple && r === "mapa") { history.replaceState(null, "", "#/cerca"); return route(); }
@@ -2593,11 +2716,15 @@ if ((!location.hash || location.hash === "#" || location.hash === "#/") && setti
   history.replaceState(null, "", settings.start === "mapa" ? "#/mapa" : "#/cerca");
 }
 route().finally(() => window.__hideSplash && window.__hideSplash());   // quitar el splash con la primera pantalla ya pintada
-api(`/incidencias?lang=${settings.lang}`).then(is => {
-  if (is && is.length) document.getElementById("badge").outerHTML = `<span class="dot">${is.length}</span>`;
-  avisosCount = is ? is.length : 0;
-  if (GlassNav && document.body.classList.contains("glassnav")) GlassNav.setBadge({ count: avisosCount }).catch(() => {});
-}).catch(() => {});
+function refreshAvisosBadge() {
+  api(`/incidencias?lang=${settings.lang}`).then(is => {
+    const b = document.getElementById("badge") || document.querySelector(".navbar .dot");
+    if (b) b.outerHTML = is && is.length ? `<span class="dot">${is.length}</span>` : `<span id="badge"></span>`;
+    avisosCount = is ? is.length : 0;
+    if (GlassNav && document.body.classList.contains("glassnav")) GlassNav.setBadge({ count: avisosCount }).catch(() => {});
+  }).catch(() => {});
+}
+refreshAvisosBadge();
 /* activar la barra de cristal si está elegida en Ajustes */
 async function applyNavStyle() {
   const want = settings.navStyle === "glass" && !settings.simple && !!GlassNav;   // el modo simple usa la barra normal (3 pestañas)

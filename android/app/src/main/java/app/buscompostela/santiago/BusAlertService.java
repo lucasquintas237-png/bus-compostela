@@ -142,7 +142,7 @@ public class BusAlertService extends Service {
                 }
                 int threshold = a.optInt("minutes", 5);
                 int prev = a.optInt("last", -1);
-                int m = fetchMinutes(api, a.optInt("stopId"), a.optInt("lineId"));
+                int m = fetchMinutes(a.optString("api", api), a.optInt("stopId"), a.optInt("lineId"));   // cada aviso, con la API de su ciudad
 
                 if (m == Integer.MIN_VALUE) {          // error de red: se reintenta en el siguiente ciclo
                     keep.put(a);
@@ -206,23 +206,9 @@ public class BusAlertService extends Service {
 
     /** Minutos del próximo paso de la línea en la parada; -1 si no hay; MIN_VALUE si falla la red. */
     private int fetchMinutes(String api, int stopId, int lineId) {
-        HttpURLConnection con = null;
         try {
-            URL url = new URL(api + "/api/lineas/" + lineId + "/parada/" + stopId);
-            con = (HttpURLConnection) url.openConnection();
-            con.setConnectTimeout(10000);
-            con.setReadTimeout(10000);
-            con.setRequestProperty("Accept", "application/json");
-            con.setRequestProperty("User-Agent", "BusCompostela-Android/1.1");
-            int code = con.getResponseCode();
-            if (code == 404) return -1;
-            if (code != 200) return Integer.MIN_VALUE;
-            InputStream in = con.getInputStream();
-            ByteArrayOutputStream buf = new ByteArrayOutputStream();
-            byte[] b = new byte[4096];
-            int n;
-            while ((n = in.read(b)) > 0) buf.write(b, 0, n);
-            JSONObject p = new JSONObject(buf.toString(StandardCharsets.UTF_8.name()));
+            JSONObject p = StopApi.getStop(getApplicationContext(), api, stopId);   // Santiago/Vigo vía Worker, A Coruña directo
+            if (p == null) return -1;
             JSONArray lineas = p.optJSONArray("lineas");
             if (lineas == null) return -1;
             int best = Integer.MAX_VALUE;
@@ -236,8 +222,6 @@ public class BusAlertService extends Service {
             return best == Integer.MAX_VALUE ? -1 : Math.max(0, best);
         } catch (Exception e) {
             return Integer.MIN_VALUE;
-        } finally {
-            if (con != null) con.disconnect();
         }
     }
 

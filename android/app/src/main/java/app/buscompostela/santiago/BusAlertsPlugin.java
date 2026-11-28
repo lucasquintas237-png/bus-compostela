@@ -101,7 +101,10 @@ public class BusAlertsPlugin extends Plugin {
             if (walk != null && walk >= 0) a.put("walk", walk);  // "Sal ya": minutos andando hasta la parada
 
             String api = call.getString("apiBase");
-            if (api != null && api.startsWith("https://")) BusAlertService.prefs(ctx).edit().putString("api", api).apply();
+            if (api != null && api.startsWith("https://")) {
+                BusAlertService.prefs(ctx).edit().putString("api", api).apply();
+                a.put("api", api);   // la ciudad del aviso (Santiago, Vigo o A Coruña)
+            }
 
             Intent i = new Intent(ctx, BusAlertService.class)
                 .setAction(BusAlertService.ACTION_ADD)
@@ -339,7 +342,7 @@ public class BusAlertsPlugin extends Plugin {
             s.put("minute", minute);
             s.put("enabled", true);
             String api = call.getString("apiBase");
-            if (api != null && api.startsWith("https://")) BusAlertService.prefs(ctx).edit().putString("api", api).apply();
+            if (api != null && api.startsWith("https://")) { BusAlertService.prefs(ctx).edit().putString("api", api).apply(); s.put("api", api); }
 
             JSONArray all = AlertAlarmReceiver.loadSchedules(ctx), out = new JSONArray();
             for (int k = 0; k < all.length(); k++) { JSONObject o = all.optJSONObject(k); if (o != null && !id.equals(o.optString("id"))) out.put(o); }

@@ -107,7 +107,7 @@ public class FavsWidget extends AppWidgetProvider {
             v.setTextViewText(NAMES[r], f.optString("nombre", "Parada " + stopId));
             v.setOnClickPendingIntent(ROWS[r], openApp(ctx, "#/parada/" + stopId, 100 + stopId));
 
-            List<JSONObject> buses = fetchBuses(api, stopId);
+            List<JSONObject> buses = fetchBuses(ctx, api, stopId);
             for (int c = 0; c < MAX_CHIPS; c++) v.setViewVisibility(CHIPS[r][c], View.GONE);
             if (buses == null) {
                 v.setViewVisibility(NONES[r], View.VISIBLE);
@@ -156,28 +156,17 @@ public class FavsWidget extends AppWidgetProvider {
     }
 
     /** Próximos buses de una parada ordenados por minutos; null si falla la red. */
-    static List<JSONObject> fetchBuses(String api, int stopId) {
-        HttpURLConnection con = null;
+    static List<JSONObject> fetchBuses(Context ctx, String api, int stopId) {
         try {
-            con = (HttpURLConnection) new URL(api + "/api/paradas/" + stopId).openConnection();
-            con.setConnectTimeout(8000);
-            con.setReadTimeout(8000);
-            con.setRequestProperty("Accept", "application/json");
-            con.setRequestProperty("User-Agent", "BusCompostela-Widget/1.0");
-            if (con.getResponseCode() != 200) return null;
-            InputStream in = con.getInputStream();
-            ByteArrayOutputStream buf = new ByteArrayOutputStream();
-            byte[] b = new byte[4096]; int n;
-            while ((n = in.read(b)) > 0) buf.write(b, 0, n);
-            JSONArray lineas = new JSONObject(buf.toString(StandardCharsets.UTF_8.name())).optJSONArray("lineas");
+            JSONObject stop = StopApi.getStop(ctx.getApplicationContext(), api, stopId);   // cualquier ciudad (A Coruña: directo a iTranvías)
+            if (stop == null) return null;
+            JSONArray lineas = stop.optJSONArray("lineas");
             List<JSONObject> out = new ArrayList<>();
             if (lineas != null) for (int k = 0; k < lineas.length(); k++) { JSONObject o = lineas.optJSONObject(k); if (o != null) out.add(o); }
             Collections.sort(out, (x, y) -> Integer.compare(x.optInt("minutosProximoPaso"), y.optInt("minutosProximoPaso")));
             return out;
         } catch (Exception e) {
             return null;
-        } finally {
-            if (con != null) con.disconnect();
         }
     }
 
