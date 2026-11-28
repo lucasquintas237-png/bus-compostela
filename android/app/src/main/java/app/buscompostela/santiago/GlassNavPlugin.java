@@ -64,10 +64,28 @@ public class GlassNavPlugin extends Plugin {
         "uniform float4 pill;\n" +      // rectángulo de la píldora/lente
         "uniform float lift;\n" +       // 0 = en reposo, 1 = levantada (pulsada o arrastrando)
         "uniform half3 accent;\n" +     // color de acento del tema (azul): lo que tapa la píldora se tiñe de él
+        "uniform float2 lensK;\n" +     // lente de Kyant0 (LiquidBottomTabs): x = refractionHeight (10dp), y = refractionAmount (14dp)
         "float sdRound(float2 p, float2 c, float2 hs, float r) {\n" +
         "  float2 q = abs(p - c) - (hs - r);\n" +
         "  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n" +
         "}\n" +
+        // --- lente copiada de Kyant0/AndroidLiquidGlass (backdrop, internal/Shaders.kt) ---
+        "float sdRoundedRect(float2 coord, float2 halfSize, float radius) {\n" +
+        "  float2 cornerCoord = abs(coord) - (halfSize - float2(radius));\n" +
+        "  float outside = length(max(cornerCoord, 0.0)) - radius;\n" +
+        "  float inside = min(max(cornerCoord.x, cornerCoord.y), 0.0);\n" +
+        "  return outside + inside;\n" +
+        "}\n" +
+        "float2 gradSdRoundedRect(float2 coord, float2 halfSize, float radius) {\n" +
+        "  float2 cornerCoord = abs(coord) - (halfSize - float2(radius));\n" +
+        "  if (cornerCoord.x >= 0.0 || cornerCoord.y >= 0.0) {\n" +
+        "    return sign(coord) * normalize(max(cornerCoord, 0.0) + float2(0.0001));\n" +
+        "  } else {\n" +
+        "    float gradX = step(cornerCoord.y, cornerCoord.x);\n" +
+        "    return sign(coord) * float2(gradX, 1.0 - gradX);\n" +
+        "  }\n" +
+        "}\n" +
+        "float circleMap(float x) { return 1.0 - sqrt(max(1.0 - x * x, 0.0)); }\n" +
         "half4 main(float2 p) {\n" +
         "  float2 bc = (bar.xy + bar.zw) * 0.5;\n" +
         "  float2 bhs = (bar.zw - bar.xy) * 0.5;\n" +
@@ -108,31 +126,55 @@ public class GlassNavPlugin extends Plugin {
         "  }\n" +
         // ---------- píldora: segunda lente ----------
         "  if (dpl < 1.5) {\n" +
-        "    float2 q = p - pc;\n" +
-        "    float mag = 1.0 + 0.16 * lift;\n" +                    // ampliación 1,16× al levantarla
-        "    float t = clamp(1.0 + dpl / 26.0, 0.0, 1.0);\n" +       // 1 en el canto, 0 a 26 px dentro (banda de refracción ancha)
-        "    float prof = 1.0 - sqrt(max(1.0 - t * t, 0.0));\n" +  // perfil de lente circular
-        "    float2 pdir = normalize(q / phs + float2(0.0001));\n" +
-        "    float2 sp = pc + q / mag - pdir * prof * (10.0 + 22.0 * lift);\n" +
+        // Lente de Kyant0 (LiquidBottomTabs): solo refracta al pulsar (altura y cantidad × lift), en una banda junto al canto,
+        // con perfil circular y la normal del rectángulo redondeado; sin ampliación del centro.
+        "    float2 cc = p - pc;\n" +
+        "    float rr = min(phs.x, phs.y);\n" +
+        "    float sd = min(sdRoundedRect(cc, phs, rr), 0.0);\n" +
+        "    float refrH = lensK.x * lift;\n" +
+        "    float refrA = -lensK.y * lift;\n" +                        // Lens.kt pasa -refractionAmount
+        "    float d = 0.0;\n" +
+        "    float2 grad = float2(0.0);\n" +
+        "    float2 rc = p;\n" +
+        "    if (refrH > 0.5 && -sd < refrH) {\n" +
+        "      d = circleMap(1.0 - -sd / refrH) * refrA;\n" +
+        "      float gradRadius = min(rr * 1.5, min(phs.x, phs.y));\n" +
+        "      grad = normalize(gradSdRoundedRect(cc, phs, gradRadius));\n" +
+        "      rc = p + d * grad;\n" +
+        "    }\n" +
+        "    float2 pdir = normalize(cc / phs + float2(0.0001));\n" +
         "    half4 lc = half4(0.0);\n" +
-        "    for (int i = -1; i <= 1; i++) { for (int j = -1; j <= 1; j++) {\n" +
-        "      lc += content.eval(sp + float2(float(i), float(j)) * 2.0); } }\n" +
-        "    lc /= 9.0;\n" +
-        "    float ca = prof * (1.0 + 2.0 * lift);\n" +               // aberración cromática en el canto
-        "    lc.r = mix(lc.r, content.eval(sp - pdir * ca * 2.7).r, half(prof));\n" +
-        "    lc.b = mix(lc.b, content.eval(sp + pdir * ca * 2.7).b, half(prof));\n" +
+        "    if (d == 0.0) {\n" +                                         // sin refracción: el mismo cristal suave de antes
+        "      for (int i = -1; i <= 1; i++) { for (int j = -1; j <= 1; j++) {\n" +
+        "        lc += content.eval(p + float2(float(i), float(j)) * 2.0); } }\n" +
+        "      lc /= 9.0;\n" +
+        "    } else {\n" +                                                // dispersión de 7 tonos (RefractionWithDispersion)
+        "      float dispersionIntensity = (cc.x * cc.y) / (phs.x * phs.y);\n" +
+        "      float2 dc = d * grad * dispersionIntensity;\n" +
+        "      half4 red = content.eval(rc + dc);\n" +
+        "      lc.r += red.r / 3.5; lc.a += red.a / 7.0;\n" +
+        "      half4 orange = content.eval(rc + dc * (2.0 / 3.0));\n" +
+        "      lc.r += orange.r / 3.5; lc.g += orange.g / 7.0; lc.a += orange.a / 7.0;\n" +
+        "      half4 yellow = content.eval(rc + dc * (1.0 / 3.0));\n" +
+        "      lc.r += yellow.r / 3.5; lc.g += yellow.g / 3.5; lc.a += yellow.a / 7.0;\n" +
+        "      half4 green = content.eval(rc);\n" +
+        "      lc.g += green.g / 3.5; lc.a += green.a / 7.0;\n" +
+        "      half4 cyan = content.eval(rc - dc * (1.0 / 3.0));\n" +
+        "      lc.g += cyan.g / 3.5; lc.b += cyan.b / 3.0; lc.a += cyan.a / 7.0;\n" +
+        "      half4 blue = content.eval(rc - dc * (2.0 / 3.0));\n" +
+        "      lc.b += blue.b / 3.0; lc.a += blue.a / 7.0;\n" +
+        "      half4 purple = content.eval(rc - dc);\n" +
+        "      lc.r += purple.r / 7.0; lc.b += purple.b / 3.0; lc.a += purple.a / 7.0;\n" +
+        "    }\n" +
         "    half3 tint2 = dark > 0.5 ? half3(0.20, 0.23, 0.22) : half3(1.0, 1.0, 1.0);\n" +
         "    lc.rgb = mix(lc.rgb, tint2, dark > 0.5 ? 0.20 - 0.08 * lift : 0.34 - 0.14 * lift);\n" +
-        // iconos: se doblan en la banda del canto, pero el tirón es 0 justo en el borde (máximo a mitad de banda):
-        // así lo que entra se ve desde que toca el canto y se va curvando, en vez de quedar tapado
-        // ampliación que va de 1/mag en el centro a 1 en el canto: todo lo que está bajo la píldora se ve,
-        // y un icono que entra va creciendo y curvándose de forma continua (sin franja tapada ni ojo de pez)
-        "    float rn = clamp(length(q / phs), 0.0, 1.0);\n" +
-        "    float sc = mix(1.0 / mag, 1.0, smoothstep(0.0, 1.0, rn));\n" +
-        "    float bend = 4.0 * prof * (1.0 - prof);\n" +
-        "    float2 ip = pc + q * sc - pdir * bend * (3.0 + 5.0 * lift);\n" +
+        // iconos: la misma lente, y cada icono escala de 1 a 1,2 alrededor de su propio centro al pulsar (como Kyant0)
+        "    float tabW = (bar.z - bar.x) * 0.25;\n" +
+        "    float2 lp = rc - bar.xy;\n" +
+        "    float2 tcen = float2((floor(lp.x / tabW) + 0.5) * tabW, (bar.w - bar.y) * 0.5);\n" +
+        "    float2 ip = bar.xy + tcen + (lp - tcen) / (1.0 + 0.2 * lift);\n" +
         "    float inBar = step(bar.x, ip.x) * step(ip.x, bar.z) * step(bar.y, ip.y) * step(ip.y, bar.w);\n" +
-        "    half4 ic2 = icons.eval(ip - bar.xy) * half(inBar);\n" +  // iconos de debajo, ampliados por la lente
+        "    half4 ic2 = icons.eval(ip - bar.xy) * half(inBar);\n" +  // iconos de debajo, refractados por la lente
         "    ic2.rgb = mix(ic2.rgb, accent * ic2.a, 0.95);\n" +            // iconos y textos bajo la píldora → color de acento
         "    lc.rgb = mix(lc.rgb, accent, half(0.07 + 0.05 * lift));\n" +  // un toque del acento en el cristal de la lente
         "    lc = ic2 + lc * (1.0 - ic2.a);\n" +
@@ -162,7 +204,7 @@ public class GlassNavPlugin extends Plugin {
     private int badgeCount = 0, bottomInset = 0, hoverIdx = -1;
     private RuntimeShader shader;
     private Bitmap iconsBmp, badgeBmp;
-    private float pillX = -1, pillTargetX = 0, lift = 0;
+    private float pillX = -1, pillTargetX = 0, lift = 0, pillVel = 0;
     private Integer accentColor = null;   // primario del tema web (p. ej. el azul de Material You)
     private ValueAnimator settle, liftAnim;
 
@@ -380,7 +422,10 @@ public class GlassNavPlugin extends Plugin {
     private final Choreographer.FrameCallback follow = new Choreographer.FrameCallback() {
         @Override public void doFrame(long t) {
             if (!dragging || overlay == null) return;
+            float before = pillX;
             pillX += (pillTargetX - pillX) * 0.28f;          // muelle suave hacia el dedo
+            // velocidad (px por fotograma, suavizada) para aplastar la píldora al arrastrar, como Kyant0
+            pillVel += ((pillX - before) - pillVel) * 0.35f;
             applyShader();
             Choreographer.getInstance().postFrameCallback(this);
         }
@@ -439,7 +484,10 @@ public class GlassNavPlugin extends Plugin {
         settle = ValueAnimator.ofFloat(from, to);
         settle.setDuration(460);
         settle.setInterpolator(new OvershootInterpolator(1.8f));   // pequeño rebote al caer
-        settle.addUpdateListener(an -> { pillX = (float) an.getAnimatedValue(); pillTargetX = pillX; applyShader(); });
+        settle.addUpdateListener(an -> { float nx = (float) an.getAnimatedValue(); pillVel += ((nx - pillX) - pillVel) * 0.35f; pillX = nx; pillTargetX = pillX; applyShader(); });
+        settle.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator a) { pillVel = 0; applyShader(); }
+        });
         settle.start();
     }
 
@@ -459,10 +507,13 @@ public class GlassNavPlugin extends Plugin {
                 if (iconsBmp == null) renderIcons();
                 setInputs();
             }
-            // la píldora: en reposo cabe en la barra; levantada crece (más ancha y se sale un poco por arriba y abajo)
+            // la píldora (como el indicador de Kyant0): al pulsar crece 78/56 ≈ ×1,39 y se aplasta según la velocidad (±20 %)
             float itemW = bw / 4f;
-            float pw = (itemW - dp(8)) * (1f + 0.22f * lift);
-            float ph = (bh - dp(12)) * (1f + 0.38f * lift);
+            float scale = 1f + (78f / 56f - 1f) * lift;
+            float squash = Math.max(-0.2f, Math.min(0.2f, Math.abs(pillVel) / dp(6) * 0.2f)) * lift;
+            float pw = (itemW - dp(8)) * scale * (1f + squash);
+            float ph = (bh - dp(12)) * scale * (1f - squash);
+            shader.setFloatUniform("lensK", dp(10), dp(14));   // refractionHeight 10dp · refractionAmount 14dp (LiquidBottomTabs)
             float px = (pillX < 0 ? itemW / 2f : pillX);
             shader.setFloatUniform("bar", l, t, l + bw, t + bh);
             shader.setFloatUniform("radius", bh / 2f);
