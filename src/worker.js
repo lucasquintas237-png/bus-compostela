@@ -11,6 +11,7 @@
 
 import { vigoApi } from "./vigo.js";
 import { corunaApi } from "./coruna.js";
+import { xuntaApi } from "./xunta.js";
 import { json as cjson } from "./common.js";
 
 const UPSTREAM = "https://app.tussa.org/tussa/api";
@@ -205,12 +206,12 @@ async function handleCity(city, rest, request, env, ctx) {
   const p = rest.replace(/\/+$/, "").split("/").filter(Boolean);
   if (p[0] === "ruta" && p.length === 1) return handleRoute(url, ctx);
   if (!p.length) return cjson({ name: `Bus Galicia API (no oficial) · ${city}`, endpoints: ENDPOINTS.map(([route, description]) => ({ route: `/${city}` + route.slice(4), description })),
-    source: city === "vigo" ? "Fuente de los datos: Ayuntamiento de Vigo — https://datos.vigo.org (CC BY 4.0)" : "API interna de iTranvías (Cía. Tranvías de La Coruña)" });
+    source: ({ vigo: "Fuente de los datos: Ayuntamiento de Vigo — https://datos.vigo.org (CC BY 4.0)", coruna: "API interna de iTranvías (Cía. Tranvías de La Coruña)", xunta: "Servidor de la app Transporte Público de Galicia (Xunta)" })[city] });
   try {
-    const res = await (city === "vigo" ? vigoApi : corunaApi)(p, url.searchParams, env, ctx);
+    const res = await ({ vigo: vigoApi, coruna: corunaApi, xunta: xuntaApi })[city](p, url.searchParams, env, ctx);
     return res || cjson({ error: "Ruta no encontrada o parámetros no válidos", docs: `/${city}/api` }, 404);
   } catch (e) {
-    return cjson({ error: city === "vigo" ? "No se pudo contactar con los datos abiertos de Vigo" : "No se pudo contactar con iTranvías", detalle: String(e && e.message || e).slice(0, 160) }, 502);
+    return cjson({ error: ({ vigo: "No se pudo contactar con los datos abiertos de Vigo", coruna: "No se pudo contactar con iTranvías", xunta: "No se pudo contactar con el servidor de la Xunta" })[city], detalle: String(e && e.message || e).slice(0, 160) }, 502);
   }
 }
 
@@ -219,7 +220,7 @@ export default {
     const url = new URL(request.url);
     // Santiago (TUSSA): /api/… (compatibilidad con las apps ya instaladas) y /santiago/api/…
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return handleApi(request, ctx);
-    const m = /^\/(santiago|vigo|coruna)\/api(\/.*)?$/.exec(url.pathname);
+    const m = /^\/(santiago|vigo|coruna|xunta)\/api(\/.*)?$/.exec(url.pathname);
     if (m) {
       if (m[1] === "santiago") {
         const u = new URL(request.url); u.pathname = "/api" + (m[2] || "");

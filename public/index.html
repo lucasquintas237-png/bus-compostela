@@ -533,6 +533,39 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
 .cityopt:active{transform:scale(.97)}
 .citylist.big .cityopt{padding:20px 18px;border-radius:var(--r-xl)}
 .citylist.big .cityopt .t b{font-size:19px}
+/* interurbano */
+.intercard{display:flex;align-items:center;gap:14px;margin-top:16px;padding:14px 16px;border-radius:var(--r-xl);background:var(--tertiary-container);
+  color:var(--on-tertiary-container);transition:transform var(--d-f) var(--ease-f)}
+.intercard:active{transform:scale(.97)}
+.intercard .ic{width:44px;height:44px;display:grid;place-items:center;border-radius:14px;background:var(--tertiary);color:var(--surface);flex:none}
+.intercard .t{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.intercard .t b{font-size:16px}
+.intercard .t small{font-size:13px;opacity:.8}
+.xplan{position:relative;display:flex;flex-direction:column;gap:8px;margin-top:16px;padding:14px;border-radius:var(--r-xl);background:var(--sc)}
+.xfield{position:relative;display:flex;align-items:center;gap:10px;padding:0 14px;height:56px;border-radius:var(--r-l);background:var(--sc-highest)}
+.xfield .ms{color:var(--primary)}
+.xfield input{flex:1;min-width:0;height:100%;border:0;outline:0;background:none;font:inherit;font-size:16px;color:var(--on-surface)}
+.xsug{position:absolute;left:0;right:0;top:60px;z-index:20;max-height:320px;overflow:auto;padding:6px 0;border-radius:var(--r-l);
+  background:var(--sc-highest);box-shadow:0 10px 28px rgba(0,0,0,.22)}
+.xsug .sug{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 14px;border:0;background:none;font:inherit;color:var(--on-surface);text-align:left}
+.xsug .sug .t{display:flex;flex-direction:column;min-width:0}
+.xsug .sug small{font-size:12.5px;color:var(--on-surface-variant)}
+.xswap{position:absolute;right:22px;top:46px;z-index:2;background:var(--primary-container);color:var(--on-primary-container)}
+.xdays{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.xgo{justify-content:center;margin-top:6px}
+.xtrip{display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:14px 16px}
+.xtrip .xt{display:flex;align-items:baseline;gap:8px;font-variant-numeric:tabular-nums}
+.xtrip .xt b{font-size:22px;font-weight:800}
+.xtrip .xt .ms{font-size:18px;color:var(--on-surface-variant);align-self:center}
+.xtrip .xt small{margin-left:auto;font-size:13px;font-weight:700;color:var(--on-surface-variant)}
+.xtrip .btn{align-self:flex-start;margin-top:6px}
+.xtags{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.xtags span{padding:2px 8px;border-radius:var(--r-full);background:var(--sc-highest);font-size:12px;font-weight:700;color:var(--on-surface-variant)}
+.xtags .warn{background:var(--tertiary-container);color:var(--on-tertiary-container)}
+.xtags .nx{background:var(--primary);color:var(--on-primary)}
+.xtrip.past{opacity:.45}
+.xtrip.next{background:var(--primary-container);color:var(--on-primary-container)}
+.xwarn{color:var(--error)}
 
 /* =====================================================================
    Modo simple: letra grande, sin animaciones y solo lo básico (sin mapa)
@@ -1402,13 +1435,132 @@ async function vBuscar(q) {
   render(head(`“${esc(q)}”`, `${ps.length} parada${ps.length === 1 ? "" : "s"}`) + group(ps.slice(0, 80).map(paradaItem), "search_off", "No hay ninguna parada con ese nombre. Prueba con otra palabra."));
 }
 
+/* =====================================================================
+   Interurbano (Xunta · Transporte Público de Galicia): De… a…, y salidas desde una parada.
+   Solo horarios programados (la Xunta no publica el tiempo real sin clave).
+   ===================================================================== */
+const XUNTA = () => `${ORIGIN}/xunta/api`;
+async function xapi(path) {
+  let r;
+  try { r = await fetch(XUNTA() + path, { headers: { Accept: "application/json" } }); } catch { throw new Error("No se pudo conectar. Revisa tu conexión."); }
+  if (!r.ok) throw new Error(r.status === 502 ? "El servidor de la Xunta no responde ahora mismo." : "Error al consultar los horarios (" + r.status + ").");
+  return r.json();
+}
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const hm2min = t => { const [h, m] = String(t || "0:0").split(":").map(Number); return h * 60 + m; };
+const durTxt = (a, b) => { let d = hm2min(b) - hm2min(a); if (d < 0) d += 1440; return d >= 60 ? `${Math.floor(d / 60)} h${d % 60 ? " " + (d % 60) + " min" : ""}` : `${d} min`; };
+const placeName = s => String(s || "").replace(/\s*\(([^)]*)\)\s*$/, (m, c) => "").toLowerCase().replace(/(^|[\s\-(\/.])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()).replace(/\b(De|Da|Do|Das|Dos|E|A|O)\b(?!\.)/g, w => w.toLowerCase()).replace(/^\p{L}/u, c => c.toUpperCase());
+const placeTown = s => { const m = /\(([^)]*)\)\s*$/.exec(s || ""); return m ? placeName(m[1]) : ""; };
+const xRecent = { all: () => { try { return JSON.parse(localStorage.getItem("xuntaRecientes") || "[]"); } catch { return []; } },
+  add(o, d) { const k = `${o.tipo}${o.id}-${d.tipo}${d.id}`; const a = [{ o, d }, ...xRecent.all().filter(x => `${x.o.tipo}${x.o.id}-${x.d.tipo}${x.d.id}` !== k)].slice(0, 6); localStorage.setItem("xuntaRecientes", JSON.stringify(a)); } };
+let xPlan = (() => { try { return JSON.parse(localStorage.getItem("xuntaPlan") || "null"); } catch { return null; } })() || { o: null, d: null, dia: 0 };
+const saveXPlan = () => localStorage.setItem("xuntaPlan", JSON.stringify(xPlan));
+
+async function vInterurbano(sub, a) {
+  if (sub === "viaje") return vXViaje();
+  if (sub === "salidas" && a) return vXSalidas(a);
+  const field = (k, label, icon) => `<div class="xfield" data-k="${k}"><span class="ms">${icon}</span>
+      <input type="text" placeholder="${label}" autocomplete="off" value="${xPlan[k] ? esc(placeName(xPlan[k].nombre)) : ""}" aria-label="${label}">
+      <div class="xsug" hidden></div></div>`;
+  const days = [["Hoy", 0], ["Mañana", 1], [new Date(Date.now() + 2 * 864e5).toLocaleDateString("es", { weekday: "long" }), 2]];
+  const rec = xRecent.all();
+  await render(head("Interurbano", "Autobuses de la Xunta entre concellos de Galicia") + `
+    <div class="xplan">
+      ${field("o", "Desde (concello o parada)", "trip_origin")}
+      <button class="iconbtn xswap" id="xswap" title="Intercambiar" aria-label="Intercambiar origen y destino"><span class="ms">swap_vert</span></button>
+      ${field("d", "Hasta (concello o parada)", "location_on")}
+      <div class="choices xdays">${days.map(([l, n]) => `<button class="choice${xPlan.dia === n ? " on" : ""}" data-dia="${n}">${l[0].toUpperCase() + l.slice(1)}</button>`).join("")}</div>
+      <button class="btn filled xgo" id="xgo"><span class="ms">search</span>Buscar buses</button>
+    </div>
+    ${rec.length ? `<div class="overline"><span class="ms" style="font-size:20px">history</span>Búsquedas recientes</div>
+      ${group(rec.map((r, i) => `<button class="item" data-rec="${i}"><span class="lead"><span class="ms">route</span></span><div class="txt">
+        <div class="title-m">${esc(placeName(r.o.nombre))} → ${esc(placeName(r.d.nombre))}</div><div class="body-m">${r.o.tipo === "municipality" ? "Concello" : "Parada"} → ${r.d.tipo === "municipality" ? "concello" : "parada"}</div></div>
+        <span class="ms" style="color:var(--on-surface-variant)">chevron_right</span></button>`))}` : ""}
+    <p class="body-m tip"><span class="ms" style="font-size:18px;vertical-align:-4px">info</span> Horarios oficiales de la Xunta (Transporte Público de Galicia). Son horarios programados: la Xunta no publica el tiempo real de forma abierta.</p>`);
+  const v = $view;
+  v.querySelectorAll(".xfield").forEach(f => {
+    const k = f.dataset.k, inp = f.querySelector("input"), box = f.querySelector(".xsug");
+    let t = null, seq = 0;
+    inp.addEventListener("input", () => {
+      xPlan[k] = null; clearTimeout(t);
+      const q = inp.value.trim();
+      if (q.length < 2) { box.hidden = true; return; }
+      t = setTimeout(async () => {
+        const my = ++seq;
+        let res = [];
+        try { res = await xapi("/buscar?q=" + encodeURIComponent(q)); } catch (e) { box.innerHTML = `<div class="sug">${esc(e.message)}</div>`; box.hidden = false; return; }
+        if (my !== seq) return;
+        box.innerHTML = res.length ? res.slice(0, 10).map((r, i) => `<button class="sug" data-i="${i}"><span class="ms">${r.tipo === "municipality" ? "location_city" : "signpost"}</span>
+            <span class="t"><b>${esc(placeName(r.nombre))}</b><small>${r.tipo === "municipality" ? "Concello · todas sus paradas" : esc(placeTown(r.nombre))}</small></span></button>`).join("")
+          : `<div class="sug">Sin resultados</div>`;
+        box.hidden = false;
+        box.onclick = e => { const b = e.target.closest("[data-i]"); if (!b) return; const r = res[+b.dataset.i];
+          xPlan[k] = r; saveXPlan(); inp.value = placeName(r.nombre); box.hidden = true; navigator.vibrate?.(6);
+          if (k === "o") v.querySelector('.xfield[data-k="d"] input').focus(); };
+      }, 250);
+    });
+    inp.addEventListener("blur", () => setTimeout(() => box.hidden = true, 200));
+  });
+  document.getElementById("xswap").onclick = () => { [xPlan.o, xPlan.d] = [xPlan.d, xPlan.o]; saveXPlan(); navigator.vibrate?.(6); route(); };
+  v.querySelector(".xdays").onclick = e => { const b = e.target.closest("[data-dia]"); if (!b) return; xPlan.dia = +b.dataset.dia; saveXPlan();
+    v.querySelectorAll(".xdays .choice").forEach(x => x.classList.toggle("on", x === b)); navigator.vibrate?.(6); };
+  document.getElementById("xgo").onclick = () => {
+    if (!xPlan.o || !xPlan.d) { snack("Elige origen y destino de la lista", "edit_location"); return; }
+    xRecent.add(xPlan.o, xPlan.d); location.hash = "#/interurbano/viaje";
+  };
+  v.querySelectorAll("[data-rec]").forEach(b => b.onclick = () => { const r = rec[+b.dataset.rec]; xPlan.o = r.o; xPlan.d = r.d; saveXPlan(); xRecent.add(r.o, r.d); location.hash = "#/interurbano/viaje"; });
+}
+
+async function vXViaje() {
+  const tok = routeToken;
+  if (!xPlan.o || !xPlan.d) { location.hash = "#/interurbano"; return; }
+  showLoading("list");
+  const day = new Date(Date.now() + xPlan.dia * 864e5), f = ymd(day);
+  const res = await xapi(`/viajes?o=${xPlan.o.id}&ot=${xPlan.o.tipo}&d=${xPlan.d.id}&dt=${xPlan.d.tipo}&fecha=${f}`);
+  if (tok !== routeToken) return;
+  const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes();
+  const past = r => xPlan.dia === 0 && hm2min(r.sale) < nowMin;
+  const next = res.findIndex(r => !past(r));
+  const dayTxt = xPlan.dia === 0 ? "hoy" : xPlan.dia === 1 ? "mañana" : day.toLocaleDateString("es", { weekday: "long", day: "numeric", month: "long" });
+  await render(head(`${esc(placeName(xPlan.o.nombre))} → ${esc(placeName(xPlan.d.nombre))}`, `${res.length} bus${res.length === 1 ? "" : "es"} ${dayTxt}`,
+      `<a class="iconbtn" href="#/interurbano" title="Cambiar búsqueda"><span class="ms">edit</span></a>`) +
+    (res.length ? `<div class="group xres">${res.map((r, i) => `<div class="item xtrip${past(r) ? " past" : ""}${i === next ? " next" : ""}" style="--i:${Math.min(i, 12)}" id="${i === next ? "xnext" : ""}">
+        <div class="xt"><b>${esc(r.sale)}</b><span class="ms">arrow_forward</span><b>${esc(r.llega || "")}</b><small>${r.llega ? durTxt(r.sale, r.llega) : ""}</small></div>
+        <div class="title-m">${esc(r.linea)}</div>
+        <div class="body-m">${esc(r.desde)} → ${esc(r.hasta)} · ${esc(r.operador)}</div>
+        <div class="xtags">${r.frecuencia ? `<span>${esc(r.frecuencia)}</span>` : ""}${r.demanda ? `<span class="warn">Parada a demanda</span>` : ""}${r.escolar ? `<span>Transporte escolar</span>` : ""}${i === next ? `<span class="nx">Próximo</span>` : ""}</div>
+        ${r.avisos ? `<div class="body-m xwarn"><span class="ms" style="font-size:16px;vertical-align:-3px">warning</span> ${esc(typeof r.avisos === "string" ? r.avisos : JSON.stringify(r.avisos))}</div>` : ""}
+        ${r.desdeId ? `<a class="btn tonal sm" href="#/interurbano/salidas/${r.desdeId}"><span class="ms">departure_board</span>Salidas desde ${esc(r.desde)}</a>` : ""}
+      </div>`).join("")}</div>`
+      : state("event_busy", `No hay buses ${dayTxt} entre estos sitios. Prueba con otro día o con el concello en vez de la parada.`)));
+  const n = document.getElementById("xnext"); if (n && next > 1) setTimeout(() => n.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" }), 350);
+}
+
+async function vXSalidas(id) {
+  const tok = routeToken;
+  showLoading("list");
+  const now = new Date();
+  const load = async () => {
+    const r = await xapi(`/salidas?parada=${encodeURIComponent(id)}&fecha=${ymd(now)}&desde=${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`);
+    if (tok !== routeToken) return;
+    await render(head(esc(placeName(r.parada || "Parada")), `Próximas salidas de autobuses interurbanos${placeTown(r.parada) ? " · " + esc(placeTown(r.parada)) : ""}`) +
+      group((r.resultados || []).map(x => `<div class="item xtrip"><div class="xt"><b>${esc(x.hora)}</b><span class="ms">arrow_forward</span><b>${esc(x.destino)}</b>${x.llega ? `<small>llega ${esc(x.llega)}</small>` : ""}</div>
+        <div class="title-m">${esc(x.linea)}</div><div class="body-m">${esc(x.operador)}${x.destinoConcello ? " · " + esc(x.destinoConcello) : ""}</div>
+        <div class="xtags">${x.frecuencia ? `<span>${esc(x.frecuencia)}</span>` : ""}${x.demanda ? `<span class="warn">Parada a demanda</span>` : ""}${x.escolar ? `<span>Transporte escolar</span>` : ""}</div></div>`),
+        "departure_board", "No quedan salidas hoy desde esta parada."));
+  };
+  await load();
+}
+
 async function vLineas() {
   const tok = routeToken;
   showLoading("grid");
   const ls = await getLineas();
   if (tok !== routeToken) return;
   render(head("Líneas", `${ls.length} líneas urbanas · toca una para ver su recorrido`) +
-    `<div class="shapes">${ls.map((l, i) => `<a class="shape" href="#/linea/${l.id}" style="${lineVars(l)};--i:${i};--s:var(--shape-${TILE_SHAPES[i % TILE_SHAPES.length]})" title="${esc(l.nombre)}">${esc(l.sinoptico)}</a>`).join("")}</div>
+    `<a class="intercard" href="#/interurbano"><span class="ic"><span class="ms">airport_shuttle</span></span>
+       <span class="t"><b>Autobuses interurbanos</b><small>Entre concellos de toda Galicia · Xunta</small></span><span class="ms">chevron_right</span></a>
+     <div class="shapes">${ls.map((l, i) => `<a class="shape" href="#/linea/${l.id}" style="${lineVars(l)};--i:${i};--s:var(--shape-${TILE_SHAPES[i % TILE_SHAPES.length]})" title="${esc(l.nombre)}">${esc(l.sinoptico)}</a>`).join("")}</div>
      <div class="overline"><span class="ms" style="font-size:20px">list</span>Todas las líneas</div>` +
     group(ls.map(l => `<a class="item" href="#/linea/${l.id}">${badge(l, "m")}<div class="txt"><div class="title-m">${esc(l.nombre)}</div>
        <div class="body-m">${esc(l.empresa || "")}${l.incidencias ? ` · <span style="color:var(--error);font-weight:700">${l.incidencias} aviso${l.incidencias > 1 ? "s" : ""}</span>` : ""}</div></div>
@@ -2678,7 +2830,7 @@ async function route() {
   // modo simple: sin mapa (se cambia por la lista de paradas cercanas)
   if (settings.simple && r === "mapa") { history.replaceState(null, "", "#/cerca"); return route(); }
   const myTok = routeToken;
-  let tab = { parada: "inicio", buscar: "inicio", cerca: "mapa", mapa: "mapa", lineas: "lineas", linea: "lineas", avisos: "avisos" }[r] || "inicio";
+  let tab = { parada: "inicio", buscar: "inicio", cerca: "mapa", mapa: "mapa", lineas: "lineas", linea: "lineas", interurbano: "lineas", avisos: "avisos" }[r] || "inicio";
   if (settings.simple && tab === "mapa") tab = "inicio";   // en modo simple no hay pestaña de mapa
   document.querySelectorAll(".navbar a").forEach(x => x.classList.toggle("on", x.dataset.tab === tab));
   moveNavPill();
@@ -2696,6 +2848,7 @@ async function route() {
       else await vMapa();
     }
     else if (r === "lineas") await vLineas();
+    else if (r === "interurbano") await vInterurbano(a, b);
     else if (r === "linea" && a) await vLinea(a);
     else if (r === "avisos") await vAvisos();
     else if (r === "ajustes") await vAjustes();
