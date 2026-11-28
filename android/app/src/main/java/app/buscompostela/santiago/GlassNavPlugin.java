@@ -286,8 +286,23 @@ public class GlassNavPlugin extends Plugin {
     @PluginMethod
     public void setLens(PluginCall call) {
         readLens(call);
-        getActivity().runOnUiThread(() -> { if (overlay != null) applyShader(); call.resolve(); });
+        getActivity().runOnUiThread(() -> {
+            if (overlay != null) {
+                applyShader();
+                // vista previa: la lente solo refracta con la píldora levantada, así que se levanta un momento
+                if (!dragging) {
+                    animateLift(1f, 160);
+                    if (bar != null) {
+                        bar.removeCallbacks(dropPreview);
+                        bar.postDelayed(dropPreview, 1100);
+                    }
+                }
+            }
+            call.resolve();
+        });
     }
+
+    private final Runnable dropPreview = () -> { if (!dragging) animateLift(0f, 360); };
 
     /** height/amount en dp, depth 0-1, chroma 0-1, tint 0-1 (los que falten se quedan como están). */
     private void readLens(PluginCall call) {
