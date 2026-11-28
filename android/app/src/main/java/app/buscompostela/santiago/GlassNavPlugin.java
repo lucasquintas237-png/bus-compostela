@@ -125,8 +125,12 @@ public class GlassNavPlugin extends Plugin {
         "    lc.rgb = mix(lc.rgb, tint2, dark > 0.5 ? 0.20 - 0.08 * lift : 0.34 - 0.14 * lift);\n" +
         // iconos: se doblan en la banda del canto, pero el tirón es 0 justo en el borde (máximo a mitad de banda):
         // así lo que entra se ve desde que toca el canto y se va curvando, en vez de quedar tapado
+        // ampliación que va de 1/mag en el centro a 1 en el canto: todo lo que está bajo la píldora se ve,
+        // y un icono que entra va creciendo y curvándose de forma continua (sin franja tapada ni ojo de pez)
+        "    float rn = clamp(length(q / phs), 0.0, 1.0);\n" +
+        "    float sc = mix(1.0 / mag, 1.0, smoothstep(0.0, 1.0, rn));\n" +
         "    float bend = 4.0 * prof * (1.0 - prof);\n" +
-        "    float2 ip = pc + q / mag - pdir * bend * (12.0 + 22.0 * lift);\n" +
+        "    float2 ip = pc + q * sc - pdir * bend * (3.0 + 5.0 * lift);\n" +
         "    float inBar = step(bar.x, ip.x) * step(ip.x, bar.z) * step(bar.y, ip.y) * step(ip.y, bar.w);\n" +
         "    half4 ic2 = icons.eval(ip - bar.xy) * half(inBar);\n" +  // iconos de debajo, ampliados por la lente
         "    ic2.rgb = mix(ic2.rgb, accent * ic2.a, 0.95);\n" +            // iconos y textos bajo la píldora → color de acento
