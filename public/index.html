@@ -34,7 +34,7 @@
   } catch (e) {}
 })();
 </script>
-<title>Bus Galicia</title>
+<title>Bus Compostela</title>
 <!-- Fuentes incluidas en la app (sin esperar a la red al arrancar) -->
 <link rel="preload" href="fonts/material-symbols-rounded.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/roboto-flex-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -991,20 +991,21 @@ const saveSettings = () => localStorage.setItem("ajustes", JSON.stringify(settin
    ===================================================================== */
 const CITIES = {
   santiago: { name: "Santiago", full: "Santiago de Compostela", op: "TUSSA", center: [42.8782, -8.5448], incid: "Incidencias de TUSSA",
-    footer: "App no oficial · Santiago: datos en tiempo real de la API de MáisBus (TUSSA) · mapa © OpenStreetMap" },
+    footer: "Web no oficial · datos en tiempo real de la API de MáisBus (TUSSA) · mapa © OpenStreetMap" },
   vigo: { name: "Vigo", full: "Vigo", op: "Vitrasa", center: [42.2328, -8.7226], incid: "Avisos del Concello: cortes y desvíos",
     footer: `App no oficial · Vigo: Fuente de los datos: <a href="https://datos.vigo.org" target="_blank" rel="noopener">Ayuntamiento de Vigo</a> (CC BY 4.0) · mapa © OpenStreetMap` },
   coruna: { name: "A Coruña", full: "A Coruña", op: "Tranvías", center: [43.3623, -8.4115], incid: "Avisos",
     footer: "App no oficial · A Coruña: tiempos de iTranvías (Cía. de Tranvías de La Coruña) · mapa © OpenStreetMap" },
 };
-const cityId = () => CITIES[settings.city] ? settings.city : "santiago";
+const SOLO_SANTIAGO = true;   // la app es solo de Santiago (el Worker sigue sirviendo Vigo y A Coruña)
+const cityId = () => SOLO_SANTIAGO ? "santiago" : (CITIES[settings.city] ? settings.city : "santiago");
 const cityCfg = () => CITIES[cityId()];
 const SK = k => cityId() === "santiago" ? k : `${k}:${cityId()}`;      // clave de localStorage por ciudad
 const absBase = () => `${WORKER_URL}/${cityId()}`;                     // para el lado nativo (avisos, widget)
 function applyCity() {
   WORKER = ORIGIN + "/" + cityId();
   const f = document.getElementById("footer"); if (f) f.innerHTML = cityCfg().footer;
-  const q = document.getElementById("q"); if (q) q.placeholder = `Buscar en ${cityCfg().name}`;
+  const q = document.getElementById("q"); if (q) q.placeholder = SOLO_SANTIAGO ? "Buscar parada o número" : `Buscar en ${cityCfg().name}`;
 }
 function setCity(c, fromSettings) {
   if (!CITIES[c]) return;
@@ -1016,7 +1017,7 @@ function setCity(c, fromSettings) {
   snack(`Ciudad: ${cityCfg().full}`, "location_city");
   if (fromSettings) route(); else if (location.hash === "#/" || !location.hash) route(); else location.hash = "#/";
 }
-const cityChip = () => `<button class="citychip" data-citypick><span class="ms">location_city</span>${cityCfg().name}<span class="ms">expand_more</span></button>`;
+const cityChip = () => SOLO_SANTIAGO ? "" : `<button class="citychip" data-citypick><span class="ms">location_city</span>${cityCfg().name}<span class="ms">expand_more</span></button>`;
 function openCitySheet() {
   sheetStop = null; clearInterval(sheetTimer);
   $sb.innerHTML = `<div class="shead"><span class="lead"><span class="ms">location_city</span></span>
@@ -2600,7 +2601,7 @@ async function vAjustes() {
     : "Permitidas";
 
   await render(`
-    ${head("Ajustes", "Personaliza Bus Galicia")}
+    ${head("Ajustes", "Personaliza Bus Compostela")}
     <div class="overline"><span class="ms" style="font-size:20px">palette</span>Apariencia</div>
     <div class="setgroup">
       ${row("accessibility_new", "Modo simple", "Letra más grande, sin animaciones y solo lo básico: tus paradas, líneas y avisos", sw("simple", settings.simple))}
@@ -2619,7 +2620,7 @@ async function vAjustes() {
 
     <div class="overline"><span class="ms" style="font-size:20px">directions_bus</span>Datos de los buses</div>
     <div class="setgroup">
-      ${row("location_city", "Ciudad", "Tus favoritas y avisos se guardan por separado en cada ciudad", seg("city", Object.entries(CITIES).map(([k, c]) => [k, c.name])), true)}
+      ${SOLO_SANTIAGO ? "" : row("location_city", "Ciudad", "Tus favoritas y avisos se guardan por separado en cada ciudad", seg("city", Object.entries(CITIES).map(([k, c]) => [k, c.name])), true)}
       ${cityId() === "coruna" ? "" : row("translate", "Idioma de líneas y avisos", cityId() === "vigo" ? "Avisos del Concello de Vigo" : "Textos que da TUSSA: nombres de líneas, horarios e incidencias", seg("lang", cityId() === "vigo" ? [["es", "Español"], ["gl", "Galego"]] : [["es", "Español"], ["gl", "Galego"], ["en", "English"]]), true)}
       ${row("update", "Actualizar tiempos cada", "Más a menudo gasta algo más de datos y batería", chips("refresh", [15, 30, 60], " s"), true)}
       ${row("home", "Abrir la app en", null, seg("start", [["inicio", "Favoritas", "star"], ["mapa", "Mapa", "map"], ["cerca", "Cerca", "near_me"]]), true)}
@@ -2628,7 +2629,7 @@ async function vAjustes() {
     ${IN_APP ? `<div class="overline"><span class="ms" style="font-size:20px">notifications</span>Avisos de llegada</div>
     <div class="setgroup">
       ${row("timer", "Avisar por defecto a", "Lo que aparece marcado al crear un aviso", chips("alertDefault", [1, 2, 3, 5, 7, 10], " min"), true)}
-      ${row("campaign", "Desvíos de tus líneas", "Te avisa cuando se publique un desvío u obra en las líneas de tus paradas favoritas (Santiago y Vigo)", sw("watch", settings.watch))}
+      ${row("campaign", "Desvíos de tus líneas", "Te avisa cuando se publique un desvío u obra en las líneas de tus paradas favoritas ", sw("watch", settings.watch))}
       ${action("notifications_active", "Notificaciones", notifSub, "a-notif")}
     </div>
     <div class="overline"><span class="ms" style="font-size:20px">widgets</span>En tu móvil</div>
@@ -2650,9 +2651,9 @@ async function vAjustes() {
     <div class="setgroup">
       <div class="setrow about">
         <span class="lead logo"><span class="ms fill">directions_bus</span></span>
-        <div class="txt"><div class="title-m">Bus Galicia ${info ? "v" + esc(info.version) : ""}</div>
-          <div class="body-m">App no oficial, sin relación con TUSSA, Vitrasa, Tranvías de A Coruña ni con los concellos.<br>
-          Santiago: API de MáisBus (TUSSA) · Vigo: Fuente de los datos: <a href="https://datos.vigo.org" target="_blank" rel="noopener">Ayuntamiento de Vigo</a> (CC BY 4.0) · A Coruña: iTranvías (Cía. de Tranvías de La Coruña) · Mapa © colaboradores de OpenStreetMap ·
+        <div class="txt"><div class="title-m">Bus Compostela ${info ? "v" + esc(info.version) : ""}</div>
+          <div class="body-m">App no oficial, sin relación con TUSSA ni con el Concello de Santiago.<br>
+          Tiempos: API de MáisBus (TUSSA) a través de nuestro propio servidor · Interurbanos: Transporte Público de Galicia (Xunta) · Mapa © colaboradores de OpenStreetMap ·
           Rutas a pie: OSRM (FOSSGIS)${info ? ` · Android ${esc(info.android)}` : ""}</div></div>
       </div>
     </div>`);
@@ -2856,6 +2857,7 @@ async function route() {
   if (map) { try { map.stop(); map.off(); map.remove(); } catch {} map = null; }
   document.body.classList.remove("mapmode");
   // primera vez: elegir ciudad (quien ya tenía favoritas de Santiago sigue en Santiago)
+  if (!settings.city && SOLO_SANTIAGO) { settings.city = "santiago"; saveSettings(); }
   if (!settings.city) {
     if (localStorage.getItem("favParadas")) { settings.city = "santiago"; saveSettings(); applyCity(); }
     else { document.body.classList.remove("mapmode"); window.scrollTo(0, 0); return cityChooser(); }

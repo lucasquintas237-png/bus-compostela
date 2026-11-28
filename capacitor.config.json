@@ -1,6 +1,6 @@
 {
   "appId": "app.buscompostela.santiago",
-  "appName": "Bus Galicia",
+  "appName": "Bus Compostela",
   "webDir": "public",
   "android": {
     "allowMixedContent": false

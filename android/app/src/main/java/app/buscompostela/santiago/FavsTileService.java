@@ -27,7 +27,7 @@ public class FavsTileService extends TileService {
         super.onStartListening();
         JSONObject fav = firstFav();
         if (fav == null) {
-            paint("Bus Galicia", "Sin favoritas", Tile.STATE_INACTIVE);
+            paint("Bus Compostela", "Sin favoritas", Tile.STATE_INACTIVE);
             return;
         }
         String name = fav.optString("nombre", "Parada " + fav.optInt("id"));
