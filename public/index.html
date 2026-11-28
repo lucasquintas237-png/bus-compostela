@@ -997,13 +997,33 @@ function cityChooser() {
 }
 
 /* A Coruña: iTranvías limita las IP de Cloudflare, así que en la app el tiempo real se pide desde el móvil (HTTP nativo) */
+/* iTranvías corta si le llegan varias peticiones a la vez: se hacen de una en una (con una pausa corta),
+   se reintenta una vez y cada parada se guarda 15 s */
+const itrCache = new Map();
+let itrQueue = Promise.resolve();
+function itrStop(stopId) {
+  const hit = itrCache.get(stopId);
+  if (hit && Date.now() - hit.t < 15000) return Promise.resolve(hit.j);
+  const job = itrQueue.then(async () => {
+    const H = window.Capacitor.Plugins.CapacitorHttp;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt) await sleep(1200);
+      try {
+        const r = await H.get({ url: "https://itranvias.com/queryitr_v3.php", params: { func: "0", dato: String(stopId) }, headers: { Accept: "application/json" } });
+        let j = r && r.data;
+        if (typeof j === "string") j = JSON.parse(j);
+        if (j && j.resultado === "OK") { itrCache.set(stopId, { t: Date.now(), j }); return j; }
+      } catch {}
+    }
+    throw new Error("iTranvías no respondió. Prueba de nuevo en un momento.");
+  });
+  itrQueue = job.catch(() => {}).then(() => sleep(350));
+  return job;
+}
 async function corunaLive(stopId, lineId) {
   const H = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp;
   if (!H) return null;
-  const r = await H.get({ url: "https://itranvias.com/queryitr_v3.php", params: { func: "0", dato: String(stopId) }, headers: { Accept: "application/json" } });
-  let j = r && r.data;
-  if (typeof j === "string") j = JSON.parse(j);
-  if (!j || j.resultado !== "OK") throw new Error("iTranvías no respondió. Prueba de nuevo en un momento.");
+  const j = await itrStop(String(stopId));
   const [stops, lines] = await Promise.all([getAllStops(), getLineas()]);
   const s = stops.find(x => x.id == stopId);
   if (!s) throw Object.assign(new Error("Esa parada o línea no existe."), { final: true });
