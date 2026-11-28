@@ -64,7 +64,8 @@ public class GlassNavPlugin extends Plugin {
         "uniform float4 pill;\n" +      // rectángulo de la píldora/lente
         "uniform float lift;\n" +       // 0 = en reposo, 1 = levantada (pulsada o arrastrando)
         "uniform half3 accent;\n" +     // color de acento del tema (azul): lo que tapa la píldora se tiñe de él
-        "uniform float2 lensK;\n" +     // lente de Kyant0 (LiquidBottomTabs): x = refractionHeight (10dp), y = refractionAmount (14dp)
+        "uniform float2 lensK;\n" +
+        "uniform float4 lensP;\n" +    // x = depthEffect (0-1), y = aberración cromática (0-1), z = tinte del cristal (0-1, 0.5 = por defecto)     // lente de Kyant0 (LiquidBottomTabs): x = refractionHeight (10dp), y = refractionAmount (14dp)
         "float sdRound(float2 p, float2 c, float2 hs, float r) {\n" +
         "  float2 q = abs(p - c) - (hs - r);\n" +
         "  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n" +
@@ -112,7 +113,7 @@ public class GlassNavPlugin extends Plugin {
         "    col.r = mix(col.r, rr, half(bend));\n" +
         "    col.b = mix(col.b, bb, half(bend));\n" +
         "    half3 tint = dark > 0.5 ? half3(0.06, 0.08, 0.07) : half3(1.0, 1.0, 1.0);\n" +
-        "    col.rgb = mix(col.rgb, tint, dark > 0.5 ? 0.30 : 0.24);\n" +
+        "    col.rgb = mix(col.rgb, tint, (dark > 0.5 ? 0.30 : 0.24) * lensP.z * 2.0);\n" +
         "    float edge = 1.0 - smoothstep(0.0, 3.0, -db);\n" +
         "    float light = clamp(dot(dir, normalize(float2(-0.5, -1.0))), 0.0, 1.0);\n" +
         "    col.rgb += half3(edge * (0.18 + 0.55 * light * light));\n" +
@@ -139,7 +140,7 @@ public class GlassNavPlugin extends Plugin {
         "    if (refrH > 0.5 && -sd < refrH) {\n" +
         "      d = circleMap(1.0 - -sd / refrH) * refrA;\n" +
         "      float gradRadius = min(rr * 1.5, min(phs.x, phs.y));\n" +
-        "      grad = normalize(gradSdRoundedRect(cc, phs, gradRadius));\n" +
+        "      grad = normalize(gradSdRoundedRect(cc, phs, gradRadius) + lensP.x * normalize(cc + float2(0.0001)));\n" +
         "      rc = p + d * grad;\n" +
         "    }\n" +
         "    float2 pdir = normalize(cc / phs + float2(0.0001));\n" +
@@ -149,7 +150,7 @@ public class GlassNavPlugin extends Plugin {
         "        lc += content.eval(p + float2(float(i), float(j)) * 2.0); } }\n" +
         "      lc /= 9.0;\n" +
         "    } else {\n" +                                                // dispersión de 7 tonos (RefractionWithDispersion)
-        "      float dispersionIntensity = (cc.x * cc.y) / (phs.x * phs.y);\n" +
+        "      float dispersionIntensity = lensP.y * (cc.x * cc.y) / (phs.x * phs.y);\n" +
         "      float2 dc = d * grad * dispersionIntensity;\n" +
         "      half4 red = content.eval(rc + dc);\n" +
         "      lc.r += red.r / 3.5; lc.a += red.a / 7.0;\n" +
@@ -167,7 +168,7 @@ public class GlassNavPlugin extends Plugin {
         "      lc.r += purple.r / 7.0; lc.b += purple.b / 3.0; lc.a += purple.a / 7.0;\n" +
         "    }\n" +
         "    half3 tint2 = dark > 0.5 ? half3(0.20, 0.23, 0.22) : half3(1.0, 1.0, 1.0);\n" +
-        "    lc.rgb = mix(lc.rgb, tint2, dark > 0.5 ? 0.20 - 0.08 * lift : 0.34 - 0.14 * lift);\n" +
+        "    lc.rgb = mix(lc.rgb, tint2, (dark > 0.5 ? 0.20 - 0.08 * lift : 0.34 - 0.14 * lift) * lensP.z * 2.0);\n" +
         // iconos: la misma lente, y cada icono escala de 1 a 1,2 alrededor de su propio centro al pulsar (como Kyant0)
         "    float tabW = (bar.z - bar.x) * 0.25;\n" +
         // solo la componente horizontal: en vertical el canto de abajo (píldora aplastada) recogía el texto otra vez
@@ -206,6 +207,8 @@ public class GlassNavPlugin extends Plugin {
     private RuntimeShader shader;
     private Bitmap iconsBmp, badgeBmp;
     private float pillX = -1, pillTargetX = 0, lift = 0, pillVel = 0;
+    // ajustes de la lente (valores por defecto = LiquidBottomTabs de Kyant0)
+    private float lensH = 10f, lensA = 14f, lensDepth = 0f, lensChroma = 1f, lensTint = 0.5f;
     private Integer accentColor = null;   // primario del tema web (p. ej. el azul de Material You)
     private ValueAnimator settle, liftAnim;
 
@@ -234,6 +237,7 @@ public class GlassNavPlugin extends Plugin {
         dark = Boolean.TRUE.equals(call.getBoolean("dark", dark));
         badgeCount = call.getInt("badge", badgeCount);
         readAccent(call);
+        readLens(call);
         getActivity().runOnUiThread(() -> {
             if (overlay == null) build();
             styleItems();
@@ -269,6 +273,22 @@ public class GlassNavPlugin extends Plugin {
     public void setBadge(PluginCall call) {
         badgeCount = call.getInt("count", 0);
         getActivity().runOnUiThread(() -> { if (overlay != null) { styleItems(); renderIcons(); applyShader(); } call.resolve(); });
+    }
+
+    @PluginMethod
+    public void setLens(PluginCall call) {
+        readLens(call);
+        getActivity().runOnUiThread(() -> { if (overlay != null) applyShader(); call.resolve(); });
+    }
+
+    /** height/amount en dp, depth 0-1, chroma 0-1, tint 0-1 (los que falten se quedan como están). */
+    private void readLens(PluginCall call) {
+        Float h = call.getFloat("height"), a = call.getFloat("amount"), d = call.getFloat("depth"), c = call.getFloat("chroma"), ti = call.getFloat("tint");
+        if (h != null) lensH = Math.max(0f, Math.min(40f, h));
+        if (a != null) lensA = Math.max(0f, Math.min(48f, a));
+        if (d != null) lensDepth = Math.max(0f, Math.min(1f, d));
+        if (c != null) lensChroma = Math.max(0f, Math.min(1f, c));
+        if (ti != null) lensTint = Math.max(0f, Math.min(1f, ti));
     }
 
     @PluginMethod
@@ -514,7 +534,8 @@ public class GlassNavPlugin extends Plugin {
             float squash = Math.max(-0.2f, Math.min(0.2f, Math.abs(pillVel) / dp(6) * 0.2f)) * lift;
             float pw = (itemW - dp(8)) * scale * (1f + squash);
             float ph = (bh - dp(12)) * scale * (1f - squash);
-            shader.setFloatUniform("lensK", dp(10), dp(14));   // refractionHeight 10dp · refractionAmount 14dp (LiquidBottomTabs)
+            shader.setFloatUniform("lensK", dp(lensH), dp(lensA));   // refractionHeight · refractionAmount (dp)
+            shader.setFloatUniform("lensP", lensDepth, lensChroma, lensTint, 0f);
             float px = (pillX < 0 ? itemW / 2f : pillX);
             shader.setFloatUniform("bar", l, t, l + bw, t + bh);
             shader.setFloatUniform("radius", bh / 2f);

@@ -517,6 +517,13 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
 .schrow{display:flex;align-items:center;gap:14px}
 .schrow .txt{flex:1;min-width:0}
 .tip{margin:4px 6px 0;padding:12px 14px;border-radius:var(--r-l);background:var(--sc);color:var(--on-surface-variant)}
+/* ajustes de la lente */
+.lensctl{display:flex;flex-direction:column;gap:10px;width:100%}
+.lensrow{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 10px;font-size:14px;font-weight:600}
+.lensrow b{font-variant-numeric:tabular-nums;color:var(--primary)}
+.lensrow .range{grid-column:1 / -1}
+.lensctl .btn{align-self:flex-start}
+.range{width:100%;height:28px;accent-color:var(--primary);background:transparent}
 /* ciudad */
 .citychip{display:inline-flex;align-items:center;gap:4px;margin:0 8px 2px 0;padding:3px 8px 3px 6px;border-radius:var(--r-full);border:0;font:inherit;
   font-size:13px;font-weight:700;background:var(--primary-container);color:var(--on-primary-container);vertical-align:1px;transition:transform var(--d-f) var(--ease-f)}
@@ -970,7 +977,11 @@ async function syncWatch() {
 /* =====================================================================
    ajustes (se guardan en localStorage "ajustes")
    ===================================================================== */
-const DEFAULTS = { theme: "system", dynamic: false, motion: "system", lang: "es", refresh: 30, start: "inicio", alertDefault: 5, navStyle: "material", watch: false, simple: false };
+const DEFAULTS = { theme: "system", dynamic: false, motion: "system", lang: "es", refresh: 30, start: "inicio", alertDefault: 5, navStyle: "material", watch: false, simple: false,
+  // lente Liquid Glass (por defecto, los de LiquidBottomTabs de Kyant0)
+  glassA: 14, glassH: 10, glassDepth: 0, glassChroma: true, glassTint: 50 };
+const LENS_DEFAULTS = { glassA: 14, glassH: 10, glassDepth: 0, glassChroma: true, glassTint: 50 };
+const lensParams = () => ({ amount: +settings.glassA, height: +settings.glassH, depth: settings.glassDepth / 100, chroma: settings.glassChroma ? 1 : 0, tint: settings.glassTint / 100 });
 const settings = Object.assign({}, DEFAULTS, (() => { try { return JSON.parse(localStorage.getItem("ajustes") || "{}"); } catch { return {}; } })());
 const saveSettings = () => localStorage.setItem("ajustes", JSON.stringify(settings));
 
@@ -2573,6 +2584,8 @@ async function vAjustes() {
   const chips = (key, vals, unit) => `<div class="choices" data-key="${key}">${vals.map(v =>
     `<button class="choice${settings[key] == v ? " on" : ""}" data-v="${v}">${v}${unit}</button>`).join("")}</div>`;
   const sw = (key, on, disabled) => `<button class="switch${on ? " on" : ""}" role="switch" aria-checked="${on}" data-key="${key}"${disabled ? " disabled" : ""}><span class="thumb"><span class="ms">${on ? "check" : "close"}</span></span></button>`;
+  const lensSlider = (k, label, min, max, unit) => `<label class="lensrow"><span>${label}</span><b id="v-${k}">${settings[k]}${unit}</b>
+      <input type="range" class="range" data-lens="${k}" data-unit="${unit}" min="${min}" max="${max}" step="1" value="${settings[k]}" aria-label="${label}"></label>`;
   const row = (icon, title, sub, control, block) => `<div class="setrow${block ? " block" : ""}">
       <span class="lead"><span class="ms">${icon}</span></span>
       <div class="txt"><div class="title-m">${title}</div>${sub ? `<div class="body-m">${sub}</div>` : ""}</div>
@@ -2595,6 +2608,13 @@ async function vAjustes() {
       ${row("format_color_fill", "Colores de tu fondo", colors.supported ? "Material You: la app usa los colores de tu fondo de pantalla" : (IN_APP ? "Necesita Android 12 o posterior" : "Solo en la app de Android"), sw("dynamic", settings.dynamic && colors.supported, !colors.supported))}
       ${row("animation", "Animaciones", null, seg("motion", [["system", "Sistema"], ["full", "Normales"], ["reduced", "Reducidas"]]), true)}
       ${glassOk ? row("water_drop", "Barra de navegación", "Liquid Glass: cristal líquido con shader AGSL (refracción real del contenido)", seg("navStyle", [["material", "Material", "view_agenda"], ["glass", "Liquid Glass", "water_drop"]]), true) : ""}
+      ${glassOk && settings.navStyle === "glass" ? row("tune", "Ajustes del cristal", "Los parámetros de la lente de Kyant0 (Liquid Glass para Android). Pulsa y arrastra la píldora para verlos", `<div class="lensctl">
+          ${lensSlider("glassA", "Refracción", 0, 40, " dp")}
+          ${lensSlider("glassH", "Grosor del borde", 2, 30, " dp")}
+          ${lensSlider("glassDepth", "Profundidad", 0, 100, " %")}
+          ${lensSlider("glassTint", "Tinte del cristal", 0, 100, " %")}
+          <div class="lensrow"><span>Aberración cromática</span>${sw("glassChroma", settings.glassChroma)}</div>
+          <button class="btn tonal sm" id="lensreset"><span class="ms">restart_alt</span>Valores de Kyant0</button></div>`, true) : ""}
     </div>
 
     <div class="overline"><span class="ms" style="font-size:20px">directions_bus</span>Datos de los buses</div>
@@ -2646,7 +2666,7 @@ async function vAjustes() {
     navigator.vibrate?.(6);
     if (key === "theme") applyTheme();
     if (key === "motion") applyMotion();
-    if (key === "navStyle") { applyNavStyle(); snack(settings.navStyle === "glass" ? "Barra Liquid Glass activada" : "Barra Material activada", "water_drop"); }
+    if (key === "navStyle") { applyNavStyle(); snack(settings.navStyle === "glass" ? "Barra Liquid Glass activada" : "Barra Material activada", "water_drop"); setTimeout(() => route(), 350); }
     if (key === "city") { setCity(settings.city, true); return; }
     if (key === "lang") { lineasCache = null; if (settings.watch) syncWatch().catch(() => {}); snack(settings.lang === "gl" ? "Textos en galego" : settings.lang === "en" ? "Texts in English" : "Textos en español", "translate"); }
     if (key === "start") snack("La próxima vez se abrirá en " + b.lastElementChild.textContent, "home");
@@ -2668,6 +2688,20 @@ async function vAjustes() {
     navigator.vibrate?.(8);
     await applyDynamic();
   });
+  // ajustes de la lente Liquid Glass
+  v.querySelectorAll("[data-lens]").forEach(i => i.addEventListener("input", () => {
+    const k = i.dataset.lens; settings[k] = +i.value; saveSettings();
+    document.getElementById("v-" + k).textContent = i.value + i.dataset.unit;
+    GlassNav?.setLens(lensParams()).catch(() => {});
+  }));
+  v.querySelector('.switch[data-key="glassChroma"]')?.addEventListener("click", e => {
+    const b = e.currentTarget; settings.glassChroma = !settings.glassChroma; saveSettings();
+    b.classList.toggle("on", settings.glassChroma); b.setAttribute("aria-checked", settings.glassChroma);
+    b.querySelector(".ms").textContent = settings.glassChroma ? "check" : "close";
+    navigator.vibrate?.(8); GlassNav?.setLens(lensParams()).catch(() => {});
+  });
+  const lr = document.getElementById("lensreset");
+  if (lr) lr.onclick = () => { Object.assign(settings, LENS_DEFAULTS); saveSettings(); GlassNav?.setLens(lensParams()).catch(() => {}); snack("Cristal con los valores de Kyant0", "restart_alt"); route(); };
   // modo simple
   v.querySelector('.switch[data-key="simple"]')?.addEventListener("click", e => {
     const b = e.currentTarget;
@@ -2903,7 +2937,7 @@ async function applyNavStyle() {
   const want = settings.navStyle === "glass" && !settings.simple && !!GlassNav;   // el modo simple usa la barra normal (3 pestañas)
   if (want) {
     try {
-      const r = await GlassNav.enable({ active: currentTab, badge: avisosCount, dark: document.documentElement.dataset.theme === "dark", accent: primaryHex() });
+      const r = await GlassNav.enable({ active: currentTab, badge: avisosCount, dark: document.documentElement.dataset.theme === "dark", accent: primaryHex(), ...lensParams() });
       glassH = r && r.height ? r.height : 88;
       document.body.classList.add("glassnav");
     } catch { document.body.classList.remove("glassnav"); }
