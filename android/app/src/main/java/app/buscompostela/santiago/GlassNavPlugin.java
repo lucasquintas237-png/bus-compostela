@@ -65,7 +65,8 @@ public class GlassNavPlugin extends Plugin {
         "uniform float lift;\n" +       // 0 = en reposo, 1 = levantada (pulsada o arrastrando)
         "uniform half3 accent;\n" +     // color de acento del tema (azul): lo que tapa la píldora se tiñe de él
         "uniform float2 lensK;\n" +
-        "uniform float4 lensP;\n" +    // x = depthEffect (0-1), y = aberración cromática (0-1), z = tinte del cristal (0-1, 0.5 = por defecto)     // lente de Kyant0 (LiquidBottomTabs): x = refractionHeight (10dp), y = refractionAmount (14dp)
+        "uniform float4 lensP;\n" +
+        "uniform float2 barK;\n" +      // lente de la barra: x = refractionHeight, y = refractionAmount (px)    // x = depthEffect (0-1), y = aberración cromática (0-1), z = tinte del cristal (0-1, 0.5 = por defecto)     // lente de Kyant0 (LiquidBottomTabs): x = refractionHeight (10dp), y = refractionAmount (14dp)
         "float sdRound(float2 p, float2 c, float2 hs, float r) {\n" +
         "  float2 q = abs(p - c) - (hs - r);\n" +
         "  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n" +
@@ -99,19 +100,26 @@ public class GlassNavPlugin extends Plugin {
         "  half4 outc = base;\n" +
         // ---------- cristal de la barra ----------
         "  if (db < 1.5) {\n" +
-        "    float rim = clamp(1.0 + db / 26.0, 0.0, 1.0);\n" +
-        "    float bend = rim * rim * rim;\n" +
         "    float2 n = (p - bc) / max(bhs, float2(1.0));\n" +
         "    float2 dir = normalize(n + float2(0.0001));\n" +
-        "    float2 off = -dir * bend * 22.0;\n" +
+        // misma lente de Kyant0 que la píldora (SDF del rectángulo redondeado + perfil circular), con banda más ancha
+        "    float2 bcc = p - bc;\n" +
+        "    float bsd = min(sdRoundedRect(bcc, bhs, radius), 0.0);\n" +
+        "    float2 brc = p;\n" +
+        "    float bd = 0.0;\n" +
+        "    float2 bgrad = float2(0.0);\n" +
+        "    if (-bsd < barK.x) {\n" +
+        "      bd = circleMap(1.0 - -bsd / barK.x) * -barK.y;\n" +
+        "      bgrad = normalize(gradSdRoundedRect(bcc, bhs, min(radius * 1.5, min(bhs.x, bhs.y))) + lensP.x * normalize(bcc + float2(0.0001)));\n" +
+        "      brc = p + bd * bgrad;\n" +
+        "    }\n" +
         "    half4 col = half4(0.0);\n" +
         "    for (int i = -1; i <= 1; i++) { for (int j = -1; j <= 1; j++) {\n" +
-        "      col += content.eval(p + off + float2(float(i), float(j)) * 3.5); } }\n" +
+        "      col += content.eval(brc + float2(float(i), float(j)) * 3.5); } }\n" +   // cristal esmerilado
         "    col /= 9.0;\n" +
-        "    half rr = content.eval(p + off * 1.25).r;\n" +
-        "    half bb = content.eval(p + off * 0.75).b;\n" +
-        "    col.r = mix(col.r, rr, half(bend));\n" +
-        "    col.b = mix(col.b, bb, half(bend));\n" +
+        "    float2 bdc = bd * bgrad * lensP.y * (bcc.x * bcc.y) / (bhs.x * bhs.y);\n" +   // dispersión como Kyant0 (esquinas)
+        "    col.r = mix(col.r, content.eval(brc + bdc).r, 0.5);\n" +
+        "    col.b = mix(col.b, content.eval(brc - bdc).b, 0.5);\n" +
         "    half3 tint = dark > 0.5 ? half3(0.06, 0.08, 0.07) : half3(1.0, 1.0, 1.0);\n" +
         "    col.rgb = mix(col.rgb, tint, (dark > 0.5 ? 0.30 : 0.24) * lensP.z * 2.0);\n" +
         "    float edge = 1.0 - smoothstep(0.0, 3.0, -db);\n" +
@@ -536,6 +544,7 @@ public class GlassNavPlugin extends Plugin {
             float ph = (bh - dp(12)) * scale * (1f - squash);
             shader.setFloatUniform("lensK", dp(lensH), dp(lensA));   // refractionHeight · refractionAmount (dp)
             shader.setFloatUniform("lensP", lensDepth, lensChroma, lensTint, 0f);
+            shader.setFloatUniform("barK", Math.min(dp(lensH * 2.4f), bh * 0.45f), dp(lensA * 1.7f));   // barra: banda ~24dp y ~24dp de refracción con los valores por defecto
             float px = (pillX < 0 ? itemW / 2f : pillX);
             shader.setFloatUniform("bar", l, t, l + bw, t + bh);
             shader.setFloatUniform("radius", bh / 2f);
