@@ -843,6 +843,39 @@ body.glassnav .leaflet-bottom{bottom:var(--navbar-h)}
 /* las hojas (parada, avisos…) bajan hasta el borde y pasan por detrás de la barra de cristal, que las refracta */
 body.glassnav .sheet{bottom:0;padding-bottom:calc(var(--navbar-h) + 16px);max-height:calc(62vh + var(--navbar-h))}
 
+/* barra Liquid Glass de la web: la misma lente de Kyant0, hecha con filtros SVG (feDisplacementMap) en backdrop-filter.
+   Refracción real en Chrome / Edge / Android; en el resto, cristal esmerilado. */
+body.webglass .navbar{left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom));height:64px;padding:0 4px;border-radius:32px;
+  background:none;view-transition-name:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+body.webglass .navbar::before{content:"";position:absolute;inset:0;border-radius:inherit;z-index:0;pointer-events:none;
+  -webkit-backdrop-filter:blur(10px) saturate(1.7);backdrop-filter:blur(10px) saturate(1.7);
+  background:rgba(255,255,255,calc(.7 * var(--lg-tint,.5)));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 0 0 1px rgba(255,255,255,.22),inset 0 -8px 14px -10px rgba(0,0,0,.12),0 8px 28px rgba(0,0,0,.16)}
+body.webglass.lgsvg .navbar::before{-webkit-backdrop-filter:url(#lgBar);backdrop-filter:url(#lgBar)}
+[data-theme="dark"] body.webglass .navbar::before{background:rgba(15,20,18,calc(.9 * var(--lg-tint,.5)));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 1px rgba(255,255,255,.08),0 8px 28px rgba(0,0,0,.4)}
+body.webglass .navbar .wrap{height:100%;max-width:none;align-items:center}
+body.webglass .navpill{display:none}
+body.webglass .navbar a{height:100%;justify-content:center;gap:2px;font-size:11px;color:var(--on-surface);transition:color .18s}
+body.webglass .navbar .ind{width:auto;height:26px;transition:transform .18s var(--ease-b)}
+body.webglass .navbar a.on,body.webglass .navbar a.on .ms{color:var(--primary)}
+body.webglass .navbar a.lgup .ind{transform:scale(1.2)}
+body.webglass .navbar .dot{box-shadow:none;left:calc(50% + 4px);top:-4px;z-index:3}
+body.webglass .navbar a{z-index:3}
+.lgpill{display:none}
+body.webglass .lgpill{display:block;position:absolute;left:0;top:6px;height:52px;border-radius:26px;z-index:2;pointer-events:none;will-change:transform;
+  transform-origin:50% 50%;-webkit-backdrop-filter:blur(1.5px);backdrop-filter:blur(1.5px);
+  background:color-mix(in srgb,var(--primary) 9%,rgba(255,255,255,calc(.5 * var(--lg-tint,.5))));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.7),inset 0 0 0 1px rgba(255,255,255,.3),0 2px 10px rgba(0,0,0,.08)}
+body.webglass.lgsvg .lgpill{-webkit-backdrop-filter:url(#lgPill);backdrop-filter:url(#lgPill)}
+[data-theme="dark"] body.webglass .lgpill{background:color-mix(in srgb,var(--primary) 12%,rgba(51,59,56,calc(.4 * var(--lg-tint,.5))));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 0 0 1px rgba(255,255,255,.12)}
+body.webglass .mapwrap{bottom:0}
+body.webglass .mapfabs,body.webglass .mapcount{bottom:calc(var(--navbar-h) + 14px)}
+body.webglass .navpanel{bottom:calc(var(--navbar-h) + 12px)}
+body.webglass .leaflet-bottom{bottom:var(--navbar-h)}
+body.webglass .sheet{bottom:0;padding-bottom:calc(var(--navbar-h) + 16px);max-height:calc(62vh + var(--navbar-h))}
+
 /* snackbar */
 .snack{position:fixed;left:50%;bottom:calc(var(--navbar-h) + 16px);z-index:40;transform:translate(-50%,40px) scale(.85);opacity:0;visibility:hidden;
   pointer-events:none;display:flex;align-items:center;gap:10px;
@@ -2576,7 +2609,10 @@ async function vAjustes() {
     ? await Promise.all([BusAlerts.getSystemColors().catch(() => ({ supported: false })), BusAlerts.getNotificationStatus().catch(() => null), BusAlerts.getAppInfo().catch(() => null),
         GlassNav ? GlassNav.isSupported().catch(() => ({ supported: false })) : { supported: false }])
     : [{ supported: false }, null, null, { supported: false }];
-  const glassOk = !!(glassSup && glassSup.supported);
+  const glassOk = !!(glassSup && glassSup.supported) || WebGlass.ok;
+  const glassSub = GlassNav ? "Liquid Glass: cristal líquido con shader AGSL (refracción real del contenido)"
+    : WebGlass.svgOk ? "Liquid Glass: la lente de Kyant0 con filtros SVG (refracción real del contenido)"
+    : "Liquid Glass: cristal esmerilado (la refracción completa funciona en Chrome, Edge y Android)";
   if (tok !== routeToken) return;
 
   const seg = (key, opts) => `<div class="segbtn" role="radiogroup" data-key="${key}">${opts.map(([v, label, icon]) =>
@@ -2608,7 +2644,7 @@ async function vAjustes() {
       ${row("contrast", "Tema", null, seg("theme", [["system", "Sistema", "brightness_auto"], ["light", "Claro", "light_mode"], ["dark", "Oscuro", "dark_mode"]]), true)}
       ${row("format_color_fill", "Colores de tu fondo", colors.supported ? "Material You: la app usa los colores de tu fondo de pantalla" : (IN_APP ? "Necesita Android 12 o posterior" : "Solo en la app de Android"), sw("dynamic", settings.dynamic && colors.supported, !colors.supported))}
       ${row("animation", "Animaciones", null, seg("motion", [["system", "Sistema"], ["full", "Normales"], ["reduced", "Reducidas"]]), true)}
-      ${glassOk ? row("water_drop", "Barra de navegación", "Liquid Glass: cristal líquido con shader AGSL (refracción real del contenido)", seg("navStyle", [["material", "Material", "view_agenda"], ["glass", "Liquid Glass", "water_drop"]]), true) : ""}
+      ${glassOk ? row("water_drop", "Barra de navegación", glassSub, seg("navStyle", [["material", "Material", "view_agenda"], ["glass", "Liquid Glass", "water_drop"]]), true) : ""}
       ${glassOk && settings.navStyle === "glass" ? row("tune", "Ajustes del cristal", "Los parámetros de la lente de Kyant0 (Liquid Glass para Android). Pulsa y arrastra la píldora para verlos", `<div class="lensctl">
           ${lensSlider("glassA", "Refracción", 0, 40, " dp")}
           ${lensSlider("glassH", "Grosor del borde", 2, 30, " dp")}
@@ -2694,15 +2730,17 @@ async function vAjustes() {
     const k = i.dataset.lens; settings[k] = +i.value; saveSettings();
     document.getElementById("v-" + k).textContent = i.value + i.dataset.unit;
     GlassNav?.setLens(lensParams()).catch(() => {});
+    WebGlass.update(); WebGlass.preview();
   }));
   v.querySelector('.switch[data-key="glassChroma"]')?.addEventListener("click", e => {
     const b = e.currentTarget; settings.glassChroma = !settings.glassChroma; saveSettings();
     b.classList.toggle("on", settings.glassChroma); b.setAttribute("aria-checked", settings.glassChroma);
     b.querySelector(".ms").textContent = settings.glassChroma ? "check" : "close";
     navigator.vibrate?.(8); GlassNav?.setLens(lensParams()).catch(() => {});
+    WebGlass.update(); WebGlass.preview();
   });
   const lr = document.getElementById("lensreset");
-  if (lr) lr.onclick = () => { Object.assign(settings, LENS_DEFAULTS); saveSettings(); GlassNav?.setLens(lensParams()).catch(() => {}); snack("Cristal con los valores de Kyant0", "restart_alt"); route(); };
+  if (lr) lr.onclick = () => { Object.assign(settings, LENS_DEFAULTS); saveSettings(); GlassNav?.setLens(lensParams()).catch(() => {}); WebGlass.update(); snack("Cristal con los valores de Kyant0", "restart_alt"); route(); };
   // modo simple
   v.querySelector('.switch[data-key="simple"]')?.addEventListener("click", e => {
     const b = e.currentTarget;
@@ -2845,7 +2883,9 @@ window.addEventListener("scroll", () => {
 function measure() {
   const s = document.documentElement.style;
   s.setProperty("--appbar-h", document.getElementById("appbar").offsetHeight + "px");
-  s.setProperty("--navbar-h", (document.body.classList.contains("glassnav") ? glassH : document.querySelector(".navbar").offsetHeight) + "px");
+  const nb = document.querySelector(".navbar");
+  s.setProperty("--navbar-h", (document.body.classList.contains("glassnav") ? glassH
+    : document.body.classList.contains("webglass") ? Math.round(innerHeight - nb.getBoundingClientRect().top) : nb.offsetHeight) + "px");
 }
 async function route() {
   clearInterval(timer); timer = null; manualRefresh = null; routeToken++; prevMins = {};
@@ -2872,6 +2912,7 @@ async function route() {
   moveNavPill();
   currentTab = tab;
   if (GlassNav && document.body.classList.contains("glassnav")) GlassNav.setActive({ tab }).catch(() => {});
+  WebGlass?.setActive(tab);
   window.scrollTo(0, 0);
   try {
     if (r === "parada" && a) await vParada(a, b);
@@ -2935,7 +2976,198 @@ function refreshAvisosBadge() {
 }
 refreshAvisosBadge();
 /* activar la barra de cristal si está elegida en Ajustes */
+/* ---------- Liquid Glass en la web (sin plugin nativo) ----------
+   Misma lente que GlassNavPlugin (LiquidBottomTabs de Kyant0): SDF del rectángulo redondeado, perfil circular
+   circleMap(x) = 1 - sqrt(1 - x²) en una banda junto al canto, normal del SDF + profundidad. Se precalcula como
+   mapa de desplazamiento (R = x, G = y) y lo aplica un feDisplacementMap dentro de backdrop-filter. */
+var WebGlass = (() => {   // var: route() se llama antes de llegar aquí
+  const ok = !GlassNav;
+  const svgOk = ok && /Chrome\/|Chromium\//.test(navigator.userAgent) && !/Firefox\//.test(navigator.userAgent);
+  const NS = "http://www.w3.org/2000/svg";
+  let on = false, svg, bar, pill, rafId = 0, last = 0;
+  const st = { x: null, tx: 0, v: 0, lift: 0, tlift: 0, squash: 0, drag: null, previewT: 0 };
+  const tabs = () => [...document.querySelectorAll(".navbar a")].filter(a => a.offsetParent);
+  const circleMap = x => 1 - Math.sqrt(Math.max(1 - x * x, 0));
+  const sdRR = (x, y, hx, hy, r) => {
+    const cx = Math.abs(x) - (hx - r), cy = Math.abs(y) - (hy - r);
+    return Math.hypot(Math.max(cx, 0), Math.max(cy, 0)) - r + Math.min(Math.max(cx, cy), 0);
+  };
+  const gradRR = (x, y, hx, hy, r) => {
+    const cx = Math.abs(x) - (hx - r), cy = Math.abs(y) - (hy - r), sx = Math.sign(x) || 1, sy = Math.sign(y) || 1;
+    if (cx >= 0 && cy >= 0) { const l = Math.hypot(cx, cy) || 1; return [sx * cx / l, sy * cy / l]; }
+    return cx >= cy ? [sx, 0] : [0, sy];
+  };
+  // mapa: desplazamiento / cantidad, en [-1, 1] → [1, 255]
+  function lensMap(w, h, band, depth) {
+    w = Math.max(2, Math.round(w)); h = Math.max(2, Math.round(h));
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const ctx = c.getContext("2d"), img = ctx.createImageData(w, h), d = img.data;
+    const hx = w / 2, hy = h / 2, r = Math.min(hx, hy), gr = Math.min(r * 1.5, hx, hy);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const x = i + .5 - hx, y = j + .5 - hy, k = (j * w + i) * 4;
+      const sd = Math.min(sdRR(x, y, hx, hy, r), 0);
+      let ox = 0, oy = 0;
+      if (band > .5 && -sd < band) {
+        const m = circleMap(1 - -sd / band);
+        let [gx, gy] = gradRR(x, y, hx, hy, gr);
+        const l0 = Math.hypot(x, y) || 1; gx += depth * x / l0; gy += depth * y / l0;
+        const l = Math.hypot(gx, gy) || 1;
+        ox = -m * gx / l; oy = -m * gy / l;   // hacia dentro, como Lens.kt (-refractionAmount)
+      }
+      d[k] = 128 + Math.round(ox * 127); d[k + 1] = 128 + Math.round(oy * 127); d[k + 2] = 128; d[k + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    return c.toDataURL();
+  }
+  function filterEl(id, blur) {
+    const f = document.createElementNS(NS, "filter");
+    f.id = id; f.setAttribute("color-interpolation-filters", "sRGB"); f.setAttribute("filterUnits", "userSpaceOnUse");
+    f.setAttribute("primitiveUnits", "userSpaceOnUse"); f.setAttribute("x", "0"); f.setAttribute("y", "0");
+    f.innerHTML = `<feGaussianBlur in="SourceGraphic" stdDeviation="${blur}" result="b"/>
+      <feImage result="m" x="0" y="0" preserveAspectRatio="none"/>
+      ${["r", "g", "bl"].map((c, n) => `<feDisplacementMap in="b" in2="m" scale="0" xChannelSelector="R" yChannelSelector="G" data-ch="${n}" result="d${c}"/>
+      <feColorMatrix in="d${c}" type="matrix" values="${n === 0 ? "1 0 0 0 0 0 0 0 0 0 0 0 0 0 0" : n === 1 ? "0 0 0 0 0 0 1 0 0 0 0 0 0 0 0" : "0 0 0 0 0 0 0 0 0 0 0 0 1 0 0"} 0 0 0 1 0" result="${c}"/>`).join("")}
+      <feBlend in="r" in2="g" mode="screen" result="rg"/><feBlend in="rg" in2="bl" mode="screen" result="rgb"/>
+      <feColorMatrix in="rgb" type="saturate" values="1.5"/>`;
+    return f;
+  }
+  function sizeFilter(f, w, h, band, depth) {
+    for (const a of ["width", "height"]) f.setAttribute(a, a === "width" ? w : h);
+    const im = f.querySelector("feImage");
+    im.setAttribute("width", w); im.setAttribute("height", h);
+    im.setAttribute("href", lensMap(w, h, band, depth));
+  }
+  function setAmount(f, amount) {
+    const chroma = settings.glassChroma ? .12 : 0;
+    f.querySelectorAll("feDisplacementMap").forEach(e => e.setAttribute("scale", (2 * amount * (1 + chroma * (1 - +e.dataset.ch))).toFixed(2)));
+  }
+  const P = () => lensParams();
+  let mapKey = "";
+  function layout(force) {
+    if (!on) return;
+    const p = P(), bw = bar.clientWidth, bh = bar.clientHeight, n = tabs().length || 4;
+    const pw = Math.round(bw / n - 8), ph = 52;
+    pill.style.width = pw + "px";
+    document.body.style.setProperty("--lg-tint", p.tint);
+    if (!svgOk) return;
+    const key = [bw, bh, pw, p.height, p.depth].join();
+    if (!force && key === mapKey) return;
+    mapKey = key;
+    const fb = svg.querySelector("#lgBar"), fp = svg.querySelector("#lgPill");
+    sizeFilter(fb, bw, bh, Math.min(p.height * 2.4, bh * .45), p.depth);
+    setAmount(fb, p.amount * 1.7);
+    sizeFilter(fp, pw, ph, p.height, p.depth);
+    setAmount(fp, p.amount * st.lift);
+    // Chrome no repinta el backdrop-filter al cambiar el filtro: forzarlo
+    bar.classList.remove("lgk"); void bar.offsetWidth; bar.classList.add("lgk");
+  }
+  function tabX(a) { const r = a.getBoundingClientRect(), b = bar.getBoundingClientRect(); return r.left - b.left + r.width / 2; }
+  function setActive(tab, animate = true) {
+    if (!on) return;
+    const a = tabs().find(x => x.dataset.tab === tab) || tabs()[0]; if (!a) return;
+    st.tx = tabX(a);
+    if (st.x == null || !animate || reduced) { st.x = st.tx; st.v = 0; }
+    kick();
+  }
+  function kick() { if (!rafId) { last = performance.now(); rafId = requestAnimationFrame(frame); } }
+  function frame(now) {
+    rafId = 0;
+    const dt = Math.min(.3, Math.max(0, (now - last) / 1000)); last = now;
+    if (!st.drag) {   // muelle hacia la pestaña (pasos pequeños: estable aunque el navegador se salte fotogramas)
+      for (let t = dt; t > 0; t -= 1 / 240) {
+        const h = Math.min(t, 1 / 240), a = 420 * (st.tx - st.x) - 34 * st.v;
+        st.v += a * h; st.x += st.v * h;
+      }
+    }
+    if (st.previewT && now > st.previewT) { st.previewT = 0; if (!st.drag) st.tlift = 0; }
+    st.lift += (st.tlift - st.lift) * Math.min(1, dt * (st.tlift > st.lift ? 16 : 9));
+    const sq = Math.max(-.2, Math.min(.2, Math.abs(st.v) / 1400 * .2)) * st.lift;
+    st.squash += (sq - st.squash) * Math.min(1, dt * 14);
+    render();
+    const moving = Math.abs(st.tx - st.x) > .3 || Math.abs(st.v) > 2 || Math.abs(st.tlift - st.lift) > .004 || Math.abs(st.squash) > .002 || st.drag || st.previewT;
+    if (moving) kick(); else { st.x = st.tx; st.v = 0; st.lift = st.tlift; st.squash = 0; render(); }
+  }
+  function render() {
+    const pw = parseFloat(pill.style.width) || 80, s = 1 + (78 / 56 - 1) * st.lift;
+    pill.style.transform = `translateX(${(st.x - pw / 2).toFixed(2)}px) scale(${(s * (1 + st.squash)).toFixed(4)},${(s * (1 - st.squash)).toFixed(4)})`;
+    if (svgOk) setAmount(svg.querySelector("#lgPill"), P().amount * st.lift);
+    // pestaña bajo la píldora: color de acento y el icono crece al levantarla (como Kyant0)
+    let best = null, bd = 1e9;
+    for (const a of tabs()) { const dd = Math.abs(tabX(a) - st.x); if (dd < bd) { bd = dd; best = a; } }
+    for (const a of tabs()) a.classList.toggle("lgup", a === best && st.lift > .35);
+    if (st.drag) for (const a of tabs()) a.classList.toggle("on", a === best);
+  }
+  // gestos: pulsar levanta la píldora; arrastrar la mueve; soltar va a la pestaña
+  function down(e) {
+    if (!on || e.button > 0) return;
+    const b = bar.getBoundingClientRect();
+    st.drag = { id: e.pointerId, x0: e.clientX, moved: false, off: st.x - (e.clientX - b.left) };
+    try { bar.setPointerCapture(e.pointerId); } catch {}
+    st.tlift = 1; st.previewT = 0; kick();
+  }
+  function move(e) {
+    const d = st.drag; if (!d || e.pointerId !== d.id) return;
+    if (!d.moved && Math.abs(e.clientX - d.x0) < 6) return;
+    if (!d.moved) { d.moved = true; d.off = 0; }
+    const b = bar.getBoundingClientRect(), pw = parseFloat(pill.style.width) || 80;
+    const nx = Math.max(pw / 2, Math.min(b.width - pw / 2, e.clientX - b.left));
+    const now = performance.now(); st.v = d.t ? (nx - st.x) / Math.max(.008, (now - d.t) / 1000) : 0; d.t = now;
+    st.x = nx; st.tx = nx; kick();
+  }
+  function up(e) {
+    const d = st.drag; if (!d || e.pointerId !== d.id) return;
+    st.drag = null;
+    let target;
+    if (d.moved) { let bd = 1e9; for (const a of tabs()) { const dd = Math.abs(tabX(a) - st.x); if (dd < bd) { bd = dd; target = a; } } }
+    else target = document.elementFromPoint(e.clientX, e.clientY)?.closest(".navbar a");
+    st.tlift = 0; st.v *= .4;
+    if (e.type === "pointercancel" || !target) { setActive(currentTab); return; }
+    navigator.vibrate?.(6);
+    st.tx = tabX(target); kick();
+    const h = target.getAttribute("href");
+    if (location.hash === h || (h === "#/" && !location.hash)) route(); else location.hash = h;
+  }
+  function init() {
+    if (svg) return;
+    svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("width", "0"); svg.setAttribute("height", "0"); svg.setAttribute("aria-hidden", "true");
+    svg.style.cssText = "position:absolute;width:0;height:0;overflow:hidden";
+    svg.append(filterEl("lgBar", 5), filterEl("lgPill", 1.5));
+    document.body.appendChild(svg);
+    bar = document.querySelector(".navbar");
+    pill = document.createElement("span"); pill.className = "lgpill"; pill.setAttribute("aria-hidden", "true");
+    bar.querySelector(".wrap").prepend(pill);
+    bar.addEventListener("pointerdown", down);
+    bar.addEventListener("pointermove", move);
+    bar.addEventListener("pointerup", up);
+    bar.addEventListener("pointercancel", up);
+    // el clic del enlace lo hace up(); el teclado (detail 0) sigue funcionando normal
+    bar.addEventListener("click", e => { if (on && e.detail > 0 && e.target.closest("a")) e.preventDefault(); });
+    window.addEventListener("resize", () => { layout(); setActive(currentTab, false); });
+  }
+  return {
+    ok, svgOk,
+    get on() { return on; },
+    get state() { return st; },
+    enable() {
+      if (!ok) return;
+      init(); on = true;
+      document.body.classList.add("webglass"); document.body.classList.toggle("lgsvg", svgOk);
+      requestAnimationFrame(() => { layout(true); setActive(currentTab, false); });
+    },
+    disable() {
+      on = false; document.body.classList.remove("webglass", "lgsvg");
+      document.querySelectorAll(".navbar a.lgup").forEach(a => a.classList.remove("lgup"));
+    },
+    setActive,
+    update() { if (on) { layout(true); kick(); } },
+    preview() { if (!on) return; st.tlift = 1; st.previewT = performance.now() + 1100; kick(); },
+  };
+})();
+
 async function applyNavStyle() {
+  const webWant = settings.navStyle === "glass" && !settings.simple && WebGlass.ok;
+  if (webWant) WebGlass.enable(); else if (WebGlass.on) WebGlass.disable();
   const want = settings.navStyle === "glass" && !settings.simple && !!GlassNav;   // el modo simple usa la barra normal (3 pestañas)
   if (want) {
     try {
@@ -2958,6 +3190,7 @@ if (GlassNav) {
   });
   if (settings.navStyle === "glass") applyNavStyle();
 }
+if (WebGlass.ok && settings.navStyle === "glass") applyNavStyle();
 // desvíos de tus líneas: refrescar la lista de líneas vigiladas al abrir la app (sin molestar al arranque)
 if (settings.watch) setTimeout(() => syncWatch().catch(() => {}), 4000);
 </script>
