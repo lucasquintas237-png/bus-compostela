@@ -349,7 +349,9 @@ public class GlassNavPlugin extends Plugin {
             tv.setText(LABELS[i]);
             tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
             tv.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tv.setSingleLine(true);
+            // ancho de toda la pestaña: con WRAP_CONTENT se medía en normal y al pasar a negrita se cortaba ("Favorita")
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             tlp.topMargin = dp(2);
             col.addView(tv, tlp);
             item.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));

@@ -80,7 +80,9 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
 body{font-family:var(--font);font-size:16px;line-height:1.5;letter-spacing:.1px;background:var(--surface);color:var(--on-surface);
-  padding-bottom:calc(var(--navbar-h) + 24px);min-height:100vh;overflow-x:hidden}
+  padding-bottom:calc(var(--navbar-h) + 24px);min-height:100vh;min-height:100dvh;overflow-x:hidden;
+  display:flex;flex-direction:column}   /* el aviso "no oficial" queda al final de la pantalla, no flotando a media altura */
+body>main{flex:1 0 auto;width:100%}
 a{color:inherit;text-decoration:none}
 /* sin resalte rectangular ni menú del sistema al mantener pulsado (rompía las formas redondeadas) */
 a,button,.item,.favcard,.shape,.mini,.hero,.pill,.mchip,.minchip,.leaflet-container{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
@@ -280,6 +282,41 @@ a.item:hover .lead .ms{transform:rotate(-30deg)}
   animation:pop var(--d-b) var(--ease-b) both;animation-delay:calc(var(--i) * 22ms)}
 .shape:hover{clip-path:var(--shape-circle);transform:scale(1.08) rotate(-8deg)}
 .shape:active{transform:scale(.88);clip-path:var(--shape-sq)}
+/* cabecera de cada tipo de línea: su forma + nombre */
+.ltype{display:flex;align-items:center;gap:10px;margin:22px 4px 0}
+.ltype .lshape{width:18px;height:18px;background:var(--on-surface-variant);clip-path:var(--s);flex:none}
+.ltype b{font-size:15px;font-weight:800}
+.ltype small{font-size:13px;color:var(--on-surface-variant)}
+
+/* recorrido como plano de metro */
+.metro{list-style:none;margin:12px 0 0;padding:8px 0;border-radius:var(--r-xl);background:var(--sc-low);position:relative}
+.metro li{position:relative;animation:rise var(--d-b) var(--ease-b) both;animation-delay:calc(var(--i) * 25ms)}
+.metro li::before{content:"";position:absolute;left:31px;top:0;bottom:0;width:6px;background:var(--c)}
+.metro li:first-child::before{top:50%;border-radius:3px 3px 0 0}
+.metro li:last-child::before{bottom:50%;border-radius:0 0 3px 3px}
+.metro a{position:relative;display:flex;align-items:center;gap:14px;min-height:56px;padding:8px 16px 8px 20px;border-radius:var(--r-l);transition:background .15s}
+.metro a:hover{background:var(--sc-high)}
+.metro .dot{width:18px;height:18px;margin:0 5px;flex:none;border-radius:50%;background:var(--surface);border:4px solid var(--c);z-index:1;transition:transform var(--d-b) var(--ease-b)}
+.metro li.xfer .dot{border-width:5px;background:var(--on-surface)}
+.metro li.end .dot{width:26px;height:26px;margin:0 1px;border-width:6px}
+.metro a:hover .dot{transform:scale(1.25)}
+.metro .txt{display:flex;flex-direction:column;min-width:0}
+.metro .txt .title-m{line-height:1.25}
+.metro li.end .title-m{font-weight:800}
+.metro .chips{margin-top:4px}
+
+/* Favoritas vacía: una acción clara y paradas cercanas para guardar */
+.welcome{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:32px 24px 28px;border-radius:var(--r-xxl);background:var(--sc-low);margin-top:16px}
+.welcome .shapebox{width:88px;height:88px;display:grid;place-items:center;background:var(--primary-container);color:var(--on-primary-container);
+  animation:blobmorph 6s ease-in-out infinite alternate,spin 24s linear infinite}
+.welcome .shapebox .ms{font-size:40px;animation:spin 24s linear infinite reverse}
+.welcome p{margin:0;max-width:32ch}
+.btn.big{height:56px;padding:0 28px;font-size:16px}
+.welcome .link{color:var(--primary);font-weight:700;font-size:14px;padding:6px 10px}
+.nearfav{animation:rise var(--d-b) var(--ease-b) both;animation-delay:calc(var(--i) * 60ms)}
+.nearfav .txt{display:block}
+.starbtn .ms{transition:transform var(--d-b) var(--ease-b),color .2s}
+.starbtn.on .ms{color:#f2b600;transform:scale(1.15) rotate(72deg)}
 
 .linehead{position:relative;isolation:isolate;overflow:hidden;border-radius:var(--r-xxl);padding:22px 20px;margin-top:8px;display:flex;gap:16px;align-items:center;
   background:color-mix(in srgb,var(--c) 24%,var(--sc-low))}
@@ -372,7 +409,7 @@ details.alert .prose{background:none;padding:0 20px 18px;margin:0;color:var(--on
   box-shadow:0 0 0 2px var(--sc);animation:pop var(--d-b) var(--ease-b) both .8s}
 .navbar a.on .dot{box-shadow:0 0 0 2px var(--secondary-container)}
 
-footer{max-width:720px;margin:28px auto 0;padding:0 20px;font-size:12px;color:var(--on-surface-variant);text-align:center}
+footer{max-width:720px;width:100%;margin:28px auto 0;padding:0 20px;font-size:11.5px;color:var(--on-surface-variant);text-align:center;opacity:.8}
 body.mapmode footer{display:none}
 body.mapmode{padding-bottom:0;overflow:hidden}
 
@@ -860,7 +897,7 @@ body.webglass .navbar a{height:100%;justify-content:center;gap:2px;font-size:11p
 body.webglass .navbar .ind{width:auto;height:26px;transition:transform .18s var(--ease-b)}
 body.webglass .navbar a.on,body.webglass .navbar a.on .ms{color:var(--primary)}
 body.webglass .navbar a.lgup .ind{transform:scale(1.2)}
-body.webglass .navbar .dot{box-shadow:none;left:calc(50% + 4px);top:-4px;z-index:3}
+body.webglass .navbar .dot{box-shadow:0 1px 3px rgba(0,0,0,.25);left:calc(50% + 2px);top:-2px;z-index:3}
 body.webglass .navbar a{z-index:3}
 .lgpill{display:none}
 body.webglass .lgpill{display:block;position:absolute;left:0;top:6px;height:52px;border-radius:26px;z-index:2;pointer-events:none;will-change:transform;
@@ -868,8 +905,8 @@ body.webglass .lgpill{display:block;position:absolute;left:0;top:6px;height:52px
   background:color-mix(in srgb,var(--primary) 9%,rgba(255,255,255,calc(.5 * var(--lg-tint,.5))));
   box-shadow:inset 0 1px 0 rgba(255,255,255,.7),inset 0 0 0 1px rgba(255,255,255,.3),0 2px 10px rgba(0,0,0,.08)}
 body.webglass.lgsvg .lgpill{-webkit-backdrop-filter:url(#lgPill);backdrop-filter:url(#lgPill)}
-[data-theme="dark"] body.webglass .lgpill{background:color-mix(in srgb,var(--primary) 12%,rgba(51,59,56,calc(.4 * var(--lg-tint,.5))));
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 0 0 1px rgba(255,255,255,.12)}
+[data-theme="dark"] body.webglass .lgpill{background:color-mix(in srgb,var(--primary) 20%,rgba(90,104,99,calc(.7 * var(--lg-tint,.5))));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.38),inset 0 0 0 1px rgba(255,255,255,.16),0 2px 12px rgba(0,0,0,.3)}
 body.webglass .mapwrap{bottom:0}
 body.webglass .mapfabs,body.webglass .mapcount{bottom:calc(var(--navbar-h) + 14px)}
 body.webglass .navpanel{bottom:calc(var(--navbar-h) + 12px)}
@@ -1037,7 +1074,7 @@ const SK = k => cityId() === "santiago" ? k : `${k}:${cityId()}`;      // clave 
 const absBase = () => `${WORKER_URL}/${cityId()}`;                     // para el lado nativo (avisos, widget)
 function applyCity() {
   WORKER = ORIGIN + "/" + cityId();
-  const f = document.getElementById("footer"); if (f) f.innerHTML = cityCfg().footer;
+  const f = document.getElementById("footer"); if (f) f.innerHTML = IN_APP ? cityCfg().footer.replace(/^Web no oficial/, "App no oficial") : cityCfg().footer;
   const q = document.getElementById("q"); if (q) q.placeholder = SOLO_SANTIAGO ? "Buscar parada o número" : `Buscar en ${cityCfg().name}`;
 }
 function setCity(c, fromSettings) {
@@ -1366,13 +1403,9 @@ function num(key, value) {
    vistas
    ===================================================================== */
 async function vInicio() {
-  $fab.innerHTML = `<a class="fab" href="#/cerca"><span class="ms">near_me</span><span class="lbl">Cerca de mí</span></a>`;
   const fs = favs.all();
-  if (!fs.length) {
-    return render(head("Favoritas", cityChip() + "Tus paradas, siempre a mano") +
-      state("kid_star", "Guarda tus paradas habituales y verás aquí sus próximos buses de un vistazo.") +
-      `<div class="btngroup" style="justify-content:center"><a class="btn filled" href="#/mapa"><span class="ms">map</span>Abrir mapa</a><a class="btn tonal" href="#/lineas"><span class="ms">directions_bus</span>Ver líneas</a></div>`);
-  }
+  if (!fs.length) return vInicioVacio();
+  $fab.innerHTML = `<a class="fab" href="#/cerca"><span class="ms">near_me</span><span class="lbl">Cerca de mí</span></a>`;
   const tok = routeToken;
   const load = async (anim = true) => {
     const res = await Promise.all(fs.map(f => api("/paradas/" + f.id).catch(() => null)));
@@ -1392,6 +1425,44 @@ async function vInicio() {
   showLoading("fav");
   await load();
   startRefresh(load);
+}
+
+/* Favoritas sin paradas: una sola acción principal y, si ya hay permiso de ubicación, las 3 paradas más cercanas
+   para guardarlas con un toque (antes: tres botones que hacían casi lo mismo y mucho hueco vacío) */
+async function vInicioVacio() {
+  const tok = routeToken;
+  const paint = (near, msg) => render(head("Favoritas", cityChip() + "Tus paradas, siempre a mano") + `
+    <div class="welcome">
+      <div class="shapebox"><span class="ms">kid_star</span></div>
+      <p class="title-m">Guarda las paradas que usas y aquí verás sus próximos buses de un vistazo.</p>
+      ${near ? "" : `<a class="btn filled big" href="#/cerca"><span class="ms">near_me</span>Paradas cerca de mí</a>`}
+      <a class="link" href="#/lineas">o busca por línea</a>
+    </div>
+    ${near ? `<div class="overline"><span class="ms" style="font-size:20px">near_me</span>Cerca de ti · toca la estrella para guardarla</div>
+      <div class="group">${near.map((p, i) => `<div class="item nearfav" style="--i:${i}">
+        <a class="txt" href="#/parada/${p.id}"><div class="title-m">${esc(p.nombre)}</div>
+          <div class="body-m">${p.distancia != null ? Math.round(p.distancia) + " m · " : ""}Parada ${esc(p.codigo ?? p.id)}</div>
+          ${(p.lineas || []).length ? `<div class="chips">${p.lineas.map(l => badge(l)).join("")}</div>` : ""}</a>
+        <button class="iconbtn starbtn" data-favadd="${i}" title="Guardar en favoritas" aria-label="Guardar ${esc(p.nombre)} en favoritas"><span class="ms">star</span></button>
+      </div>`).join("")}</div>
+      <a class="btn tonal" href="#/cerca" style="margin-top:12px"><span class="ms">list</span>Ver más paradas cerca</a>` : msg || ""}`);
+  let near = null;
+  try {
+    // en la app el WebView responde "prompt" aunque Android ya tenga el permiso: vale también si la ubicación ya funcionó antes
+    const perm = await navigator.permissions?.query({ name: "geolocation" }).catch(() => null);
+    if ((perm && perm.state === "granted") || localStorage.getItem("geoOk")) {
+      const pos = await new Promise((ok, ko) => navigator.geolocation.getCurrentPosition(ok, ko, { timeout: 6000, maximumAge: 120000 }));
+      near = (await api(`/paradas/${pos.coords.latitude}/${pos.coords.longitude}`, {})).slice(0, 3);
+    }
+  } catch {}
+  if (tok !== routeToken) return;
+  await paint(near && near.length ? near : null);
+  $view.querySelectorAll("[data-favadd]").forEach(b => b.onclick = () => {
+    const p = near[+b.dataset.favadd];
+    favs.toggle(p);
+    b.classList.add("on"); b.querySelector(".ms").classList.add("fill");
+    setTimeout(() => { if (tok === routeToken) route(); }, 650);
+  });
 }
 
 async function vParada(id, lineaFiltro) {
@@ -1429,19 +1500,20 @@ async function vParada(id, lineaFiltro) {
       return;
     }
     await render(`
-      ${head(esc(p.nombre), `Parada ${esc(p.codigo)}${p.zona ? " · " + esc(p.zona) : ""}`, refreshBtn())}
+      ${head(esc(p.nombre), `Parada ${esc(p.codigo)}${p.zona ? " · " + esc(p.zona) : ""}`,
+        `<button class="iconbtn starbtn${fav ? " on" : ""}" id="fav" title="${fav ? "Quitar de favoritas" : "Guardar en favoritas"}" aria-pressed="${fav}" aria-label="Guardar en favoritas"><span class="ms${fav ? " fill" : ""}">star</span></button>` + refreshBtn())}
       ${wavy()}
       <div class="btngroup">
-        <button class="btn toggle tonal${fav ? " on" : ""}" id="fav"><span class="ms">star</span><span>${fav ? "Guardada" : "Guardar"}</span></button>
-        <a class="btn tonal" href="#/mapa/parada/${p.id}"><span class="ms">map</span>Mapa</a>
-        ${p.coordenadas ? `<a class="btn outlined" href="#/mapa/ir/${p.id}"><span class="ms">directions_walk</span>Ir</a>` : ""}
+        <a class="btn tonal" href="#/mapa/parada/${p.id}"><span class="ms">map</span>Ver en el mapa</a>
+        ${p.coordenadas ? `<a class="btn tonal" href="#/mapa/ir/${p.id}"><span class="ms">directions_walk</span>Cómo llegar</a>` : ""}
       </div>
       <div id="alertslot"></div>
       <div id="times">${hero}${after}</div>`);
     refreshAlertsSlot();
     document.getElementById("fav").onclick = e => {
       const on = favs.toggle(p); const b = e.currentTarget;
-      b.classList.toggle("on", on); b.lastElementChild.textContent = on ? "Guardada" : "Guardar";
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); b.title = on ? "Quitar de favoritas" : "Guardar en favoritas";
+      b.querySelector(".ms").classList.toggle("fill", on);
     };
   };
   try { await load(); startRefresh(load); }
@@ -1454,7 +1526,7 @@ function vCerca(lat, lon) {
   if (!navigator.geolocation) return showError(new Error("Tu navegador no permite la geolocalización."));
   const tok = routeToken;
   navigator.geolocation.getCurrentPosition(
-    pos => { if (tok === routeToken) vCercaList(pos.coords.latitude, pos.coords.longitude, true).catch(showError); },
+    pos => { localStorage.setItem("geoOk", "1"); if (tok === routeToken) vCercaList(pos.coords.latitude, pos.coords.longitude, true).catch(showError); },
     () => { if (tok === routeToken) render(head("Cerca de ti") + state("location_off", "No se pudo obtener tu ubicación. Permite el acceso o busca la parada por nombre.", true)); },
     { enableHighAccuracy: true, timeout: 12000 });
 }
@@ -1597,6 +1669,56 @@ async function vXSalidas(id) {
   await load();
 }
 
+/* La API de TUSSA da las paradas de un trayecto en orden alfabético, no en el del recorrido.
+   Se ordenan por posición: se empieza en la parada que más se parece al origen del trayecto ("Origen - Destino"),
+   se enlaza siempre la más cercana y se corrigen los cruces (2-opt). */
+function orderRoute(ps, trName) {
+  const withC = ps.filter(p => p.coordenadas), rest = ps.filter(p => !p.coordenadas);
+  if (withC.length < 3) return ps;
+  const pt = p => [p.coordenadas.latitud, p.coordenadas.longitud];
+  const D = withC.map(a => withC.map(b => haversine(pt(a), pt(b))));
+  const words = s => norm(s).split(/[^a-z0-9]+/).filter(w => w.length > 2 && !["avda", "rua", "praza", "da", "do", "de"].includes(w));
+  const [oName = "", dName = ""] = String(trName || "").split(/\s+-\s+/);
+  const score = (p, name) => { const w = words(name), pw = new Set(words(p.nombre + " " + (p.zona || ""))); return w.filter(x => pw.has(x)).length / (w.length || 1); };
+  // extremos del recorrido: las dos paradas más alejadas entre sí
+  let ea = 0, eb = 1;
+  for (let i = 0; i < withC.length; i++) for (let j = i + 1; j < withC.length; j++) if (D[i][j] > D[ea][eb]) { ea = i; eb = j; }
+  let start = withC.reduce((best, p, i) => score(p, oName) > score(withC[best], oName) ? i : best, 0);
+  if (score(withC[start], oName) === 0) start = score(withC[ea], dName) > score(withC[eb], dName) ? eb : ea;
+  const used = new Set([start]), path = [start];
+  while (path.length < withC.length) {
+    const cur = path[path.length - 1]; let nx = -1;
+    for (let j = 0; j < withC.length; j++) if (!used.has(j) && (nx < 0 || D[cur][j] < D[cur][nx])) nx = j;
+    used.add(nx); path.push(nx);
+  }
+  for (let improved = true, it = 0; improved && it < 40; it++) {   // 2-opt (camino abierto, el inicio fijo)
+    improved = false;
+    for (let i = 1; i < path.length - 1; i++) for (let k = i + 1; k < path.length; k++) {
+      const a = path[i - 1], b = path[i], c = path[k], d = path[k + 1];
+      const before = D[a][b] + (d != null ? D[c][d] : 0), after = D[a][c] + (d != null ? D[b][d] : 0);
+      if (after < before - 1) { path.splice(i, k - i + 1, ...path.slice(i, k + 1).reverse()); improved = true; }
+    }
+  }
+  const ordered = path.map(i => withC[i]);
+  if (dName && score(ordered[0], dName) > score(ordered[0], oName) && score(ordered[ordered.length - 1], oName) > score(ordered[ordered.length - 1], dName)) ordered.reverse();
+  return [...ordered, ...rest];
+}
+
+/* la forma de cada línea dice de qué tipo es (antes era una forma al azar por posición) */
+const LINE_TYPES = [
+  { k: "urb", re: /^L\d/i, name: "Urbanas", desc: "Recorren la ciudad", shape: "sq" },
+  { k: "circ", re: /^LC/i, name: "Circulares", desc: "Dan la vuelta y vuelven al inicio", shape: "circle" },
+  { k: "parr", re: /^LP/i, name: "Parroquias", desc: "Conectan con el rural", shape: "c6" },
+  { k: "noct", re: /^(N|B|LN)/i, name: "Búho / nocturnas", desc: "De noche", shape: "c12" },
+  { k: "otras", re: /./, name: "Otras", desc: "Servicios especiales", shape: "c4" },
+];
+const lineType = l => LINE_TYPES.find(t => t.re.test(String(l.sinoptico || "")));
+function lineGroups(ls) {
+  const m = new Map();
+  ls.forEach((l, i) => { const t = lineType(l); if (!m.has(t)) m.set(t, []); m.get(t).push({ l, i }); });
+  return LINE_TYPES.filter(t => m.has(t)).map(t => [t, m.get(t)]);
+}
+
 async function vLineas() {
   const tok = routeToken;
   showLoading("grid");
@@ -1605,7 +1727,8 @@ async function vLineas() {
   render(head("Líneas", `${ls.length} líneas urbanas · toca una para ver su recorrido`) +
     `<a class="intercard" href="#/interurbano"><span class="ic"><span class="ms">airport_shuttle</span></span>
        <span class="t"><b>Autobuses interurbanos</b><small>Entre concellos de toda Galicia · Xunta</small></span><span class="ms">chevron_right</span></a>
-     <div class="shapes">${ls.map((l, i) => `<a class="shape" href="#/linea/${l.id}" style="${lineVars(l)};--i:${i};--s:var(--shape-${TILE_SHAPES[i % TILE_SHAPES.length]})" title="${esc(l.nombre)}">${esc(l.sinoptico)}</a>`).join("")}</div>
+     ${lineGroups(ls).map(([t, g]) => `<div class="ltype"><span class="lshape" style="--s:var(--shape-${t.shape})"></span><b>${t.name}</b><small>${t.desc}</small></div>
+       <div class="shapes">${g.map(({ l, i }) => `<a class="shape" href="#/linea/${l.id}" style="${lineVars(l)};--i:${i};--s:var(--shape-${t.shape})" title="${esc(l.nombre)}">${esc(l.sinoptico)}</a>`).join("")}</div>`).join("")}
      <div class="overline"><span class="ms" style="font-size:20px">list</span>Todas las líneas</div>` +
     group(ls.map(l => `<a class="item" href="#/linea/${l.id}">${badge(l, "m")}<div class="txt"><div class="title-m">${esc(l.nombre)}</div>
        <div class="body-m">${esc(l.empresa || "")}${l.incidencias ? ` · <span style="color:var(--error);font-weight:700">${l.incidencias} aviso${l.incidencias > 1 ? "s" : ""}</span>` : ""}</div></div>
@@ -1633,7 +1756,17 @@ async function vLinea(id) {
     try { ps = await api(`/trayectos/${tid}/paradas`); }
     catch (e) { if (box.isConnected && box.dataset.req == tid) box.innerHTML = state("cloud_off", esc(e.message), true); return; }
     if (!box.isConnected || box.dataset.req != tid) return;   // se eligió otro trayecto mientras cargaba
-    box.innerHTML = group(ps.map(paradaItem), "route", "Sin paradas.");
+    ps = orderRoute(ps, (tr.find(t => t.id == tid) || {}).nombre);
+    // recorrido como plano de metro: raya del color de la línea, cada parada un punto y los transbordos con sus líneas
+    box.innerHTML = ps.length ? `<ol class="metro" style="${lineVars(l)}">${ps.map((p, i) => {
+        const other = (p.lineas || []).filter(x => x.sinoptico !== l.sinoptico);
+        const end = i === 0 || i === ps.length - 1;
+        return `<li class="${end ? "end" : ""}${other.length ? " xfer" : ""}" style="--i:${Math.min(i, 14)}"><a href="#/parada/${p.id}">
+          <span class="dot"></span>
+          <span class="txt"><span class="title-m">${esc(p.nombre)}</span>
+            <span class="body-m">${i === 0 ? "Sale de aquí · " : i === ps.length - 1 ? "Final · " : ""}Parada ${esc(p.codigo ?? p.id)}</span>
+            ${other.length ? `<span class="chips">${other.map(x => badge(x)).join("")}</span>` : ""}</span></a></li>`;
+      }).join("")}</ol><p class="body-m tip"><span class="ms" style="font-size:18px;vertical-align:-4px">info</span> Orden calculado por la posición de las paradas (TUSSA no lo publica).</p>` : state("route", "Sin paradas.");
     box.classList.remove("enter"); void box.offsetWidth; box.classList.add("enter");
   };
   if (tr.length) { document.getElementById("tr").onclick = e => { const b = e.target.closest("[data-t]"); if (b) loadTr(b.dataset.t); }; loadTr(tr[0].id); }
@@ -1761,6 +1894,7 @@ async function vMapa(mode, a, b) {
     if (!navigator.geolocation) return snack("Tu navegador no permite la geolocalización", "location_off");
     snack("Buscando tu ubicación…", "my_location");
     navigator.geolocation.getCurrentPosition(pos => {
+      localStorage.setItem("geoOk", "1");
       if (tok !== routeToken) return;
       const ll = [pos.coords.latitude, pos.coords.longitude];
       if (meMarker) meMarker.setLatLng(ll); else meMarker = L.marker(ll, { icon: L.divIcon({ className: "me-wrap", html: '<div class="me"></div>', iconSize: [20, 20] }), interactive: false, zIndexOffset: 900 }).addTo(map);
