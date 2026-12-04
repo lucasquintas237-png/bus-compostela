@@ -13,7 +13,7 @@ encima de la API interna de la app MáisBus (TUSSA).
 
 | Carpeta | Contenido |
 |---|---|
-| `public/` | La web (un único `index.html`) |
+| `public/` | La web: `index.html`, `css/app.css`, `js/app.js`, `sw.js` y `manifest.webmanifest` |
 | `src/worker.js` | Worker: sirve la web y el proxy `/api/*` con caché en el edge |
 | `python/maisbus.py` | Cliente Python sin dependencias (librería + CLI) |
 | `docs/API.md` | Documentación de la API original de TUSSA |

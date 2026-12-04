@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
+    "test": "node --test test/*.test.mjs",
     "android:sync": "cap sync android",
-    "fonts": "node scripts/fetch-fonts.js public/fonts public/index.html",
+    "fonts": "node scripts/fetch-fonts.js public/fonts public/index.html public/js/app.js public/css/app.css",
     "android:build": "cap sync android && cd android && gradlew assembleDebug"
   },
   "devDependencies": {

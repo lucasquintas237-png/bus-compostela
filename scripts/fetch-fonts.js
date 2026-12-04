@@ -1,15 +1,16 @@
 // Descarga las fuentes de Google Fonts (Roboto Flex y Material Symbols Rounded) para servirlas desde la app.
-// Uso: node fetch_fonts.js <carpeta destino>  → crea fonts.css y los .woff2
+// Uso: node scripts/fetch-fonts.js <carpeta destino> <archivos…>  → crea fonts.css y los .woff2
+// (los archivos son el HTML/JS/CSS de donde se sacan los nombres de iconos usados)
 const fs = require("fs"), path = require("path");
 const out = process.argv[2];
 fs.mkdirSync(out, { recursive: true });
 const UA = "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Mobile Safari/537.36";
-const SRC_HTML = process.argv[3];   // index.html para sacar los iconos que se usan
+const SRC_FILES = process.argv.slice(3);   // index.html, js/app.js… para sacar los iconos que se usan
 const CODEPOINTS = "https://raw.githubusercontent.com/google/material-design-icons/master/variablefont/MaterialSymbolsRounded%5BFILL%2CGRAD%2Copsz%2Cwght%5D.codepoints";
 (async () => {
   // iconos usados: palabras del código que existen en la lista oficial de Material Symbols
   const valid = new Set((await (await fetch(CODEPOINTS)).text()).split("\n").map(l => l.split(" ")[0]).filter(Boolean));
-  const words = new Set(fs.readFileSync(SRC_HTML, "utf8").match(/\b[a-z][a-z0-9_]{1,40}\b/g));
+  const words = new Set(SRC_FILES.map(f => fs.readFileSync(f, "utf8")).join("\n").match(/\b[a-z][a-z0-9_]{1,40}\b/g));
   const icons = [...words].filter(w => valid.has(w)).sort();
   console.log(`iconos detectados: ${icons.length}`);
   const FAMILIES = [
