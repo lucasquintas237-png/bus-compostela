@@ -158,7 +158,7 @@ public class FavsWidget extends AppWidgetProvider {
     /** Próximos buses de una parada ordenados por minutos; null si falla la red. */
     static List<JSONObject> fetchBuses(Context ctx, String api, int stopId) {
         try {
-            JSONObject stop = StopApi.getStop(ctx.getApplicationContext(), api, stopId);   // cualquier ciudad (A Coruña: directo a iTranvías)
+            JSONObject stop = StopApi.getStop(ctx.getApplicationContext(), api, stopId);
             if (stop == null) return null;
             JSONArray lineas = stop.optJSONArray("lineas");
             List<JSONObject> out = new ArrayList<>();

@@ -207,7 +207,7 @@ public class BusAlertService extends Service {
     /** Minutos del próximo paso de la línea en la parada; -1 si no hay; MIN_VALUE si falla la red. */
     private int fetchMinutes(String api, int stopId, int lineId) {
         try {
-            JSONObject p = StopApi.getStop(getApplicationContext(), api, stopId);   // Santiago/Vigo vía Worker, A Coruña directo
+            JSONObject p = StopApi.getStop(getApplicationContext(), api, stopId);   // vía Worker
             if (p == null) return -1;
             JSONArray lineas = p.optJSONArray("lineas");
             if (lineas == null) return -1;

@@ -5,7 +5,6 @@
   "description": "Web no oficial con tiempos en tiempo real de los buses urbanos de Santiago de Compostela, desplegada en Cloudflare Workers",
   "scripts": {
     "dev": "wrangler dev",
-    "data": "node scripts/build-vigo-data.js && node scripts/build-coruna-data.js",
     "deploy": "wrangler deploy",
     "android:sync": "cap sync android",
     "fonts": "node scripts/fetch-fonts.js public/fonts public/index.html",

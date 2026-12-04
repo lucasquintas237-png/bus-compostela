@@ -103,7 +103,7 @@ public class BusAlertsPlugin extends Plugin {
             String api = call.getString("apiBase");
             if (api != null && api.startsWith("https://")) {
                 BusAlertService.prefs(ctx).edit().putString("api", api).apply();
-                a.put("api", api);   // la ciudad del aviso (Santiago, Vigo o A Coruña)
+                a.put("api", api);   // base del Worker (…/santiago)
             }
 
             Intent i = new Intent(ctx, BusAlertService.class)
