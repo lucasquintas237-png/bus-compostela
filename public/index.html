@@ -524,6 +524,14 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
 .lensrow .range{grid-column:1 / -1}
 .lensctl .btn{align-self:flex-start}
 .range{width:100%;height:28px;accent-color:var(--primary);background:transparent}
+/* aviso de cambio de red (Stela) o de que TUSSA no responde */
+.redaviso{display:flex;align-items:flex-start;gap:12px;max-width:760px;margin:8px auto 0;padding:12px 8px 12px 16px;border-radius:var(--r-l);
+  background:var(--tertiary-container);color:var(--on-tertiary-container);font-size:14px;line-height:1.4}
+.redaviso[hidden]{display:none}
+.redaviso.err{background:var(--error-container);color:var(--on-error-container)}
+.redaviso .t{flex:1;min-width:0;padding-top:2px}
+.redaviso .iconbtn{flex:none;margin:-6px 0;color:inherit}
+@media (max-width:800px){.redaviso{margin:8px 16px 0}}
 /* interurbano */
 .intercard{display:flex;align-items:center;gap:14px;margin-top:16px;padding:14px 16px;border-radius:var(--r-xl);background:var(--tertiary-container);
   color:var(--on-tertiary-container);transition:transform var(--d-f) var(--ease-f)}
@@ -849,6 +857,7 @@ body.glassnav .sheet{bottom:0;padding-bottom:calc(var(--navbar-h) + 16px);max-he
   </div>
 </header>
 
+<div class="redaviso" id="redaviso" role="status" aria-live="polite" hidden></div>
 <main id="view"></main>
 <div id="fabslot"></div>
 <footer id="footer"></footer>
@@ -2807,6 +2816,24 @@ function refreshAvisosBadge() {
   }).catch(() => {});
 }
 refreshAvisosBadge();
+/* Estado de la red: aviso configurable desde el Worker (AVISO_RED) y alerta si TUSSA deja de responder
+   (lo esperable cuando la red pase a Stela). Se puede cerrar; vuelve a salir si cambia el mensaje. */
+async function checkRed() {
+  if (!useProxy || document.hidden) return;
+  const box = document.getElementById("redaviso");
+  let e;
+  try { const r = await fetch(WORKER + "/api/estado", { headers: { Accept: "application/json" } }); if (!r.ok) return; e = await r.json(); } catch { return; }
+  const msg = e.aviso || (e.ok === false ? "TUSSA no está devolviendo datos. Si ya ha empezado la nueva red Stela, los tiempos pueden fallar hasta que actualicemos la app." : "");
+  let closed = ""; try { closed = localStorage.getItem("redAvisoCerrado") || ""; } catch {}
+  if (!msg || closed === msg) { box.hidden = true; return; }
+  box.className = "redaviso" + (e.aviso ? "" : " err");
+  box.innerHTML = `<span class="ms" aria-hidden="true">${e.aviso ? "campaign" : "warning"}</span><div class="t">${esc(msg)}</div>
+    <button class="iconbtn" aria-label="Cerrar aviso" title="Cerrar aviso"><span class="ms">close</span></button>`;
+  box.querySelector("button").onclick = () => { try { localStorage.setItem("redAvisoCerrado", msg); } catch {} box.hidden = true; };
+  box.hidden = false;
+}
+checkRed();
+setInterval(checkRed, 10 * 60 * 1000);
 /* activar la barra de cristal si está elegida en Ajustes */
 async function applyNavStyle() {
   const want = settings.navStyle === "glass" && !settings.simple && !!GlassNav;   // el modo simple usa la barra normal (3 pestañas)

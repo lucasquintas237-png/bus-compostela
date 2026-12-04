@@ -35,6 +35,15 @@ Solo lectura, con CORS abierto. `GET /api` devuelve la lista de rutas.
 | `GET /api/trayectos/{id}/paradas` | Paradas de un trayecto | 1 día |
 | `GET /api/incidencias?lang=es` | Avisos del servicio | 5 min |
 | `GET /api/lugares-interes` | Puntos de interés | 1 día |
+| `GET /api/estado` | Si TUSSA responde, y el aviso fijo `AVISO_RED` | 5 min |
+
+### Cambio a Stela (A/BUS)
+
+- Todo lo específico de TUSSA está en `src/tussa.js`. Para la red nueva basta con otro módulo con la misma
+  forma (`id`, `name`, `source`, `upstream`, `resolve`) y cambiar el import en `src/worker.js`.
+- La app consulta `/api/estado` al abrirse y cada 10 min: si TUSSA deja de devolver paradas, muestra un aviso.
+- Para avisar a todos sin publicar otra APK, pon un texto en `vars.AVISO_RED` de `wrangler.jsonc` y haz `npm run deploy`.
+- `.github/workflows/vigilar-stela.yml` revisa stela.gal y tussa.gal cada día y abre un issue si aparece app, API o GTFS.
 
 ## Desarrollo
 

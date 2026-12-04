@@ -10,16 +10,11 @@
  */
 
 import { xuntaApi } from "./xunta.js";
-import { json as cjson } from "./common.js";
+import { json as cjson, TTL } from "./common.js";
+import { PROVIDER } from "./tussa.js";
 
-const UPSTREAM = "https://app.tussa.org/tussa/api";
 const UA = "bus-compostela-worker/1.0 (unofficial client)";
 
-const ID = /^\d{1,6}$/;
-const LANGS = new Set(["es", "gl", "en"]);
-
-// Tiempos de caché (segundos)
-const TTL = { live: 15, short: 300, hour: 3600, day: 86400 };
 
 const ENDPOINTS = [
   ["GET /api/paradas", "Todas las paradas (≈700) con coordenadas y líneas", "day"],
@@ -34,6 +29,7 @@ const ENDPOINTS = [
   ["GET /api/incidencias?lang=es|gl|en", "Avisos e incidencias del servicio", "short"],
   ["GET /api/lugares-interes", "Puntos de interés de la ciudad", "day"],
   ["GET /api/ruta?from=lat,lon&to=lat,lon", "Ruta a pie (OSRM de FOSSGIS / OpenStreetMap)", "hour"],
+  ["GET /api/estado", "Estado del origen de datos (TUSSA) y aviso sobre el cambio de red (Stela)", "short"],
 ];
 
 const ROUTER = "https://routing.openstreetmap.de/routed-foot/route/v1/driving";
@@ -85,51 +81,6 @@ async function handleRoute(url, ctx) {
   return res;
 }
 
-/** Traduce una ruta pública a la petición equivalente en TUSSA, o null si no está permitida. */
-function resolve(url) {
-  const p = url.pathname.replace(/\/+$/, "").split("/").slice(2); // quita "", "api"
-  const q = url.searchParams;
-  const lang = LANGS.has(q.get("lang")) ? q.get("lang") : "es";
-  const get = (path, ttl) => ({ method: "GET", path, ttl });
-  const post = (path, body, ttl) => ({ method: "POST", path, body, ttl });
-
-  switch (p[0]) {
-    case "paradas":
-      if (p.length === 1) return post("/paradas", { nombre: "" }, TTL.day);
-      if (p.length === 2 && p[1] === "buscar") {
-        const text = (q.get("q") || "").trim();
-        if (!text || text.length > 60) return null;
-        return post("/paradas", { nombre: text }, TTL.hour);
-      }
-      if (p.length === 2 && ID.test(p[1])) return get(`/paradas/${p[1]}`, TTL.live);
-      return null;
-    case "cerca": {
-      const lat = Number(q.get("lat")), lon = Number(q.get("lon"));
-      // Solo coordenadas razonables alrededor de Santiago de Compostela
-      if (!(lat > 42.7 && lat < 43.05 && lon > -8.75 && lon < -8.35)) return null;
-      return post(`/paradas/${lat.toFixed(5)}/${lon.toFixed(5)}`, {}, TTL.short);
-    }
-    case "lineas":
-      if (p.length === 1) return get("/lineas", TTL.hour);
-      if (!ID.test(p[1] || "")) return null;
-      if (p.length === 2) return get(`/lineas/${p[1]}?lang=${lang}`, TTL.hour);
-      if (p.length === 3 && p[2] === "trayectos") return get(`/lineas/${p[1]}/trayectos`, TTL.day);
-      if (p.length === 4 && p[2] === "parada" && ID.test(p[3])) return get(`/lineas/${p[1]}/parada/${p[3]}`, TTL.live);
-      return null;
-    case "trayectos":
-      if (p.length === 3 && ID.test(p[1]) && p[2] === "paradas") return get(`/trayectos/${p[1]}/paradas`, TTL.day);
-      return null;
-    case "incidencias":
-      if (p.length === 1) return get(`/incidencias?lang=${lang}`, TTL.short);
-      return null;
-    case "lugares-interes":
-      if (p.length === 1) return get("/lugares-interes", TTL.day);
-      if (p.length === 2 && ID.test(p[1])) return get(`/lugares-interes/${p[1]}`, TTL.day);
-      return null;
-  }
-  return null;
-}
-
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, OPTIONS",
@@ -143,7 +94,35 @@ function json(data, status = 200, extra = {}) {
   });
 }
 
-async function handleApi(request, ctx) {
+/**
+ * Estado del origen de datos. Sirve para que la app avise si TUSSA deja de responder
+ * (por ejemplo, cuando la red pase a Stela) y para mostrar un aviso fijo configurable
+ * con la variable AVISO_RED de wrangler.jsonc, sin publicar una versión nueva de la app.
+ */
+async function handleStatus(env, ctx) {
+  const cacheKey = new Request("https://cache.bus-compostela/estado");
+  const hit = await caches.default.match(cacheKey);
+  let status = hit ? await hit.json() : null;
+  if (!status) {
+    status = { proveedor: PROVIDER.id, ok: false, paradas: 0, comprobado: new Date().toISOString() };
+    try {
+      const r = await fetch(PROVIDER.upstream + "/paradas", {
+        method: "POST", body: JSON.stringify({ nombre: "" }),
+        headers: { "User-Agent": UA, Accept: "application/json", "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(8000),
+      });
+      const data = r.ok ? await r.json() : null;
+      status.paradas = Array.isArray(data) ? data.length : 0;
+      status.ok = status.paradas > 50;      // TUSSA tiene ~700; si devuelve casi nada, algo ha cambiado
+      if (!r.ok) status.detalle = `HTTP ${r.status}`;
+    } catch (e) { status.detalle = String(e && e.message || e).slice(0, 120); }
+    ctx.waitUntil(caches.default.put(cacheKey, new Response(JSON.stringify(status), { headers: { "Cache-Control": `s-maxage=${TTL.short}` } })));
+  }
+  const aviso = (env && env.AVISO_RED || "").trim();
+  return json({ ...status, ...(aviso ? { aviso } : {}) }, 200, { "Cache-Control": "public, max-age=60" });
+}
+
+async function handleApi(request, env, ctx) {
   const url = new URL(request.url);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (request.method !== "GET") return json({ error: "Solo se permite GET" }, 405, { Allow: "GET, OPTIONS" });
@@ -151,15 +130,16 @@ async function handleApi(request, ctx) {
   if (url.pathname === "/api" || url.pathname === "/api/") {
     return json({
       name: "Bus Compostela API (no oficial)",
-      source: "API interna de la app MáisBus (TUSSA, Santiago de Compostela)",
+      source: PROVIDER.source,
       note: "Proxy de solo lectura con caché. Puede cambiar sin aviso.",
       endpoints: ENDPOINTS.map(([route, description, ttl]) => ({ route, description, cacheSeconds: TTL[ttl] })),
     });
   }
 
   if (url.pathname.replace(/\/+$/, "") === "/api/ruta") return handleRoute(url, ctx);
+  if (url.pathname.replace(/\/+$/, "") === "/api/estado") return handleStatus(env, ctx);
 
-  const target = resolve(url);
+  const target = PROVIDER.resolve(url);
   if (!target) return json({ error: "Ruta no encontrada o parámetros no válidos", docs: "/api" }, 404);
 
   // Clave de caché normalizada (solo los parámetros que usamos)
@@ -172,17 +152,17 @@ async function handleApi(request, ctx) {
 
   let upstream;
   try {
-    upstream = await fetch(UPSTREAM + target.path, {
+    upstream = await fetch(PROVIDER.upstream + target.path, {
       method: target.method,
       headers: { "User-Agent": UA, Accept: "application/json", ...(target.method === "POST" ? { "Content-Type": "application/json" } : {}) },
       body: target.method === "POST" ? JSON.stringify(target.body) : undefined,
       signal: AbortSignal.timeout(10000),
     });
   } catch {
-    return json({ error: "No se pudo contactar con el servidor de TUSSA" }, 502);
+    return json({ error: `No se pudo contactar con el servidor de ${PROVIDER.name}` }, 502);
   }
   if (upstream.status === 500) return json({ error: "No existe" }, 404);
-  if (!upstream.ok) return json({ error: `TUSSA respondió ${upstream.status}` }, 502);
+  if (!upstream.ok) return json({ error: `${PROVIDER.name} respondió ${upstream.status}` }, 502);
 
   const body = await upstream.text();
   const res = new Response(body || "null", {
@@ -213,16 +193,18 @@ async function handleCity(city, rest, request, env, ctx) {
   }
 }
 
+export { handleRoute };
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     // Santiago (TUSSA): /api/… (compatibilidad con las apps ya instaladas) y /santiago/api/…
-    if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return handleApi(request, ctx);
+    if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return handleApi(request, env, ctx);
     const m = /^\/(santiago|xunta)\/api(\/.*)?$/.exec(url.pathname);
     if (m) {
       if (m[1] === "santiago") {
         const u = new URL(request.url); u.pathname = "/api" + (m[2] || "");
-        return handleApi(new Request(u.toString(), request), ctx);
+        return handleApi(new Request(u.toString(), request), env, ctx);
       }
       return handleCity(m[1], m[2] || "", request, env, ctx);
     }

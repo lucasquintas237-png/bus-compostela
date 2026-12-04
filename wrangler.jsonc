@@ -8,5 +8,7 @@
     "binding": "ASSETS",
     "run_worker_first": ["/api", "/api/*"]
   },
+  // Aviso fijo que la app muestra arriba (p. ej. "La red Stela empieza el 15 de diciembre"). Vacío = sin aviso.
+  "vars": { "AVISO_RED": "" },
   "observability": { "enabled": true }
 }
