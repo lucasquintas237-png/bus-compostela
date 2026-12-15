@@ -2,9 +2,9 @@
  * Bus Compostela — Cloudflare Worker
  *
  * - Sirve la web estática (carpeta /public) mediante Workers Static Assets.
- * - Expone /api/*: un proxy de solo lectura, con lista blanca de rutas y caché en el edge,
- *   sobre la API interna de MáisBus (TUSSA). Así la web no depende del CORS de TUSSA
- *   y se reduce mucho el número de peticiones a su servidor.
+ * - Expone /api/* (Santiago): desde el 15/12/2026 lee los datos públicos de STELA (bus.stela.gal, la web
+ *   oficial del nuevo bus urbano) y los devuelve en la forma de la antigua API de TUSSA, con caché en el edge.
+ *   Así la web, la app y el widget no cambian, y se reduce mucho el número de peticiones a su servidor.
  *
  * API no oficial: puede cambiar sin aviso.
  */
@@ -12,29 +12,27 @@
 import { vigoApi } from "./vigo.js";
 import { corunaApi } from "./coruna.js";
 import { xuntaApi } from "./xunta.js";
+import { stelaApi } from "./stela.js";
 import { json as cjson } from "./common.js";
 
-const UPSTREAM = "https://app.tussa.org/tussa/api";
 const UA = "bus-compostela-worker/1.0 (unofficial client)";
-
-const ID = /^\d{1,6}$/;
-const LANGS = new Set(["es", "gl", "en"]);
 
 // Tiempos de caché (segundos)
 const TTL = { live: 15, short: 300, hour: 3600, day: 86400 };
 
 const ENDPOINTS = [
-  ["GET /api/paradas", "Todas las paradas (≈700) con coordenadas y líneas", "day"],
+  ["GET /api/paradas", "Todas las paradas (≈750) con coordenadas y líneas", "day"],
   ["GET /api/paradas/{id}", "Parada + próximos pasos en tiempo real", "live"],
   ["GET /api/paradas/buscar?q=texto", "Buscar paradas por nombre", "hour"],
   ["GET /api/cerca?lat=..&lon=..", "Paradas cercanas con distancia en metros", "short"],
   ["GET /api/lineas", "Todas las líneas", "hour"],
-  ["GET /api/lineas/{id}?lang=es|gl|en", "Ficha de línea con horarios (HTML)", "hour"],
+  ["GET /api/lineas/{id}?lang=es|gl|en", "Ficha de línea (trayectos y enlace a los horarios oficiales)", "hour"],
   ["GET /api/lineas/{id}/trayectos", "Trayectos de una línea", "day"],
   ["GET /api/lineas/{id}/parada/{idParada}", "Próximo paso de una línea en una parada", "live"],
-  ["GET /api/trayectos/{id}/paradas", "Paradas de un trayecto", "day"],
+  ["GET /api/trayectos/{id}/paradas", "Paradas de un trayecto, en orden y con su minuto de paso", "day"],
+  ["GET /api/trayectos/{id}/recorrido", "Trazado del trayecto por las calles", "day"],
+  ["GET /api/vehiculos", "Posición GPS de los buses (se actualiza cada 30–60 s)", "live"],
   ["GET /api/incidencias?lang=es|gl|en", "Avisos e incidencias del servicio", "short"],
-  ["GET /api/lugares-interes", "Puntos de interés de la ciudad", "day"],
   ["GET /api/ruta?from=lat,lon&to=lat,lon", "Ruta a pie (OSRM de FOSSGIS / OpenStreetMap)", "hour"],
 ];
 
@@ -87,51 +85,6 @@ async function handleRoute(url, ctx) {
   return res;
 }
 
-/** Traduce una ruta pública a la petición equivalente en TUSSA, o null si no está permitida. */
-function resolve(url) {
-  const p = url.pathname.replace(/\/+$/, "").split("/").slice(2); // quita "", "api"
-  const q = url.searchParams;
-  const lang = LANGS.has(q.get("lang")) ? q.get("lang") : "es";
-  const get = (path, ttl) => ({ method: "GET", path, ttl });
-  const post = (path, body, ttl) => ({ method: "POST", path, body, ttl });
-
-  switch (p[0]) {
-    case "paradas":
-      if (p.length === 1) return post("/paradas", { nombre: "" }, TTL.day);
-      if (p.length === 2 && p[1] === "buscar") {
-        const text = (q.get("q") || "").trim();
-        if (!text || text.length > 60) return null;
-        return post("/paradas", { nombre: text }, TTL.hour);
-      }
-      if (p.length === 2 && ID.test(p[1])) return get(`/paradas/${p[1]}`, TTL.live);
-      return null;
-    case "cerca": {
-      const lat = Number(q.get("lat")), lon = Number(q.get("lon"));
-      // Solo coordenadas razonables alrededor de Santiago de Compostela
-      if (!(lat > 42.7 && lat < 43.05 && lon > -8.75 && lon < -8.35)) return null;
-      return post(`/paradas/${lat.toFixed(5)}/${lon.toFixed(5)}`, {}, TTL.short);
-    }
-    case "lineas":
-      if (p.length === 1) return get("/lineas", TTL.hour);
-      if (!ID.test(p[1] || "")) return null;
-      if (p.length === 2) return get(`/lineas/${p[1]}?lang=${lang}`, TTL.hour);
-      if (p.length === 3 && p[2] === "trayectos") return get(`/lineas/${p[1]}/trayectos`, TTL.day);
-      if (p.length === 4 && p[2] === "parada" && ID.test(p[3])) return get(`/lineas/${p[1]}/parada/${p[3]}`, TTL.live);
-      return null;
-    case "trayectos":
-      if (p.length === 3 && ID.test(p[1]) && p[2] === "paradas") return get(`/trayectos/${p[1]}/paradas`, TTL.day);
-      return null;
-    case "incidencias":
-      if (p.length === 1) return get(`/incidencias?lang=${lang}`, TTL.short);
-      return null;
-    case "lugares-interes":
-      if (p.length === 1) return get("/lugares-interes", TTL.day);
-      if (p.length === 2 && ID.test(p[1])) return get(`/lugares-interes/${p[1]}`, TTL.day);
-      return null;
-  }
-  return null;
-}
-
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, OPTIONS",
@@ -145,7 +98,7 @@ function json(data, status = 200, extra = {}) {
   });
 }
 
-async function handleApi(request, ctx) {
+async function handleApi(request, env, ctx) {
   const url = new URL(request.url);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (request.method !== "GET") return json({ error: "Solo se permite GET" }, 405, { Allow: "GET, OPTIONS" });
@@ -153,49 +106,21 @@ async function handleApi(request, ctx) {
   if (url.pathname === "/api" || url.pathname === "/api/") {
     return json({
       name: "Bus Compostela API (no oficial)",
-      source: "API interna de la app MáisBus (TUSSA, Santiago de Compostela)",
-      note: "Proxy de solo lectura con caché. Puede cambiar sin aviso.",
+      source: "Datos públicos de STELA, el bus urbano de Santiago de Compostela (bus.stela.gal)",
+      note: "Adaptador de solo lectura con caché, en la forma de la antigua API de TUSSA. Puede cambiar sin aviso.",
       endpoints: ENDPOINTS.map(([route, description, ttl]) => ({ route, description, cacheSeconds: TTL[ttl] })),
     });
   }
 
   if (url.pathname.replace(/\/+$/, "") === "/api/ruta") return handleRoute(url, ctx);
 
-  const target = resolve(url);
-  if (!target) return json({ error: "Ruta no encontrada o parámetros no válidos", docs: "/api" }, 404);
-
-  // Clave de caché normalizada (solo los parámetros que usamos)
-  const keyUrl = new URL(url.origin + url.pathname);
-  for (const k of ["q", "lat", "lon", "lang"]) if (url.searchParams.has(k)) keyUrl.searchParams.set(k, url.searchParams.get(k));
-  const cacheKey = new Request(keyUrl.toString(), { method: "GET" });
-  const cache = caches.default;
-  const hit = await cache.match(cacheKey);
-  if (hit) return hit;
-
-  let upstream;
+  const p = url.pathname.replace(/\/+$/, "").split("/").slice(2); // quita "", "api"
   try {
-    upstream = await fetch(UPSTREAM + target.path, {
-      method: target.method,
-      headers: { "User-Agent": UA, Accept: "application/json", ...(target.method === "POST" ? { "Content-Type": "application/json" } : {}) },
-      body: target.method === "POST" ? JSON.stringify(target.body) : undefined,
-      signal: AbortSignal.timeout(10000),
-    });
-  } catch {
-    return json({ error: "No se pudo contactar con el servidor de TUSSA" }, 502);
+    const res = await stelaApi(p, url.searchParams, env, ctx);
+    return res || json({ error: "Ruta no encontrada o parámetros no válidos", docs: "/api" }, 404);
+  } catch (e) {
+    return json({ error: "No se pudo contactar con el servidor de STELA", detalle: String(e && e.message || e).slice(0, 160) }, 502);
   }
-  if (upstream.status === 500) return json({ error: "No existe" }, 404);
-  if (!upstream.ok) return json({ error: `TUSSA respondió ${upstream.status}` }, 502);
-
-  const body = await upstream.text();
-  const res = new Response(body || "null", {
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": `public, max-age=${Math.min(target.ttl, 60)}, s-maxage=${target.ttl}`,
-      ...CORS,
-    },
-  });
-  ctx.waitUntil(cache.put(cacheKey, res.clone()));
-  return res;
 }
 
 /** /vigo/api/… y /coruna/api/…: adaptadores que devuelven la misma forma que TUSSA. */
@@ -218,13 +143,13 @@ async function handleCity(city, rest, request, env, ctx) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    // Santiago (TUSSA): /api/… (compatibilidad con las apps ya instaladas) y /santiago/api/…
-    if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return handleApi(request, ctx);
+    // Santiago (STELA): /api/… (compatibilidad con las apps ya instaladas) y /santiago/api/…
+    if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return handleApi(request, env, ctx);
     const m = /^\/(santiago|vigo|coruna|xunta)\/api(\/.*)?$/.exec(url.pathname);
     if (m) {
       if (m[1] === "santiago") {
         const u = new URL(request.url); u.pathname = "/api" + (m[2] || "");
-        return handleApi(new Request(u.toString(), request), ctx);
+        return handleApi(new Request(u.toString(), request), env, ctx);
       }
       return handleCity(m[1], m[2] || "", request, env, ctx);
     }

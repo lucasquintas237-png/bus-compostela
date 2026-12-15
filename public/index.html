@@ -1060,8 +1060,8 @@ const saveSettings = () => localStorage.setItem("ajustes", JSON.stringify(settin
    Favoritas y caché se guardan por ciudad (Santiago conserva las claves de siempre).
    ===================================================================== */
 const CITIES = {
-  santiago: { name: "Santiago", full: "Santiago de Compostela", op: "TUSSA", center: [42.8782, -8.5448], incid: "Incidencias de TUSSA",
-    footer: "Web no oficial · datos en tiempo real de la API de MáisBus (TUSSA) · mapa © OpenStreetMap" },
+  santiago: { name: "Santiago", full: "Santiago de Compostela", op: "STELA", center: [42.8782, -8.5448], incid: "Incidencias de STELA",
+    footer: "Web no oficial · datos en tiempo real de STELA (bus.stela.gal) · mapa © OpenStreetMap" },
   vigo: { name: "Vigo", full: "Vigo", op: "Vitrasa", center: [42.2328, -8.7226], incid: "Avisos del Concello: cortes y desvíos",
     footer: `App no oficial · Vigo: Fuente de los datos: <a href="https://datos.vigo.org" target="_blank" rel="noopener">Ayuntamiento de Vigo</a> (CC BY 4.0) · mapa © OpenStreetMap` },
   coruna: { name: "A Coruña", full: "A Coruña", op: "Tranvías", center: [43.3623, -8.4115], incid: "Avisos",
@@ -1287,11 +1287,11 @@ async function api(path, body) {
 const getLineas = async () => lineasCache ||= await api("/lineas");
 async function getAllStops() {
   if (allStops) return allStops;
-  try { const c = JSON.parse(localStorage.getItem(SK("allStops")) || "null"); if (c && Date.now() - c.t < 864e5) return allStops = c.d; } catch {}
+  try { const c = JSON.parse(localStorage.getItem(SK("allStops2")) || "null"); if (c && Date.now() - c.t < 864e5) return allStops = c.d; } catch {}
   const d = await api("/paradas", { nombre: "" });
   allStops = d.filter(p => p.coordenadas).map(p => ({ id: p.id, codigo: p.codigo, nombre: p.nombre, zona: p.zona,
     lat: p.coordenadas.latitud, lon: p.coordenadas.longitud, lineas: (p.lineas || []).map(l => ({ sinoptico: l.sinoptico, estilo: l.estilo })) }));
-  try { localStorage.setItem(SK("allStops"), JSON.stringify({ t: Date.now(), d: allStops })); } catch {}
+  try { localStorage.setItem(SK("allStops2"), JSON.stringify({ t: Date.now(), d: allStops })); } catch {}
   return allStops;
 }
 
@@ -1492,10 +1492,12 @@ async function vParada(id, lineaFiltro) {
           <div class="txt"><div class="title-m">${esc(l.nombre)}</div><div class="body-m">A las ${esc((l.proximoPaso || "").slice(11))}</div></div>
           ${BusAlerts && l.minutosProximoPaso > 1 ? `<button class="iconbtn bellbtn" data-alert="${l.id}" title="Avisarme" aria-label="Avisarme del ${esc(l.sinoptico)}"><span class="ms">notifications</span></button>` : ""}
           <div class="trail"><b>${mins(l, "r" + l.id)}</b><span>${l.minutosProximoPaso <= 0 ? "llegando" : "min"}</span></div></a>`)) : "";
+    // STELA no respondió: el Worker manda los últimos tiempos buenos, ya descontados
+    const stale = p.desfasado ? `<p class="body-m tip"><span class="ms" style="font-size:18px;vertical-align:-4px">cloud_sync</span> STELA no responde ahora mismo: tiempos calculados a partir de los de las ${esc((p.actualizado || "").slice(11))}.</p>` : "";
     currentStop = p;
     if (!anim) {
       // refresco: solo actualizar la zona de tiempos, sin animar toda la vista
-      const box = document.getElementById("times"); if (box) box.innerHTML = hero + after;
+      const box = document.getElementById("times"); if (box) box.innerHTML = stale + hero + after;
       refreshAlertsSlot();
       return;
     }
@@ -1508,7 +1510,7 @@ async function vParada(id, lineaFiltro) {
         ${p.coordenadas ? `<a class="btn tonal" href="#/mapa/ir/${p.id}"><span class="ms">directions_walk</span>Cómo llegar</a>` : ""}
       </div>
       <div id="alertslot"></div>
-      <div id="times">${hero}${after}</div>`);
+      <div id="times">${stale}${hero}${after}</div>`);
     refreshAlertsSlot();
     document.getElementById("fav").onclick = e => {
       const on = favs.toggle(p); const b = e.currentTarget;
@@ -1669,47 +1671,12 @@ async function vXSalidas(id) {
   await load();
 }
 
-/* La API de TUSSA da las paradas de un trayecto en orden alfabético, no en el del recorrido.
-   Se ordenan por posición: se empieza en la parada que más se parece al origen del trayecto ("Origen - Destino"),
-   se enlaza siempre la más cercana y se corrigen los cruces (2-opt). */
-function orderRoute(ps, trName) {
-  const withC = ps.filter(p => p.coordenadas), rest = ps.filter(p => !p.coordenadas);
-  if (withC.length < 3) return ps;
-  const pt = p => [p.coordenadas.latitud, p.coordenadas.longitud];
-  const D = withC.map(a => withC.map(b => haversine(pt(a), pt(b))));
-  const words = s => norm(s).split(/[^a-z0-9]+/).filter(w => w.length > 2 && !["avda", "rua", "praza", "da", "do", "de"].includes(w));
-  const [oName = "", dName = ""] = String(trName || "").split(/\s+-\s+/);
-  const score = (p, name) => { const w = words(name), pw = new Set(words(p.nombre + " " + (p.zona || ""))); return w.filter(x => pw.has(x)).length / (w.length || 1); };
-  // extremos del recorrido: las dos paradas más alejadas entre sí
-  let ea = 0, eb = 1;
-  for (let i = 0; i < withC.length; i++) for (let j = i + 1; j < withC.length; j++) if (D[i][j] > D[ea][eb]) { ea = i; eb = j; }
-  let start = withC.reduce((best, p, i) => score(p, oName) > score(withC[best], oName) ? i : best, 0);
-  if (score(withC[start], oName) === 0) start = score(withC[ea], dName) > score(withC[eb], dName) ? eb : ea;
-  const used = new Set([start]), path = [start];
-  while (path.length < withC.length) {
-    const cur = path[path.length - 1]; let nx = -1;
-    for (let j = 0; j < withC.length; j++) if (!used.has(j) && (nx < 0 || D[cur][j] < D[cur][nx])) nx = j;
-    used.add(nx); path.push(nx);
-  }
-  for (let improved = true, it = 0; improved && it < 40; it++) {   // 2-opt (camino abierto, el inicio fijo)
-    improved = false;
-    for (let i = 1; i < path.length - 1; i++) for (let k = i + 1; k < path.length; k++) {
-      const a = path[i - 1], b = path[i], c = path[k], d = path[k + 1];
-      const before = D[a][b] + (d != null ? D[c][d] : 0), after = D[a][c] + (d != null ? D[b][d] : 0);
-      if (after < before - 1) { path.splice(i, k - i + 1, ...path.slice(i, k + 1).reverse()); improved = true; }
-    }
-  }
-  const ordered = path.map(i => withC[i]);
-  if (dName && score(ordered[0], dName) > score(ordered[0], oName) && score(ordered[ordered.length - 1], oName) > score(ordered[ordered.length - 1], dName)) ordered.reverse();
-  return [...ordered, ...rest];
-}
-
-/* la forma de cada línea dice de qué tipo es (antes era una forma al azar por posición) */
+/* la forma de cada línea dice de qué tipo es (red STELA: L1…L12, circulares C1…C6 y rurales 1A, 5A, 8A) */
 const LINE_TYPES = [
   { k: "urb", re: /^L\d/i, name: "Urbanas", desc: "Recorren la ciudad", shape: "sq" },
-  { k: "circ", re: /^LC/i, name: "Circulares", desc: "Dan la vuelta y vuelven al inicio", shape: "circle" },
-  { k: "parr", re: /^LP/i, name: "Parroquias", desc: "Conectan con el rural", shape: "c6" },
-  { k: "noct", re: /^(N|B|LN)/i, name: "Búho / nocturnas", desc: "De noche", shape: "c12" },
+  { k: "circ", re: /^C\d/i, name: "Circulares", desc: "Dan la vuelta y vuelven al inicio", shape: "circle" },
+  { k: "rur", re: /^\d+[A-Z]$/i, name: "Rurales", desc: "Conectan con las parroquias", shape: "c6" },
+  { k: "noct", re: /^(N|B)\d/i, name: "Nocturnas", desc: "De noche", shape: "c12" },
   { k: "otras", re: /./, name: "Otras", desc: "Servicios especiales", shape: "c4" },
 ];
 const lineType = l => LINE_TYPES.find(t => t.re.test(String(l.sinoptico || "")));
@@ -1743,7 +1710,8 @@ async function vLinea(id) {
   const info = cleanHtml(l.informacion);
   await render(`
     <div class="linehead" style="${lineVars(l)}"><span class="blob"></span>${badge(l, "l")}<div style="min-width:0"><div class="label-m" style="color:var(--on-surface-variant)">LÍNEA ${esc(l.sinoptico)}</div><h1 class="title-l">${esc(l.nombre)}</h1></div></div>
-    <div class="btngroup"><a class="btn filled" href="#/mapa/linea/${encodeURIComponent(l.sinoptico)}"><span class="ms">map</span>Ver en el mapa</a></div>
+    <div class="btngroup"><a class="btn filled" href="#/mapa/linea/${encodeURIComponent(l.sinoptico)}"><span class="ms">map</span>Ver en el mapa</a>
+      ${/^https:\/\/bus\.stela\.gal\//.test(l.web || "") ? `<a class="btn tonal" href="${esc(l.web)}" target="_blank" rel="noopener"><span class="ms">schedule</span>Horarios oficiales</a>` : ""}</div>
     ${tr.length ? `<div class="overline"><span class="ms" style="font-size:20px">route</span>Recorrido</div><div class="seg" id="tr">${tr.map((t, i) => `<button class="${i ? "" : "on"}" data-t="${t.id}">${esc(t.nombre)}${t.sentido ? " · " + esc(t.sentido.toLowerCase()) : ""}</button>`).join("")}</div><div id="trp"></div>` : ""}
     <div class="overline"><span class="ms" style="font-size:20px">schedule</span>Horarios e información</div>
     ${info ? `<div class="prose">${info}</div>` : state("schedule", "Sin información de horarios.")}`);
@@ -1756,17 +1724,16 @@ async function vLinea(id) {
     try { ps = await api(`/trayectos/${tid}/paradas`); }
     catch (e) { if (box.isConnected && box.dataset.req == tid) box.innerHTML = state("cloud_off", esc(e.message), true); return; }
     if (!box.isConnected || box.dataset.req != tid) return;   // se eligió otro trayecto mientras cargaba
-    ps = orderRoute(ps, (tr.find(t => t.id == tid) || {}).nombre);
-    // recorrido como plano de metro: raya del color de la línea, cada parada un punto y los transbordos con sus líneas
+    // recorrido como plano de metro (STELA da las paradas en el orden del recorrido y con su minuto de paso)
     box.innerHTML = ps.length ? `<ol class="metro" style="${lineVars(l)}">${ps.map((p, i) => {
         const other = (p.lineas || []).filter(x => x.sinoptico !== l.sinoptico);
         const end = i === 0 || i === ps.length - 1;
         return `<li class="${end ? "end" : ""}${other.length ? " xfer" : ""}" style="--i:${Math.min(i, 14)}"><a href="#/parada/${p.id}">
           <span class="dot"></span>
           <span class="txt"><span class="title-m">${esc(p.nombre)}</span>
-            <span class="body-m">${i === 0 ? "Sale de aquí · " : i === ps.length - 1 ? "Final · " : ""}Parada ${esc(p.codigo ?? p.id)}</span>
+            <span class="body-m">${i === 0 ? "Sale de aquí · " : i === ps.length - 1 ? "Final · " : ""}Parada ${esc(p.codigo ?? p.id)}${p.minuto && i > 0 ? ` · ${p.minuto} min desde la salida` : ""}</span>
             ${other.length ? `<span class="chips">${other.map(x => badge(x)).join("")}</span>` : ""}</span></a></li>`;
-      }).join("")}</ol><p class="body-m tip"><span class="ms" style="font-size:18px;vertical-align:-4px">info</span> Orden calculado por la posición de las paradas (TUSSA no lo publica).</p>` : state("route", "Sin paradas.");
+      }).join("")}</ol>` : state("route", "Sin paradas.");
     box.classList.remove("enter"); void box.offsetWidth; box.classList.add("enter");
   };
   if (tr.length) { document.getElementById("tr").onclick = e => { const b = e.target.closest("[data-t]"); if (b) loadTr(b.dataset.t); }; loadTr(tr[0].id); }
@@ -2791,7 +2758,7 @@ async function vAjustes() {
     <div class="overline"><span class="ms" style="font-size:20px">directions_bus</span>Datos de los buses</div>
     <div class="setgroup">
       ${SOLO_SANTIAGO ? "" : row("location_city", "Ciudad", "Tus favoritas y avisos se guardan por separado en cada ciudad", seg("city", Object.entries(CITIES).map(([k, c]) => [k, c.name])), true)}
-      ${cityId() === "coruna" ? "" : row("translate", "Idioma de líneas y avisos", cityId() === "vigo" ? "Avisos del Concello de Vigo" : "Textos que da TUSSA: nombres de líneas, horarios e incidencias", seg("lang", cityId() === "vigo" ? [["es", "Español"], ["gl", "Galego"]] : [["es", "Español"], ["gl", "Galego"], ["en", "English"]]), true)}
+      ${cityId() === "coruna" ? "" : row("translate", "Idioma de líneas y avisos", cityId() === "vigo" ? "Avisos del Concello de Vigo" : "Textos que da STELA: nombres de líneas e incidencias", seg("lang", cityId() === "vigo" ? [["es", "Español"], ["gl", "Galego"]] : [["es", "Español"], ["gl", "Galego"], ["en", "English"]]), true)}
       ${row("update", "Actualizar tiempos cada", "Más a menudo gasta algo más de datos y batería", chips("refresh", [15, 30, 60], " s"), true)}
       ${row("home", "Abrir la app en", null, seg("start", [["inicio", "Favoritas", "star"], ["mapa", "Mapa", "map"], ["cerca", "Cerca", "near_me"]]), true)}
     </div>
@@ -2822,8 +2789,8 @@ async function vAjustes() {
       <div class="setrow about">
         <span class="lead logo"><span class="ms fill">directions_bus</span></span>
         <div class="txt"><div class="title-m">Bus Compostela ${info ? "v" + esc(info.version) : ""}</div>
-          <div class="body-m">App no oficial, sin relación con TUSSA ni con el Concello de Santiago.<br>
-          Tiempos: API de MáisBus (TUSSA) a través de nuestro propio servidor · Interurbanos: Transporte Público de Galicia (Xunta) · Mapa © colaboradores de OpenStreetMap ·
+          <div class="body-m">App no oficial, sin relación con STELA, Monbus ni con el Concello de Santiago.<br>
+          Tiempos: datos públicos de STELA (bus.stela.gal) a través de nuestro propio servidor · Interurbanos: Transporte Público de Galicia (Xunta) · Mapa © colaboradores de OpenStreetMap ·
           Rutas a pie: OSRM (FOSSGIS)${info ? ` · Android ${esc(info.android)}` : ""}</div></div>
       </div>
     </div>`);
@@ -2930,7 +2897,7 @@ async function vAjustes() {
     } catch { snack("Ese código no es válido", "error"); }
   });
   on("a-cache", () => {
-    localStorage.removeItem(SK("allStops")); allStops = null; lineasCache = null; sysColors = null;
+    localStorage.removeItem(SK("allStops2")); allStops = null; lineasCache = null; sysColors = null;
     snack("Caché borrada", "cleaning_services");
   });
   on("a-delfavs", () => {
@@ -3109,6 +3076,24 @@ function refreshAvisosBadge() {
   }).catch(() => {});
 }
 refreshAvisosBadge();
+/* Red nueva de STELA (15/12/2026): las paradas conservan su número de siempre, pero alguna ha desaparecido.
+   Una sola vez: quitar de favoritas las que ya no existen y ponerles el nombre nuevo. */
+if (cityId() === "santiago" && !localStorage.getItem("stelaFavs")) {
+  localStorage.removeItem(SK("allStops"));   // la lista de paradas guardada era la de TUSSA
+  getAllStops().then(all => {
+    if (all.length < 100) return;   // respuesta rara: no tocar nada
+    const by = new Map(all.map(s => [String(s.id), s])), old = favs.all();
+    const keep = old.filter(f => by.has(String(f.id))).map(f => ({ id: f.id, nombre: by.get(String(f.id)).nombre }));
+    localStorage.setItem(SK("favParadas"), JSON.stringify(keep));
+    localStorage.setItem("stelaFavs", "1");
+    if (old.length) { syncWidget(); syncWatch().catch(() => {}); }
+    const gone = old.length - keep.length;
+    if (gone > 0) {
+      snack(gone === 1 ? "Red nueva de STELA: una de tus favoritas ya no existe" : `Red nueva de STELA: ${gone} de tus favoritas ya no existen`, "info");
+      if (location.hash === "#/" || !location.hash) route();
+    }
+  }).catch(() => {});
+}
 /* activar la barra de cristal si está elegida en Ajustes */
 /* ---------- Liquid Glass en la web (sin plugin nativo) ----------
    Misma lente que GlassNavPlugin (LiquidBottomTabs de Kyant0): SDF del rectángulo redondeado, perfil circular
