@@ -1923,11 +1923,11 @@ const shapeCache = {};   // id de línea → trazados de sus trayectos (en metro
 const M_LAT = 110540, M_LON = 111320 * Math.cos(42.88 * Math.PI / 180);
 function lineShapes(lineId) {
   return shapeCache[lineId] ||= api(`/lineas/${lineId}/trayectos`)
-    .then(ts => Promise.all(ts.map(t => api(`/trayectos/${t.id}/recorrido`).then(r => r.coordinates).catch(() => null))))
-    .then(all => all.filter(c => c && c.length > 1).map(c => {
+    .then(ts => Promise.all(ts.map(t => api(`/trayectos/${t.id}/recorrido`).then(r => ({ tid: t.id, c: r.coordinates })).catch(() => null))))
+    .then(all => all.filter(x => x && x.c && x.c.length > 1).map(({ tid, c }) => {
       const xy = c.map(([la, lo]) => [lo * M_LON, la * M_LAT]), cum = [0];
       for (let i = 1; i < xy.length; i++) cum.push(cum[i - 1] + Math.hypot(xy[i][0] - xy[i - 1][0], xy[i][1] - xy[i - 1][1]));
-      return { xy, cum, len: cum[cum.length - 1] };
+      return { tid, xy, cum, len: cum[cum.length - 1] };
     }))
     .catch(() => []);
 }
@@ -2038,11 +2038,54 @@ function liveBuses(L, tok, getFilter) {
 }
 
 /* =====================================================================
-   ¿Dónde va el bus? Posición ESTIMADA a partir de los tiempos de llegada
-   (TUSSA no publica el GPS de los buses). Desde tu parada se va hacia atrás
-   por paradas cercanas de la misma línea a las que el bus llega un poco antes,
-   hasta la parada a la que está llegando ahora.
+   ¿Dónde va el bus?
+   1) Con GPS (STELA): de los buses de la línea, el que va por delante de tu parada en el mismo recorrido
+      y cuya distancia cuadra mejor con los minutos que da STELA. Se devuelve su tramo hasta tu parada.
+   2) Sin GPS: posición ESTIMADA a partir de los tiempos de llegada (estimateBus, la de siempre).
    ===================================================================== */
+function sliceShape(sh, s0, s1) {
+  const a = pointAt(sh, s0), b = pointAt(sh, s1), out = [[a.lat, a.lon]];
+  for (let i = 0; i < sh.cum.length; i++) if (sh.cum[i] > s0 && sh.cum[i] < s1) out.push([sh.xy[i][1] / M_LAT, sh.xy[i][0] / M_LON]);
+  out.push([b.lat, b.lon]);
+  return out;
+}
+const trayStopsCache = {};
+const trayStops = id => trayStopsCache[id] ||= api(`/trayectos/${id}/paradas`).catch(() => { delete trayStopsCache[id]; return []; });
+async function locateBus(stopId, lineId) {
+  const [p0, shapes, vs] = await Promise.all([api(`/lineas/${lineId}/parada/${stopId}`), lineShapes(lineId), api("/vehiculos").catch(() => [])]);
+  const l0 = (p0.lineas || []).find(x => x.id == lineId);
+  const target = { id: p0.id, nombre: p0.nombre, lat: p0.coordenadas.latitud, lon: p0.coordenadas.longitud };
+  if (!l0) return { target, eta: null, chain: [target], bus: null };
+  const eta = l0.minutosProximoPaso, now = Date.now();
+  let best = null;
+  for (const sh of shapes) {
+    const pt = projectOn(sh, target.lat, target.lon);
+    if (pt.d > 80) continue;
+    for (const v of vs.filter(x => x.lineaId == lineId)) {
+      const pv = projectOn(sh, v.lat, v.lon);
+      if (pv.d > 80) continue;
+      const gap = pt.s - pv.s;
+      if (gap < -40) continue;   // ya pasó tu parada
+      // ~250 m por minuto (15 km/h con paradas): el bus cuya distancia cuadra con los minutos de STELA
+      const score = Math.abs(Math.max(0, gap) - eta * 250);
+      if (!best || score < best.score) best = { score, sh, stopS: pt.s, v, busS: pv.s };
+    }
+  }
+  if (!best) { const r = await estimateBus(stopId, lineId); return { ...r, bus: null }; }
+  const { sh, stopS, v, busS } = best;
+  // paradas que le quedan hasta la tuya (con su minuto, para repartir los minutos de STELA)
+  const ps = await trayStops(sh.tid);
+  const me = ps.find(p => p.id == stopId);
+  const up = ps.filter(p => p.coordenadas).map(p => ({ id: p.id, nombre: p.nombre, lat: p.coordenadas.latitud, lon: p.coordenadas.longitud, minuto: p.minuto,
+      s: projectOn(sh, p.coordenadas.latitud, p.coordenadas.longitud).s }))
+    .filter(p => p.s > busS + 15 && p.s < stopS - 15 && p.id != stopId).sort((a, b) => a.s - b.s)
+    .map(p => ({ ...p, eta: me && p.minuto != null ? Math.max(0, eta - (me.minuto - p.minuto)) : undefined }));
+  const t = { ...target, eta };
+  return {
+    target: t, eta, line: l0, chain: [...up, t],
+    bus: { lat: v.lat, lon: v.lon, sh, busS, stopS, fixT: Math.min(now, new Date(v.fecha).getTime() || now), speed: Math.max(0, (+v.velocidad || 0) / 3.6), fecha: v.fecha },
+  };
+}
 const lineStopsCache = {};
 async function lineStops(lineId) {
   if (lineStopsCache[lineId]) return lineStopsCache[lineId];
@@ -2094,8 +2137,8 @@ function startBusTrack(L, stop, lineId, tok, C, lineas) {
   wrap.insertAdjacentHTML("beforeend", `
     <div class="navcard trackcard" id="navcard" style="--c:${lc};--oc:${loc}">
       <div class="nc-main"><span class="nc-icon"><span class="ms">directions_bus</span></span>
-        <div class="nc-txt"><div class="nc-dist" id="tc-title">Buscando el ${esc(ln.sinoptico)}…</div><div class="nc-instr" id="tc-sub">Calculando a partir de los tiempos de llegada</div></div></div>
-      <div class="nc-foot"><span class="ms" style="font-size:18px">info</span><span>Posición estimada · no se publica el GPS de los buses</span>
+        <div class="nc-txt"><div class="nc-dist" id="tc-title">Buscando el ${esc(ln.sinoptico)}…</div><div class="nc-instr" id="tc-sub">Buscando su GPS</div></div></div>
+      <div class="nc-foot"><span class="ms" style="font-size:18px" id="tc-ficon">satellite_alt</span><span id="tc-foot">Posición GPS de STELA</span>
         <button class="nc-close" id="nc-close"><span class="ms">close</span>Salir</button></div>
     </div>
     <div class="navpanel" id="navpanel">
@@ -2112,36 +2155,85 @@ function startBusTrack(L, stop, lineId, tok, C, lineas) {
   const casing = L.polyline([], { color: C.surface, weight: 10, opacity: .9, lineCap: "round", lineJoin: "round", interactive: false }).addTo(map);
   const route = L.polyline([], { color: lc, weight: 6, lineCap: "round", lineJoin: "round", interactive: false }).addTo(map);
   const dots = L.layerGroup().addTo(map);
-  let busMarker = null, first = true;
+  let busMarker = null, first = true, gps = null, gpsS = 0;
+  const etaTxt = e => e == null ? "" : e <= 0 ? "ya" : e + "′";
+
+  function drawList(chain, n) {
+    document.getElementById("tp-list").innerHTML = chain.map((s, i) => `<div class="np-row tp-row${i === n ? " mine" : ""}" style="--i:${i}">
+        <span class="tp-dot"></span><span class="n">${esc(s.nombre)}</span><b>${etaTxt(s.eta)}</b></div>`).join("");
+    document.documentElement.style.setProperty("--navpanel-h", document.getElementById("navpanel").offsetHeight + "px");
+  }
+  function busAt(ll) {
+    if (busMarker) busMarker.setLatLng(ll);
+    else busMarker = L.marker(ll, { icon: L.divIcon({ className: "bus-wrap", html: `<div class="busmk" style="--c:${lc};--oc:${loc}"><span class="ms fill">directions_bus</span></div>`, iconSize: [46, 46], iconAnchor: [23, 23] }), zIndexOffset: 1100 }).addTo(map);
+  }
 
   async function update() {
     const btn = document.getElementById("tp-refresh"); btn?.classList.remove("spin"); void btn?.offsetWidth; btn?.classList.add("spin");
     let res;
-    try { res = await estimateBus(stop.id, lineId); } catch (e) { if (tok === routeToken) document.getElementById("tc-sub").textContent = e.message; return; }
+    try { res = await locateBus(stop.id, lineId); } catch (e) { if (tok === routeToken) document.getElementById("tc-sub").textContent = e.message; return; }
     if (tok !== routeToken) return;
-    const { chain, eta } = res;
+    const { chain, eta, bus } = res;
     const title = document.getElementById("tc-title"), sub = document.getElementById("tc-sub");
-    if (eta == null) { title.textContent = `No hay ${ln.sinoptico} previsto`; sub.textContent = "Ahora mismo no viene ningún bus de esta línea"; document.getElementById("tp-list").innerHTML = ""; return; }
-    const bus = chain[0], n = chain.length - 1;
+    if (eta == null) { gps = null; title.textContent = `No hay ${ln.sinoptico} previsto`; sub.textContent = "Ahora mismo no viene ningún bus de esta línea"; document.getElementById("tp-list").innerHTML = ""; return; }
+    document.getElementById("tp-sub").textContent = `Actualizado ${hhmm()} · se actualiza solo`;
+    dots.clearLayers();
+
+    if (bus) {
+      // GPS real: el tramo que le queda por la calle; el bus avanza solo entre posiciones (ver frame)
+      if (!gps || gps.sh !== bus.sh || Math.abs(bus.busS - gps.busS) > 1) gpsS = gps && gps.sh === bus.sh ? gpsS : bus.busS;
+      gps = bus;
+      const n = chain.length - 1;
+      chain.slice(0, -1).forEach(s => L.circleMarker([s.lat, s.lon], { radius: 5, weight: 2, color: C.surface, fillColor: lc, fillOpacity: 1, interactive: false }).addTo(dots));
+      const left = Math.max(0, bus.stopS - bus.busS);
+      title.textContent = n === 0 ? (eta <= 1 ? `El ${ln.sinoptico} está llegando a tu parada` : `El ${ln.sinoptico} viene directo a tu parada`) : `A ${n} parada${n === 1 ? "" : "s"} de la tuya`;
+      sub.innerHTML = `${fmtDist(left)} · llega en <b>${eta <= 0 ? "nada" : eta + " min"}</b>${chain.length > 1 ? ` · ahora hacia <b>${esc(chain[0].nombre)}</b>` : ""}`;
+      const ago = Math.round((Date.now() - bus.fixT) / 1000);
+      document.getElementById("tc-ficon").textContent = "satellite_alt";
+      document.getElementById("tc-foot").textContent = `GPS real del bus · última posición hace ${ago < 90 ? ago + " s" : Math.round(ago / 60) + " min"}`;
+      drawList(chain, n);
+      if (first) { first = false; const lls = sliceShape(bus.sh, bus.busS, bus.stopS); map.fitBounds(L.latLngBounds(lls.length > 1 ? lls : [[bus.lat, bus.lon], dest]).pad(.35), { maxZoom: 16 }); }
+      return;
+    }
+
+    // sin GPS: posición estimada con los tiempos de llegada (como antes)
+    gps = null;
+    const est = chain[0], n = chain.length - 1;
     const lls = chain.map(s => [s.lat, s.lon]);
     casing.setLatLngs(lls); route.setLatLngs(lls);
-    dots.clearLayers();
     chain.slice(1, -1).forEach(s => L.circleMarker([s.lat, s.lon], { radius: 5, weight: 2, color: C.surface, fillColor: lc, fillOpacity: 1, interactive: false }).addTo(dots));
-    // el bus: en la parada a la que está llegando (si faltan minutos, un poco antes, hacia la anterior no conocida)
-    const ll = [bus.lat, bus.lon];
-    if (busMarker) busMarker.setLatLng(ll);
-    else busMarker = L.marker(ll, { icon: L.divIcon({ className: "bus-wrap", html: `<div class="busmk" style="--c:${lc};--oc:${loc}"><span class="ms fill">directions_bus</span></div>`, iconSize: [46, 46], iconAnchor: [23, 23] }), zIndexOffset: 1100 }).addTo(map);
-    title.textContent = n === 0 ? `El ${ln.sinoptico} está llegando a tu parada` : `≈ ${bus.eta <= 0 ? "Llegando a" : "Cerca de"} ${bus.nombre}`;
+    busAt([est.lat, est.lon]);
+    title.textContent = n === 0 ? `El ${ln.sinoptico} está llegando a tu parada` : `≈ ${est.eta <= 0 ? "Llegando a" : "Cerca de"} ${est.nombre}`;
     sub.innerHTML = n === 0 ? "Sal ya hacia la parada" : `A <b>${n} parada${n === 1 ? "" : "s"}</b> de la tuya · llega en <b>${eta} min</b>`;
-    document.getElementById("tp-sub").textContent = `Actualizado ${hhmm()} · se actualiza solo`;
-    document.getElementById("tp-list").innerHTML = chain.map((s, i) => `<div class="np-row tp-row${i === 0 ? " here" : ""}${i === n ? " mine" : ""}" style="--i:${i}">
-        <span class="tp-dot"></span><span class="n">${esc(s.nombre)}</span><b>${s.eta <= 0 ? "ya" : s.eta + "′"}</b></div>`).join("");
-    document.documentElement.style.setProperty("--navpanel-h", document.getElementById("navpanel").offsetHeight + "px");
-    if (first) { first = false; map.fitBounds(L.latLngBounds(lls.length > 1 ? lls : [ll, dest]).pad(.35), { maxZoom: 16 }); }
+    document.getElementById("tc-ficon").textContent = "info";
+    document.getElementById("tc-foot").textContent = "Posición estimada · ahora no llega el GPS de este bus";
+    drawList(chain, n);
+    if (first) { first = false; map.fitBounds(L.latLngBounds(lls.length > 1 ? lls : [[est.lat, est.lon], dest]).pad(.35), { maxZoom: 16 }); }
   }
+
+  // animación: el bus avanza por la calle a su velocidad desde su último GPS, sin pasarse de tu parada
+  let last = performance.now(), lastLine = 0;
+  function frame(now) {
+    if (tok !== routeToken || !map) return;
+    const dt = Math.min(.5, (now - last) / 1000); last = now;
+    if (gps) {
+      const age = Math.min(90, Math.max(0, (Date.now() - gps.fixT) / 1000));
+      const target = Math.min(gps.stopS, gps.busS + gps.speed * age);
+      gpsS += (target - gpsS) * Math.min(1, dt * 1.5);
+      const p = pointAt(gps.sh, gpsS);
+      busAt([p.lat, p.lon]);
+      if (now - lastLine > 500) {   // el tramo que le queda, recortado según avanza
+        lastLine = now;
+        const lls = sliceShape(gps.sh, gpsS, gps.stopS);
+        casing.setLatLngs(lls); route.setLatLngs(lls);
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
   document.getElementById("tp-refresh").onclick = update;
   update();
-  navTimer = setInterval(update, Math.max(REFRESH_MS, 30000));
+  navTimer = setInterval(update, 15000);
 }
 
 /* =====================================================================
@@ -2641,13 +2733,13 @@ async function loadWhere() {
   const c = whereCache[a.id];
   const show = r => {
     if (!el() || miniAlert?.id !== a.id) return;
-    if (!r || r.eta == null) { el().innerHTML = "Sin posición estimada ahora mismo"; return; }
-    const n = r.chain.length - 1, bus = r.chain[0];
-    el().innerHTML = n === 0 ? `Está llegando a tu parada<span class="est">ESTIMADO</span>`
-      : `≈ <b>${esc(bus.nombre)}</b> · a ${n} parada${n === 1 ? "" : "s"}<span class="est">ESTIMADO</span>`;
+    if (!r || r.eta == null) { el().innerHTML = "Sin posición ahora mismo"; return; }
+    const n = r.chain.length - 1, bus = r.chain[0], tag = r.bus ? "GPS" : "ESTIMADO";
+    el().innerHTML = n === 0 ? `Está llegando a tu parada<span class="est">${tag}</span>`
+      : `${r.bus ? "Hacia" : "≈"} <b>${esc(bus.nombre)}</b> · a ${n} parada${n === 1 ? "" : "s"}<span class="est">${tag}</span>`;
   };
-  if (c && Date.now() - c.t < 45000) return show(c.r);
-  try { const r = await estimateBus(a.stopId, a.lineId); whereCache[a.id] = { t: Date.now(), r }; show(r); }
+  if (c && Date.now() - c.t < 30000) return show(c.r);
+  try { const r = await locateBus(a.stopId, a.lineId); whereCache[a.id] = { t: Date.now(), r }; show(r); }
   catch { if (el()) el().textContent = "No se pudo estimar dónde va"; }
 }
 
