@@ -1,0 +1,252 @@
+/**
+ * Santiago (STELA · A/BUS, desde el 15/12/2026) — datos públicos de la web oficial bus.stela.gal,
+ * devueltos en la misma forma que la antigua API de TUSSA (así la web y la app no cambian).
+ *
+ *   Red (líneas, trayectos en orden con su minuto y trazado, paradas): /wp-content/uploads/timebus-web/red/red.json
+ *   Tiempo real por parada:  POST /wp-json/timebus/v1/proxy/buskbus/TiempoRealParadas  {codigoEmpresa, codigoParada}
+ *   Posición de los buses:    GET  /wp-json/timebus/v1/proxy/buskbus/TiempoRealVehiculosLineas
+ *   Incidencias:              GET  /wp-json/timebus/v1/incidencias?lang=es|gl|en
+ *   Token del proxy público:  GET  /wp-json/timebus/v1/token  (lo genera la propia web para cualquier visitante)
+ *
+ * Los números de parada son los mismos que tenía TUSSA ("000661" = parada 661), así que las favoritas siguen valiendo.
+ */
+import { UA, TTL, json, localTime, cached, commonStopRoutes, store, doFetch } from "./common.js";
+
+const WEB = "https://bus.stela.gal";
+const RED_URL = WEB + "/wp-content/uploads/timebus-web/red/red.json";
+const API = WEB + "/wp-json/timebus/v1";
+const EMPRESA = "0001";
+const ID = /^\d{1,6}$/;
+const LANGS = new Set(["es", "gl", "en"]);
+export const inSantiago = (lat, lon) => lat > 42.7 && lat < 43.05 && lon > -8.75 && lon < -8.35;
+
+const pad = id => String(id).replace(/\D/g, "").padStart(6, "0");      // 661 → "000661"
+const short = code => String(Number(code)).padStart(3, "0");           // "000661" → "661", "000001" → "001" (como TUSSA)
+const hex = c => /^#[0-9a-f]{6}$/i.test(c || "") ? c.toLowerCase() : "#607d8b";
+// orden de las líneas: urbanas (L1…L12), circulares (C1…C6) y luego las demás (1A, 5A, 8A)
+const rank = s => /^L\d/i.test(s) ? 0 : /^C\d/i.test(s) ? 1 : 2;
+const byLine = (a, b) => rank(a.sinoptico) - rank(b.sinoptico) || (parseInt(a.sinoptico.replace(/^\D+/, ""), 10) || 0) - (parseInt(b.sinoptico.replace(/^\D+/, ""), 10) || 0) || a.sinoptico.localeCompare(b.sinoptico);
+
+async function getJson(url, opt = {}, timeout = 20000) {
+  const r = await doFetch(url, { ...opt, headers: { "User-Agent": UA, Accept: "application/json", ...(opt.headers || {}) }, signal: AbortSignal.timeout(timeout) });
+  if (!r.ok) throw new Error("STELA respondió " + r.status);
+  return r.json();
+}
+
+/* ---------- token del proxy público (se reutiliza mientras no caduque, también entre instancias) ---------- */
+let TOKEN = null, TOKEN_EXP = 0;
+const TOKEN_KEY = new Request("https://cache.bus-galicia/stela-token");
+async function token(force) {
+  if (!force && TOKEN && Date.now() < TOKEN_EXP) return TOKEN;
+  if (!force) {
+    const hit = await store().match(TOKEN_KEY);
+    if (hit) { const c = await hit.json(); if (c.exp > Date.now()) { TOKEN = c.token; TOKEN_EXP = c.exp; return TOKEN; } }
+  }
+  const j = await getJson(API + "/token", {}, 20000);
+  TOKEN = j.token;
+  let exp = Date.now() + 4 * 60e3;
+  try {
+    let s = TOKEN.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    s += "===".slice((s.length + 3) % 4);
+    const p = JSON.parse(atob(s));
+    if (p.exp) exp = Math.min(p.exp * 1000 - 30e3, Date.now() + 30 * 60e3);
+  } catch {}
+  TOKEN_EXP = exp;
+  await store().put(TOKEN_KEY, new Response(JSON.stringify({ token: TOKEN, exp }), { headers: { "Cache-Control": `s-maxage=${Math.max(30, Math.floor((exp - Date.now()) / 1000))}` } }));
+  return TOKEN;
+}
+async function authed(url, opt = {}, timeout = 20000) {
+  for (let i = 0; i < 2; i++) {
+    const t = await token(i > 0);
+    const r = await doFetch(url, { ...opt, headers: { "User-Agent": UA, Accept: "application/json", Authorization: "Bearer " + t, ...(opt.headers || {}) }, signal: AbortSignal.timeout(timeout) });
+    if (r.status === 401 && i === 0) continue;   // token caducado: pedir otro y repetir una vez
+    if (!r.ok) throw new Error("STELA respondió " + r.status);
+    return r.json();
+  }
+  throw new Error("STELA no acepta el token");
+}
+
+/* ---------- red: líneas, trayectos y paradas (se recarga cada 6 h) ---------- */
+let RED = null, RED_T = 0;
+function build(raw) {
+  const lineas = (raw.lineas || []).map(l => ({
+    id: Number(l.codigo), codigo: l.codigo, sinoptico: String(l.codigoPublico || l.codigo).trim(), nombre: l.nombre || "",
+    estilo: hex(l.colorFondo), texto: hex(l.colorTexto), tipo: l.tipo,
+    trayectos: (l.trayectos || []).map(t => ({ id: t.id, nombre: t.nombre || "", paradas: t.paradas || [], recorrido: t.recorrido || [] })),
+  })).sort(byLine);
+  const byCode = {}, byId = {};
+  for (const l of lineas) { byCode[l.codigo] = l; byId[l.id] = l; }
+  const ref = l => ({ sinoptico: l.sinoptico, estilo: l.estilo });
+  const stops = Object.entries(raw.paradas || {}).filter(([, p]) => Array.isArray(p.posicion)).map(([code, p]) => ({
+    id: Number(code), codigo: short(code), nombre: String(p.nombre || "").replace(/\s{2,}/g, " ").trim(), zona: "",
+    coordenadas: { latitud: p.posicion[1], longitud: p.posicion[0] },
+    lineas: (p.lineas || []).map(c => byCode[c]).filter(Boolean).sort(byLine).map(ref),
+  }));
+  const stopById = {};
+  for (const s of stops) stopById[s.id] = s;
+  const trayById = {};
+  for (const l of lineas) for (const t of l.trayectos) trayById[t.id] = { ...t, linea: l };
+  return { lineas, byCode, byId, stops, stopById, trayById, fecha: raw.fecha };
+}
+async function red(ctx) {
+  if (RED && Date.now() - RED_T < 6 * 3600e3) return RED;
+  try {
+    const raw = await cached("stela-red-v1", 6 * 3600, ctx, () => getJson(RED_URL));
+    RED = build(raw); RED_T = Date.now();
+  } catch (e) { if (!RED) throw e; }   // si falla, seguir con la que había
+  return RED;
+}
+
+/* ---------- tiempo real ----------
+   STELA puede tardar más de 10 s en contestar. Para no hacer esperar:
+   - tiempos de hace menos de 15 s: se devuelven tal cual;
+   - de hace menos de 10 min: se devuelven al momento (descontando los minutos pasados) y se piden los nuevos por detrás;
+   - sin nada guardado (primera vez que alguien abre esa parada): se espera a STELA. */
+const FRESH_MS = 15e3, STALE_MS = 10 * 60e3, SHOW_STALE_MS = 2 * 60e3;
+const LAST = new Map(), INFLIGHT = new Map();
+const lastKey = id => new Request("https://cache.bus-galicia/stela-tr-last-" + id);
+async function readLast(id) {
+  let rec = LAST.get(id);
+  if (!rec) { const hit = await store().match(lastKey(id)); if (hit) { rec = await hit.json(); LAST.set(id, rec); } }
+  return rec;
+}
+function fetchLive(id) {
+  if (INFLIGHT.has(id)) return INFLIGHT.get(id);   // una sola petición a STELA por parada a la vez
+  const p = (async () => {
+    const j = await authed(API + "/proxy/buskbus/TiempoRealParadas", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ codigoEmpresa: EMPRESA, codigoParada: pad(id) }),
+    });
+    const rec = { t: Date.now(), data: (j && j.data) || [] };
+    LAST.set(id, rec);
+    await store().put(lastKey(id), new Response(JSON.stringify(rec), { headers: { "Cache-Control": "s-maxage=600" } }));
+    return rec;
+  })().finally(() => INFLIGHT.delete(id));
+  INFLIGHT.set(id, p);
+  return p;
+}
+const adjust = rec => {
+  const gone = Math.floor((Date.now() - rec.t) / 60000);
+  return rec.data.map(x => ({ ...x, minutos: (Number(x.minutos) || 0) - gone })).filter(x => x.minutos >= 0);
+};
+async function arrivals(ctx, id) {
+  const last = await readLast(id);
+  const age = last ? Date.now() - last.t : Infinity;
+  if (age < FRESH_MS) return { t: last.t, data: last.data, stale: false };
+  if (age < STALE_MS) {
+    ctx.waitUntil(fetchLive(id).catch(() => {}));   // se actualiza por detrás para la próxima consulta
+    return { t: last.t, data: adjust(last), stale: age > SHOW_STALE_MS };
+  }
+  const rec = await fetchLive(id);
+  return { t: rec.t, data: rec.data, stale: false };
+}
+async function liveStop(ctx, id) {
+  const R = await red(ctx);
+  const s = R.stopById[Number(id)];
+  if (!s) return null;
+  const { data: raw, stale, t } = await arrivals(ctx, Number(id));
+  const now = Date.now(), groups = new Map();
+  for (const e of raw) {
+    const m = Math.max(0, Math.round(Number(e.minutos) || 0)), g = groups.get(e.codigoLinea);
+    if (!g) groups.set(e.codigoLinea, { e, m, more: [] });
+    else if (m < g.m) { g.more.push(g.m); g.e = e; g.m = m; } else g.more.push(m);
+  }
+  const lineas = [...groups.values()].map(({ e, m, more }) => {
+    const l = R.byCode[e.codigoLinea];
+    return {
+      id: l ? l.id : Number(e.codigoLinea) || 0, sinoptico: l ? l.sinoptico : String(e.codigoLineaPanel || "").trim(),
+      nombre: l ? l.nombre : e.descripcionLinea || "", estilo: l ? l.estilo : "#607d8b",
+      proximoPaso: localTime(now + m * 60000), minutosProximoPaso: m, siguientes: more.sort((a, b) => a - b),
+    };
+  }).sort((a, b) => a.minutosProximoPaso - b.minutosProximoPaso);
+  return { ...s, lineas, actualizado: localTime(t), ...(stale ? { desfasado: true } : {}) };
+}
+async function vehicles(ctx) {
+  const R = await red(ctx);
+  const raw = await cached("stela-veh", 8, ctx, async () => {
+    const j = await authed(API + `/proxy/buskbus/TiempoRealVehiculosLineas?codigoEmpresa=${EMPRESA}&codigoLinea=000001`);
+    return (j && j.data && j.data.vehiculos) || [];
+  });
+  return raw.filter(v => v.latitud && v.longitud).map(v => {
+    const l = R.byCode[v.codigoLinea];
+    return { lineaId: l ? l.id : Number(v.codigoLinea) || 0, sinoptico: l ? l.sinoptico : String(v.codigoLineaPanel || "").trim(),
+      estilo: l ? l.estilo : hex(v.colorFondo), lat: v.latitud, lon: v.longitud, rumbo: v.rumbo, velocidad: v.velocidad, fecha: v.fechaPosicion };
+  });
+}
+
+/* ---------- incidencias (se aceptan varios nombres de campo: la web aún no ha publicado ninguna) ---------- */
+async function incidents(ctx, lang) {
+  const R = await red(ctx);
+  const j = await cached("stela-inc-" + lang, TTL.short, ctx, () => getJson(API + "/incidencias?lang=" + lang));
+  const list = Array.isArray(j) ? j : (j && (j.incidencias || j.data)) || [];
+  return list.map((a, i) => {
+    const pick = (...k) => { for (const x of k) if (a[x] != null && a[x] !== "") return a[x]; return ""; };
+    const ini = pick("fechaInicio", "inicio", "desde", "fecha", "fechaPublicacion");
+    const lin = [].concat(pick("lineas", "codigosLinea", "lineasAfectadas") || []);
+    const lineas = lin.map(x => {
+      const c = typeof x === "object" && x ? (x.codigo || x.codigoLinea || x.codigoPublico) : x;
+      return R.byCode[pad(c)] || R.lineas.find(l => l.sinoptico === String(c).trim());
+    }).filter(Boolean).map(l => ({ sinoptico: l.sinoptico, estilo: l.estilo }));
+    return {
+      id: pick("id", "codigo") || i, stamp: Date.parse(ini) || null,
+      titulo: String(pick("titulo", "asunto", "nombre", "resumen") || "Aviso del servicio"),
+      descripcion: String(pick("descripcion", "texto", "contenido", "detalle", "resumen") || ""),
+      inicio: ini, fin: pick("fechaFin", "fin", "hasta"), lineas, paradas: [],
+    };
+  }).sort((a, b) => (b.stamp || 0) - (a.stamp || 0));
+}
+
+/* ---------- ficha de línea ---------- */
+function lineInfo(l) {
+  const ts = l.trayectos.filter(t => t.paradas.length);
+  const parts = ts.map(t => {
+    const mins = Math.max(0, ...t.paradas.map(p => Number(p.minuto) || 0));
+    return `<p><b>${esc(t.nombre)}</b><br>${t.paradas.length} paradas${mins ? ` · unos ${mins} min de punta a punta` : ""}</p>`;
+  });
+  return parts.join("") + `<p>Los horarios completos están en la web oficial de STELA (bus.stela.gal), en la página de la línea ${esc(l.sinoptico)}.</p>`;
+}
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const lineOut = l => ({ id: l.id, sinoptico: l.sinoptico, nombre: l.nombre, estilo: l.estilo, empresa: "STELA · Monbus" });
+
+/** Devuelve la respuesta para /api/<p…> (Santiago), o null si la ruta no existe. */
+export async function stelaApi(p, q, env, ctx) {
+  const R = await red(ctx);
+  const lang = LANGS.has(q.get("lang")) ? q.get("lang") : "es";
+  const common = await commonStopRoutes(p, q, async () => R.stops, inSantiago);
+  if (common) return common;
+
+  if (p[0] === "paradas" && p.length === 2 && ID.test(p[1])) {
+    const s = await liveStop(ctx, p[1]);
+    return s ? json(s, 200, TTL.live) : json({ error: "No existe" }, 404);
+  }
+  if (p[0] === "lineas") {
+    if (p.length === 1) {
+      let inc = [];
+      try { inc = await incidents(ctx, lang); } catch {}
+      return json(R.lineas.map(l => ({ ...lineOut(l), incidencias: inc.filter(i => i.lineas.some(x => x.sinoptico === l.sinoptico)).length })), 200, TTL.hour);
+    }
+    const l = ID.test(p[1] || "") ? R.byId[Number(p[1])] : null;
+    if (!l) return json({ error: "No existe" }, 404);
+    if (p.length === 2) return json({ ...lineOut(l), informacion: lineInfo(l), web: `${WEB}/${lang === "gl" ? "" : lang + "/"}lineas/${l.codigo}/`,
+      trayectos: l.trayectos.map(({ id, nombre }) => ({ id, nombre, sentido: "" })), incidencias: [] }, 200, TTL.hour);
+    if (p.length === 3 && p[2] === "trayectos") return json(l.trayectos.filter(t => t.paradas.length).map(({ id, nombre }) => ({ id, nombre, sentido: "" })), 200, TTL.day);
+    if (p.length === 4 && p[2] === "parada" && ID.test(p[3])) {
+      const s = await liveStop(ctx, p[3]);
+      return s ? json({ ...s, lineas: s.lineas.filter(x => x.id === l.id) }, 200, TTL.live) : json({ error: "No existe" }, 404);
+    }
+    return null;
+  }
+  if (p[0] === "trayectos" && p.length === 3 && ID.test(p[1])) {
+    const t = R.trayById[Number(p[1])];
+    if (!t) return json({ error: "No existe" }, 404);
+    // paradas en el orden del recorrido, con el minuto de paso desde la salida
+    if (p[2] === "paradas") return json(t.paradas.map(x => R.stopById[Number(x.codigo)] && { ...R.stopById[Number(x.codigo)], minuto: Number(x.minuto) || 0 }).filter(Boolean), 200, TTL.day);
+    // trazado del recorrido por las calles ([lat, lon])
+    if (p[2] === "recorrido") return json({ linea: t.linea.sinoptico, estilo: t.linea.estilo, coordinates: t.recorrido.map(([lon, lat]) => [lat, lon]) }, 200, TTL.day);
+    return null;
+  }
+  if (p[0] === "vehiculos" && p.length === 1) return json(await vehicles(ctx), 200, 8);
+  if (p[0] === "incidencias" && p.length === 1) return json(await incidents(ctx, lang), 200, TTL.short);
+  if (p[0] === "lugares-interes") return json([], 200, TTL.day);
+  return null;
+}

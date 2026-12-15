@@ -10,7 +10,7 @@
  *
  * Los números de parada son los mismos que tenía TUSSA ("000661" = parada 661), así que las favoritas siguen valiendo.
  */
-import { UA, TTL, json, localTime, cached, commonStopRoutes } from "./common.js";
+import { UA, TTL, json, localTime, cached, commonStopRoutes, store, doFetch } from "./common.js";
 
 const WEB = "https://bus.stela.gal";
 const RED_URL = WEB + "/wp-content/uploads/timebus-web/red/red.json";
@@ -28,7 +28,7 @@ const rank = s => /^L\d/i.test(s) ? 0 : /^C\d/i.test(s) ? 1 : 2;
 const byLine = (a, b) => rank(a.sinoptico) - rank(b.sinoptico) || (parseInt(a.sinoptico.replace(/^\D+/, ""), 10) || 0) - (parseInt(b.sinoptico.replace(/^\D+/, ""), 10) || 0) || a.sinoptico.localeCompare(b.sinoptico);
 
 async function getJson(url, opt = {}, timeout = 20000) {
-  const r = await fetch(url, { ...opt, headers: { "User-Agent": UA, Accept: "application/json", ...(opt.headers || {}) }, signal: AbortSignal.timeout(timeout) });
+  const r = await doFetch(url, { ...opt, headers: { "User-Agent": UA, Accept: "application/json", ...(opt.headers || {}) }, signal: AbortSignal.timeout(timeout) });
   if (!r.ok) throw new Error("STELA respondió " + r.status);
   return r.json();
 }
@@ -39,7 +39,7 @@ const TOKEN_KEY = new Request("https://cache.bus-galicia/stela-token");
 async function token(force) {
   if (!force && TOKEN && Date.now() < TOKEN_EXP) return TOKEN;
   if (!force) {
-    const hit = await caches.default.match(TOKEN_KEY);
+    const hit = await store().match(TOKEN_KEY);
     if (hit) { const c = await hit.json(); if (c.exp > Date.now()) { TOKEN = c.token; TOKEN_EXP = c.exp; return TOKEN; } }
   }
   const j = await getJson(API + "/token", {}, 20000);
@@ -52,13 +52,13 @@ async function token(force) {
     if (p.exp) exp = Math.min(p.exp * 1000 - 30e3, Date.now() + 30 * 60e3);
   } catch {}
   TOKEN_EXP = exp;
-  await caches.default.put(TOKEN_KEY, new Response(JSON.stringify({ token: TOKEN, exp }), { headers: { "Cache-Control": `s-maxage=${Math.max(30, Math.floor((exp - Date.now()) / 1000))}` } }));
+  await store().put(TOKEN_KEY, new Response(JSON.stringify({ token: TOKEN, exp }), { headers: { "Cache-Control": `s-maxage=${Math.max(30, Math.floor((exp - Date.now()) / 1000))}` } }));
   return TOKEN;
 }
 async function authed(url, opt = {}, timeout = 20000) {
   for (let i = 0; i < 2; i++) {
     const t = await token(i > 0);
-    const r = await fetch(url, { ...opt, headers: { "User-Agent": UA, Accept: "application/json", Authorization: "Bearer " + t, ...(opt.headers || {}) }, signal: AbortSignal.timeout(timeout) });
+    const r = await doFetch(url, { ...opt, headers: { "User-Agent": UA, Accept: "application/json", Authorization: "Bearer " + t, ...(opt.headers || {}) }, signal: AbortSignal.timeout(timeout) });
     if (r.status === 401 && i === 0) continue;   // token caducado: pedir otro y repetir una vez
     if (!r.ok) throw new Error("STELA respondió " + r.status);
     return r.json();
@@ -107,7 +107,7 @@ const LAST = new Map(), INFLIGHT = new Map();
 const lastKey = id => new Request("https://cache.bus-galicia/stela-tr-last-" + id);
 async function readLast(id) {
   let rec = LAST.get(id);
-  if (!rec) { const hit = await caches.default.match(lastKey(id)); if (hit) { rec = await hit.json(); LAST.set(id, rec); } }
+  if (!rec) { const hit = await store().match(lastKey(id)); if (hit) { rec = await hit.json(); LAST.set(id, rec); } }
   return rec;
 }
 function fetchLive(id) {
@@ -119,7 +119,7 @@ function fetchLive(id) {
     });
     const rec = { t: Date.now(), data: (j && j.data) || [] };
     LAST.set(id, rec);
-    await caches.default.put(lastKey(id), new Response(JSON.stringify(rec), { headers: { "Cache-Control": "s-maxage=600" } }));
+    await store().put(lastKey(id), new Response(JSON.stringify(rec), { headers: { "Cache-Control": "s-maxage=600" } }));
     return rec;
   })().finally(() => INFLIGHT.delete(id));
   INFLIGHT.set(id, p);

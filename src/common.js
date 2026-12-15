@@ -17,13 +17,18 @@ export const title = s => String(s || "").toLowerCase().replace(/(^|[\s(\/–-])
 export const haversine = (a, b, c, d) => { const R = 6371000, r = Math.PI / 180, x = (c - a) * r, y = (d - b) * r;
   const h = Math.sin(x / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(y / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
 
+/** Almacén de caché: el del edge en Cloudflare; dentro de la app (plan B sin Worker) uno en memoria. */
+export const store = () => globalThis.__busCache || caches.default;
+/** Peticiones: fetch normal en Cloudflare; dentro de la app, las nativas de Capacitor (sin CORS). */
+export const doFetch = (url, opt) => (globalThis.__busFetch || fetch)(url, opt);
+
 /** Caché en el edge de un JSON producido por `producer` (clave interna, no pública). */
 export async function cached(key, ttl, ctx, producer) {
   const req = new Request("https://cache.bus-galicia/" + encodeURIComponent(key));
-  const hit = await caches.default.match(req);
+  const hit = await store().match(req);
   if (hit) return hit.json();
   const data = await producer();
-  ctx.waitUntil(caches.default.put(req, new Response(JSON.stringify(data), { headers: { "Cache-Control": `s-maxage=${ttl}` } })));
+  ctx.waitUntil(store().put(req, new Response(JSON.stringify(data), { headers: { "Cache-Control": `s-maxage=${ttl}` } })));
   return data;
 }
 

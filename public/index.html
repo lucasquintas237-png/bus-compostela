@@ -1247,6 +1247,37 @@ function consumeWidgetRoute() {
 // En la app no tiene sentido el menú contextual del navegador (abrir/copiar enlace) al mantener pulsado
 if (IN_APP) document.addEventListener("contextmenu", e => { if (!e.target.closest("input,textarea")) e.preventDefault(); });
 let useProxy = IN_APP || location.protocol !== "file:";
+/* ---------- plan B (solo en la app): el mismo adaptador de STELA que usa el Worker (js/stela.js), ejecutado en el móvil.
+   Las peticiones van por CapacitorHttp (nativas, sin CORS) y la caché es en memoria. ---------- */
+let stelaDirectUntil = 0, stelaModP = null;
+const memCache = {
+  m: new Map(),
+  async match(req) { const e = this.m.get(req.url); return e && e.exp > Date.now() ? new Response(e.body) : undefined; },
+  async put(req, res) {
+    const s = +(/s-maxage=(\d+)/.exec(res.headers.get("Cache-Control") || "") || [])[1] || 60;
+    this.m.set(req.url, { body: await res.text(), exp: Date.now() + s * 1000 });
+  },
+};
+async function stelaLocal(rel) {
+  const H = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp;
+  if (!H) throw new Error("No se pudo conectar con el servidor.");
+  stelaModP ||= (async () => {
+    globalThis.__busCache = memCache;
+    globalThis.__busFetch = async (url, opt = {}) => {
+      let data;
+      if (opt.body) { try { data = JSON.parse(opt.body); } catch { data = opt.body; } }
+      const r = await H.request({ url, method: opt.method || "GET", headers: opt.headers || {}, data, connectTimeout: 20000, readTimeout: 25000 });
+      return new Response(typeof r.data === "string" ? r.data : JSON.stringify(r.data ?? null), { status: r.status || 200, headers: { "Content-Type": "application/json" } });
+    };
+    return import("./js/stela.js");
+  })().catch(e => { stelaModP = null; throw e; });
+  const { stelaApi } = await stelaModP;
+  const u = new URL("https://local" + rel);   // rel = "/api/paradas/661?…"
+  const res = await stelaApi(u.pathname.replace(/\/+$/, "").split("/").slice(2), u.searchParams, null, { waitUntil: p => p && p.catch && p.catch(() => {}) });
+  if (!res || res.status === 404) throw Object.assign(new Error("Esa parada o línea no existe."), { final: true });
+  if (!res.ok) throw new Error("STELA no responde ahora mismo. Prueba en un momento.");
+  return res.json();
+}
 function proxyUrl(path, body) {
   if (body !== undefined) {
     if (path === "/paradas") return WORKER + (body.nombre ? "/api/paradas/buscar?q=" + encodeURIComponent(body.nombre) : "/api/paradas");
@@ -1277,13 +1308,21 @@ async function api(path, body) {
   if (useProxy) {
     const u = proxyUrl(path, body);
     if (u) {
+      // plan B de la app: si nuestro Worker falla, la app pide los datos a STELA directamente (10 min y se vuelve a probar)
+      const direct = IN_APP && cityId() === "santiago";
+      if (direct && Date.now() < stelaDirectUntil) return stelaLocal(u.slice(WORKER.length));
       try {
         const r = await fetch(u, { headers: { Accept: "application/json" } });
         if (r.ok && (r.headers.get("content-type") || "").includes("json")) return r.json();
         if (r.status === 404 && (r.headers.get("content-type") || "").includes("json")) throw Object.assign(new Error("Esa parada o línea no existe."), { final: true });
+        if (direct && r.status >= 500) { stelaDirectUntil = Date.now() + 10 * 60e3; return stelaLocal(u.slice(WORKER.length)); }
         if (r.status !== 404) throw Object.assign(new Error("El servidor respondió con un error (" + r.status + ")."), { final: true });
         if (!IN_APP) useProxy = false; // no hay Worker delante: usar TUSSA directamente
-      } catch (e) { if (e.final) throw e; if (!IN_APP) useProxy = false; } // en la app, solo esta vez
+      } catch (e) {
+        if (e.final) throw e;
+        if (direct) { stelaDirectUntil = Date.now() + 10 * 60e3; return stelaLocal(u.slice(WORKER.length)); }
+        if (!IN_APP) useProxy = false;
+      }
     }
   }
   const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
