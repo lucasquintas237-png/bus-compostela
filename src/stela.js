@@ -100,9 +100,11 @@ async function red(ctx) {
 /* ---------- tiempo real ----------
    STELA puede tardar más de 10 s en contestar. Para no hacer esperar:
    - tiempos de hace menos de 15 s: se devuelven tal cual;
-   - de hace menos de 10 min: se devuelven al momento (descontando los minutos pasados) y se piden los nuevos por detrás;
+   - de hace menos de 1 min: se devuelven al momento y se piden los nuevos por detrás (alguien está mirando esa parada);
+   - de hace menos de 10 min: se intenta STELA unos segundos; si no contesta, los guardados (descontando los minutos)
+     con el aviso de que STELA no responde, y se siguen pidiendo por detrás;
    - sin nada guardado (primera vez que alguien abre esa parada): se espera a STELA. */
-const FRESH_MS = 15e3, STALE_MS = 10 * 60e3, SHOW_STALE_MS = 2 * 60e3;
+const FRESH_MS = 15e3, WARM_MS = 60e3, STALE_MS = 10 * 60e3, TRY_MS = 5000;
 const LAST = new Map(), INFLIGHT = new Map();
 const lastKey = id => new Request("https://cache.bus-galicia/stela-tr-last-" + id);
 async function readLast(id) {
@@ -133,11 +135,16 @@ async function arrivals(ctx, id) {
   const last = await readLast(id);
   const age = last ? Date.now() - last.t : Infinity;
   if (age < FRESH_MS) return { t: last.t, data: last.data, stale: false };
+  const live = fetchLive(id);
+  ctx.waitUntil(live.catch(() => {}));   // que termine aunque ya se haya contestado
+  if (age < WARM_MS) return { t: last.t, data: adjust(last), stale: false };
   if (age < STALE_MS) {
-    ctx.waitUntil(fetchLive(id).catch(() => {}));   // se actualiza por detrás para la próxima consulta
-    return { t: last.t, data: adjust(last), stale: age > SHOW_STALE_MS };
+    const rec = await Promise.race([live.catch(() => null), new Promise(r => setTimeout(() => r(null), TRY_MS))]);
+    if (rec) return { t: rec.t, data: rec.data, stale: false };
+    // STELA no ha contestado a tiempo: los guardados, avisando solo si ya tienen más de 3 min
+    return { t: last.t, data: adjust(last), stale: age > 3 * 60e3 };
   }
-  const rec = await fetchLive(id);
+  const rec = await live;
   return { t: rec.t, data: rec.data, stale: false };
 }
 async function liveStop(ctx, id) {
@@ -161,6 +168,15 @@ async function liveStop(ctx, id) {
   }).sort((a, b) => a.minutosProximoPaso - b.minutosProximoPaso);
   return { ...s, lineas, actualizado: localTime(t), ...(stale ? { desfasado: true } : {}) };
 }
+/* STELA da las horas en hora de España y sin zona ("2026-12-15T19:45:17"): se pasan a milisegundos exactos */
+const MAD = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+function madridMs(s) {
+  const asUtc = Date.parse(String(s || "") + "Z");
+  if (!asUtc) return null;
+  const p = Object.fromEntries(MAD.formatToParts(asUtc).map(x => [x.type, x.value]));
+  const shown = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
+  return asUtc - (shown - asUtc);   // quitar el desfase de Madrid en ese momento (1 h en invierno, 2 en verano)
+}
 async function vehicles(ctx) {
   const R = await red(ctx);
   const raw = await cached("stela-veh", 8, ctx, async () => {
@@ -170,7 +186,8 @@ async function vehicles(ctx) {
   return raw.filter(v => v.latitud && v.longitud).map(v => {
     const l = R.byCode[v.codigoLinea];
     return { lineaId: l ? l.id : Number(v.codigoLinea) || 0, sinoptico: l ? l.sinoptico : String(v.codigoLineaPanel || "").trim(),
-      estilo: l ? l.estilo : hex(v.colorFondo), lat: v.latitud, lon: v.longitud, rumbo: v.rumbo, velocidad: v.velocidad, fecha: v.fechaPosicion };
+      estilo: l ? l.estilo : hex(v.colorFondo), lat: v.latitud, lon: v.longitud, rumbo: v.rumbo, velocidad: v.velocidad, fecha: v.fechaPosicion,
+      t: madridMs(v.fechaPosicion) };
   });
 }
 
