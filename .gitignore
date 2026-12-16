@@ -4,3 +4,7 @@ node_modules/
 *.apk
 __pycache__/
 .DS_Store
+
+ios/build/
+ios/*.xcodeproj/
+ios/Payload/
