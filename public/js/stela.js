@@ -182,7 +182,7 @@ function madridMs(s) {
 }
 async function vehicles(ctx) {
   const R = await red(ctx);
-  const raw = await cached("stela-veh", 8, ctx, async () => {
+  const raw = await cached("stela-veh", 4, ctx, async () => {
     const j = await getJson(RT + "vehiculos");
     return (j && j.data && j.data.vehiculos) || [];
   });

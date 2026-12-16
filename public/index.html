@@ -2077,9 +2077,9 @@ function liveBuses(L, tok, getFilter) {
       b.el = b.marker.getElement();
       buses.push(b);
     }
-    // los que dejan de aparecer (fin de servicio) se quitan tras tres consultas
-    for (const b of free) if (++b.miss >= 3) { b.marker.remove(); buses.splice(buses.indexOf(b), 1); }
-    setTimeout(poll, 10000);
+    // los que dejan de aparecer (fin de servicio) se quitan tras seis consultas (~30 s)
+    for (const b of free) if (++b.miss >= 6) { b.marker.remove(); buses.splice(buses.indexOf(b), 1); }
+    setTimeout(poll, 5000);
   }
 
   let last = performance.now();
