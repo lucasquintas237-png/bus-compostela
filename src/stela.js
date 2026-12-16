@@ -15,6 +15,8 @@ import { UA, TTL, json, localTime, cached, commonStopRoutes, store, doFetch } fr
 const WEB = "https://bus.stela.gal";
 const RED_URL = WEB + "/wp-content/uploads/timebus-web/red/red.json";
 const API = WEB + "/wp-json/timebus/v1";
+// Desde el 16/12/2026 la web usa este puente sin token (el endpoint /token ya da 404)
+const RT = WEB + "/wp-content/plugins/abus-santiago-plugin/tiempo-real.php?ruta=";
 const EMPRESA = "0001";
 const ID = /^\d{1,6}$/;
 const LANGS = new Set(["es", "gl", "en"]);
@@ -115,11 +117,12 @@ async function readLast(id) {
 function fetchLive(id) {
   if (INFLIGHT.has(id)) return INFLIGHT.get(id);   // una sola petición a STELA por parada a la vez
   const p = (async () => {
-    const j = await authed(API + "/proxy/buskbus/TiempoRealParadas", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ codigoEmpresa: EMPRESA, codigoParada: pad(id) }),
+    const j = await getJson(RT + "paradas", {
+      method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ codigosParada: [pad(id)], tipoLinea: "U" }),
     });
-    const rec = { t: Date.now(), data: (j && j.data) || [] };
+    const list = (j && j.data && (Array.isArray(j.data) ? j.data : j.data.tiempos)) || [];
+    const rec = { t: Date.now(), data: list.filter(x => x.esEmpresaPropia !== false && (!x.codigoParada || x.codigoParada === pad(id))) };
     LAST.set(id, rec);
     await store().put(lastKey(id), new Response(JSON.stringify(rec), { headers: { "Cache-Control": "s-maxage=600" } }));
     return rec;
@@ -180,7 +183,7 @@ function madridMs(s) {
 async function vehicles(ctx) {
   const R = await red(ctx);
   const raw = await cached("stela-veh", 8, ctx, async () => {
-    const j = await authed(API + `/proxy/buskbus/TiempoRealVehiculosLineas?codigoEmpresa=${EMPRESA}&codigoLinea=000001`);
+    const j = await getJson(RT + "vehiculos");
     return (j && j.data && j.data.vehiculos) || [];
   });
   return raw.filter(v => v.latitud && v.longitud).map(v => {
