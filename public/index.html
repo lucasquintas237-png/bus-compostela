@@ -2016,8 +2016,24 @@ function pointAt(sh, s) {
   return { lat: (ay + k * (by - ay)) / M_LAT, lon: (ax + k * (bx - ax)) / M_LON, rumbo: (Math.atan2(bx - ax, by - ay) * 180 / Math.PI + 360) % 360 };
 }
 
+/* Dónde debería ir un bus AHORA, con coherencia entre GPS, paradas y tiempos de STELA (lo usan el mapa y "Ver dónde va"):
+   - si su GPS dice que está parado, no se mueve;
+   - entre dos GPS avanza a su velocidad, corregida con los minutos que da STELA para su próxima parada;
+   - nunca pasa de su próxima parada sin que un GPS nuevo lo confirme: ahí espera, como en la realidad. */
+function coherentS(o) {   // o: { sh, ss, fixS, fixT, speed, eta?: {min, t}, limit? }
+  const now = Date.now(), age = Math.min(40, Math.max(0, (now - o.fixT) / 1000));
+  const next = o.ss && o.ss.find(p => p.s > o.fixS + 15);
+  let v = o.speed < 1 ? 0 : o.speed;
+  if (v && next && o.eta && o.eta.stop == next.id) {   // solo si los minutos son de esa misma parada
+    const left = o.eta.min * 60 - (now - o.eta.t) / 1000, dist = next.s - o.fixS;
+    if (left > 20 && dist > 0) v = (v + Math.min(20, dist / left)) / 2;   // media entre su velocidad y la que le piden los minutos
+  }
+  const cap = Math.min(next ? next.s - 3 : o.sh.len, o.limit ?? Infinity);
+  return { s: Math.max(o.fixS, Math.min(cap, o.fixS + Math.min(300, v * .85 * age))), next };
+}
+
 function liveBuses(L, tok, getFilter) {
-  const buses = [];   // { lineaId, sinoptico, marker, el, shape, fixS, fixT, speed, s, lat, lon, rumbo, fecha, miss, v }
+  const buses = window.__liveBuses = [];   // { lineaId, sinoptico, marker, el, shape, ss, fixS, fixT, speed, eta, s, lat, lon, rumbo, fecha, miss, v }
   const alive = () => tok === routeToken && map;
   const icon = v => L.divIcon({ className: "lbus-wrap", iconSize: [30, 30],
     html: `<div class="lbus" style="--c:${color(v.estilo)};--oc:${onColor(color(v.estilo))}"><span class="arr"></span><b>${esc(v.sinoptico)}</b></div>` });
@@ -2038,7 +2054,9 @@ function liveBuses(L, tok, getFilter) {
     if (best) {
       // cambió de trayecto, salto grande o hacia atrás: recolocarlo de golpe en vez de arrastrarlo por el trazado
       if (b.shape !== best.sh || best.s < b.s - 250 || best.s > b.s + 800) { b.s = best.s; b.jump = true; }
+      if (b.shape !== best.sh) b.eta = null;
       b.shape = best.sh; b.fixS = best.s;
+      b.ss = await shapeStops(best.sh).catch(() => null);
     } else { b.shape = null; b.jump = true; }
     b.fixT = fixT; b.speed = Math.max(0, (+v.velocidad || 0) / 3.6); b.fecha = v.fecha; b.v = v;
     if (!best) { b.tLat = v.lat; b.tLon = v.lon; b.rumbo = +v.rumbo || 0; }
@@ -2079,7 +2097,22 @@ function liveBuses(L, tok, getFilter) {
     }
     // los que dejan de aparecer (fin de servicio) se quitan tras seis consultas (~30 s)
     for (const b of free) if (++b.miss >= 6) { b.marker.remove(); buses.splice(buses.indexOf(b), 1); }
+    if (Date.now() - lastEtas > 15000) { lastEtas = Date.now(); etas(); }
     setTimeout(poll, 5000);
+  }
+  // minutos de STELA para la próxima parada de cada bus, todos en una petición (cada 15 s)
+  let lastEtas = 0;
+  async function etas() {
+    const want = new Map();
+    for (const b of buses) if (b.shape && b.ss) { const n = b.ss.find(p => p.s > b.fixS + 15); if (n) want.set(b, n.id); }
+    if (!want.size) return;
+    let r = {};
+    try { r = await api(`/tiempos?paradas=${[...new Set(want.values())].join(",")}`); } catch { return; }
+    const t = Date.now();
+    for (const [b, id] of want) {
+      const ms = (r[id] || []).filter(x => x.lineaId == b.lineaId).map(x => x.min);
+      b.eta = ms.length ? { min: Math.min(...ms), t, stop: id } : null;
+    }
   }
 
   let last = performance.now();
@@ -2089,10 +2122,8 @@ function liveBuses(L, tok, getFilter) {
     const f = getFilter();
     for (const b of buses) {
       if (b.shape) {
-        // donde debería ir ya: la última posición + lo que ha avanzado a su velocidad (como mucho 60 s)
-        // (como mucho 40 s o 300 m: si luego para en una parada, no se adelanta demasiado)
-        const age = Math.min(40, Math.max(0, (Date.now() - b.fixT) / 1000));
-        const target = Math.min(b.shape.len, b.fixS + Math.min(300, b.speed * .85 * age));
+        // donde debería ir ya, sin pasarse de su próxima parada (coherentS)
+        const target = coherentS({ sh: b.shape, ss: b.ss, fixS: b.fixS, fixT: b.fixT, speed: b.speed, eta: b.eta }).s;
         // si se adelantó un poco, espera quieto a que llegue el GPS nuevo en vez de ir hacia atrás
         if (target > b.s || b.s - target > 250) b.s += (target - b.s) * Math.min(1, dt * 1.5);
         const p = pointAt(b.shape, b.s);
@@ -2168,7 +2199,7 @@ async function locateBus(stopId, lineId) {
   const t = { ...target, eta };
   return {
     target: t, eta, line: l0, chain: [...up, t], waiting,
-    bus: { lat: v.lat, lon: v.lon, sh, busS, stopS: me.s, waiting, fixT: Math.min(now, v.t || new Date(v.fecha).getTime() || now),
+    bus: { lat: v.lat, lon: v.lon, sh, ss, busS, stopS: me.s, waiting, fixT: Math.min(now, v.t || new Date(v.fecha).getTime() || now),
       speed: waiting ? 0 : Math.max(0, (+v.velocidad || 0) / 3.6), fecha: v.fecha },
   };
 }
@@ -2350,8 +2381,7 @@ function startBusTrack(L, stop, lineId, tok, C, lineas) {
     if (tok !== routeToken || !map) return;
     const dt = Math.min(.5, (now - last) / 1000); last = now;
     if (gps) {
-      const age = Math.min(90, Math.max(0, (Date.now() - gps.fixT) / 1000));
-      const target = Math.min(gps.stopS, gps.busS + gps.speed * age);
+      const target = coherentS({ sh: gps.sh, ss: gps.ss, fixS: gps.busS, fixT: gps.fixT, speed: gps.speed, limit: gps.stopS }).s;
       gpsS += (target - gpsS) * Math.min(1, dt * 1.5);
       const p = pointAt(gps.sh, gpsS);
       busAt([p.lat, p.lon]);

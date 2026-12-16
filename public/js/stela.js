@@ -265,7 +265,26 @@ export async function stelaApi(p, q, env, ctx) {
     if (p[2] === "recorrido") return json({ linea: t.linea.sinoptico, estilo: t.linea.estilo, coordinates: t.recorrido.map(([lon, lat]) => [lat, lon]) }, 200, TTL.day);
     return null;
   }
-  if (p[0] === "vehiculos" && p.length === 1) return json(await vehicles(ctx), 200, 8);
+  if (p[0] === "vehiculos" && p.length === 1) return json(await vehicles(ctx), 200, 4);
+  // tiempos de muchas paradas a la vez (la web de STELA acepta hasta 50 por petición): {parada: [{lineaId, min}]}
+  if (p[0] === "tiempos" && p.length === 1) {
+    const ids = [...new Set(String(q.get("paradas") || "").split(",").filter(x => ID.test(x)).map(Number))].sort((a, b) => a - b).slice(0, 150);
+    if (!ids.length) return json({}, 200, 10);
+    const out = await cached("stela-multi-" + ids.join("."), 10, ctx, async () => {
+      const res = {};
+      for (let i = 0; i < ids.length; i += 50) {
+        const j = await getJson(RT + "paradas", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ codigosParada: ids.slice(i, i + 50).map(pad), tipoLinea: "U" }) });
+        for (const x of (j && j.data && j.data.tiempos) || []) {
+          if (x.esEmpresaPropia === false) continue;
+          const l = R.byCode[x.codigoLinea];
+          (res[Number(x.codigoParada)] ||= []).push({ lineaId: l ? l.id : Number(x.codigoLinea), min: Math.max(0, Number(x.minutos) || 0) });
+        }
+      }
+      return res;
+    });
+    return json(out, 200, 10);
+  }
   if (p[0] === "incidencias" && p.length === 1) return json(await incidents(ctx, lang), 200, TTL.short);
   if (p[0] === "lugares-interes") return json([], 200, TTL.day);
   return null;
