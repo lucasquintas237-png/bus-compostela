@@ -221,7 +221,8 @@ struct PlanificarView: View {
             }
         }
         .onAppear { if destino == nil, let d = destinoInicial { destino = d } ; if ubi.coord == nil { ubi.pedir() } }
-        .task(id: "\(origenEfectivo?.lat ?? 0),\(origenEfectivo?.lon ?? 0)→\(destino?.lat ?? 0),\(destino?.lon ?? 0)") { await buscar() }
+        // se recalcula si cambian los sitios, no por cada pequeño movimiento del GPS (unos 100 m)
+        .task(id: "\(Int((origenEfectivo?.lat ?? 0) * 1000)),\(Int((origenEfectivo?.lon ?? 0) * 1000))→\(destino?.lat ?? 0),\(destino?.lon ?? 0)") { await buscar() }
         .refreshable { await buscar() }
     }
 
@@ -241,8 +242,20 @@ struct PlanificarView: View {
         guard let o = origenEfectivo, let d = destino else { opciones = nil; return }
         cargando = true; error = nil
         defer { cargando = false }
-        do { opciones = try await Planificador.planificar(desde: o, hasta: d); if opciones?.isEmpty == true { error = "No hay ninguna combinación de buses entre estos dos sitios" } }
-        catch { self.error = error.localizedDescription; opciones = nil }
+        for intento in 0..<2 {
+            do {
+                let r = try await Planificador.planificar(desde: o, hasta: d)
+                opciones = r
+                if r.isEmpty { error = "No hay ninguna combinación de buses entre estos dos sitios" }
+                return
+            } catch is CancellationError {
+                return                       // se relanzó con otros sitios: sin mensaje de error
+            } catch {
+                if Task.isCancelled { return }
+                if intento == 0 { try? await Task.sleep(for: .seconds(1.5)); continue }
+                self.error = error.localizedDescription; opciones = nil
+            }
+        }
     }
     func guardarReciente(_ l: Lugar) {
         var r = recientes.filter { $0.nombre != l.nombre }

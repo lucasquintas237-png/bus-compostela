@@ -26,7 +26,12 @@ enum API {
         req.timeoutInterval = 30
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         let data: Data, resp: URLResponse
-        do { (data, resp) = try await URLSession.shared.data(for: req) } catch { throw Fallo.red }
+        do { (data, resp) = try await URLSession.shared.data(for: req) }
+        catch {
+            // una petición cancelada (la pantalla se cerró o se relanzó) no es un fallo de conexión
+            if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+            throw Fallo.red
+        }
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if code == 404 { throw Fallo.noExiste }
         guard code == 200 else { throw Fallo.servidor(code) }
