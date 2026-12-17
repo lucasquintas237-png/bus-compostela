@@ -95,18 +95,37 @@ func angulo(_ a: Double, _ b: Double) -> Double { let d = abs(((a - b).truncatin
 actor Trazados {
     static let shared = Trazados()
     private var cache: [Int: [Trazado]] = [:]
+    private var enCurso: [Int: Task<[Trazado], Never>] = [:]
+    /// los que ya están descargados (sin esperar); si no, empieza a descargarlos
+    func listos(_ linea: Int) -> [Trazado]? {
+        if let c = cache[linea] { return c }
+        if enCurso[linea] == nil { enCurso[linea] = Task { await Self.descargar(linea) } ; Task { _ = await de(linea) } }
+        return nil
+    }
     func de(_ linea: Int) async -> [Trazado] {
         if let c = cache[linea] { return c }
-        guard let ts = try? await API.get("lineas/\(linea)/trayectos", as: [Trayecto].self) else { return [] }
-        var out: [Trazado] = []
-        for t in ts {
-            guard let r = try? await API.get("trayectos/\(t.id)/recorrido", as: Recorrido.self), r.coordinates.count > 1 else { continue }
-            let tz = Trazado(id: t.id, coords: r.coordinates)
-            if let ps = try? await API.get("trayectos/\(t.id)/paradas", as: [ParadaCorta].self) { tz.paradas = Self.situar(ps, en: tz) }
-            out.append(tz)
-        }
-        cache[linea] = out
+        let t = enCurso[linea] ?? Task { await Self.descargar(linea) }
+        enCurso[linea] = t
+        let out = await t.value
+        cache[linea] = out; enCurso[linea] = nil
         return out
+    }
+    /// todos los trayectos de la línea a la vez
+    private static func descargar(_ linea: Int) async -> [Trazado] {
+        guard let ts = try? await API.get("lineas/\(linea)/trayectos", as: [Trayecto].self) else { return [] }
+        return await withTaskGroup(of: Trazado?.self) { g in
+            for t in ts {
+                g.addTask {
+                    guard let r = try? await API.get("trayectos/\(t.id)/recorrido", as: Recorrido.self), r.coordinates.count > 1 else { return nil }
+                    let tz = Trazado(id: t.id, coords: r.coordinates)
+                    if let ps = try? await API.get("trayectos/\(t.id)/paradas", as: [ParadaCorta].self) { tz.paradas = situar(ps, en: tz) }
+                    return tz
+                }
+            }
+            var out: [Trazado] = []
+            for await x in g { if let x { out.append(x) } }
+            return out.sorted { $0.id < $1.id }
+        }
     }
     /// cada parada, después de la anterior (en las circulares la primera y la última son la misma)
     static func situar(_ ps: [ParadaCorta], en t: Trazado) -> [ParadaEnTrazado] {
@@ -178,7 +197,8 @@ struct BusVivo: Identifiable {
 
     private func colocar(_ b: inout BusVivo, _ v: Vehiculo) async {
         let fixT = Date(timeIntervalSince1970: (v.t ?? Date().timeIntervalSince1970 * 1000) / 1000)
-        let trazados = await Trazados.shared.de(v.lineaId)
+        // sin esperar: si el recorrido de la línea aún no ha llegado, el bus sale en su GPS y se encaja en la siguiente consulta
+        let trazados = await Trazados.shared.listos(v.lineaId) ?? []
         let enMarcha = (v.velocidad ?? 0) >= 5, c = CLLocationCoordinate2D(latitude: v.lat, longitude: v.lon)
         let esperado: Double? = b.trazado.map { _ in b.fixS + b.velocidad * min(90, max(0, fixT.timeIntervalSince(b.fixT))) }
         var best: (t: Trazado, s: Double, score: Double)?
@@ -214,7 +234,7 @@ struct BusVivo: Identifiable {
         for (vi, v) in vs.enumerated() {
             if let bi = pareja[vi] {
                 nuevos[bi].fallos = 0
-                if nuevos[bi].raw != v { var b = nuevos[bi]; await colocar(&b, v); nuevos[bi] = b }
+                if nuevos[bi].raw != v || nuevos[bi].trazado == nil { var b = nuevos[bi]; await colocar(&b, v); nuevos[bi] = b }
             } else {
                 var b = BusVivo(lineaId: v.lineaId, sinoptico: v.sinoptico, estilo: v.estilo, coord: .init(latitude: v.lat, longitude: v.lon), raw: v)
                 await colocar(&b, v)

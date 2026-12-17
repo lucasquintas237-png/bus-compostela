@@ -30,7 +30,8 @@ struct LineasView: View {
                                 ForEach(ls) { l in
                                     Button { nav.ir(.linea(l)) } label: {
                                         Text(l.sinoptico).font(.headline).foregroundStyle(l.tinta)
-                                            .frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
+                                            .lineLimit(1).fixedSize()
+                                            .frame(maxWidth: .infinity).frame(height: 56)
                                             .background(l.color, in: tipo.forma)
                                             .overlay(alignment: .topTrailing) {
                                                 if (l.incidencias ?? 0) > 0 { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange).background(Circle().fill(.background)).offset(x: 4, y: -4) }
