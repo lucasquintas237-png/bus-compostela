@@ -190,6 +190,12 @@ struct SalidaX: Codable, Hashable { let hora: String; let linea: String; let ope
 // MARK: - Textos
 
 enum Texto {
+    /// "Vilamaior - San Marcos - San Lázaro - Os Tilos" → "Os Tilos" (hacia dónde va, como Apple Maps)
+    static func destino(_ nombre: String) -> String {
+        var t = nombre.components(separatedBy: " - ").last?.trimmingCharacters(in: .whitespaces) ?? nombre
+        if t.contains("("), !t.contains(")") { t = t.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: "  ", with: " ").trimmingCharacters(in: .whitespaces) }
+        return t.isEmpty ? nombre : t
+    }
     static func min(_ m: Int) -> String { m <= 0 ? "Ya" : "\(m) min" }
     static func distancia(_ d: Double) -> String { d < 1000 ? "\(Int(d.rounded())) m" : String(format: "%.1f km", d / 1000) }
     /// "PRAZA DE GALICIA (SANTIAGO)" → "Praza de Galicia"

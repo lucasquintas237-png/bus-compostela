@@ -264,38 +264,64 @@ struct PlanificarView: View {
     }
 }
 
-/// Una opción: los tramos con su icono o chapa, a qué hora sales y llegas
+/// Una opción, como en Apple Maps: salida y llegada en grande, y una barra con cada tramo
+/// (a pie en gris, en bus del color de la línea) de ancho proporcional a su tiempo
 struct FilaOpcion: View {
     let op: Opcion
+    var salida: Date { Date().addingTimeInterval(Double(max(0, op.salirEn)) * 60) }
+
+    struct Seg: Identifiable { let id: Int; let min: Int; let bus: TrayectoRed? }
+    var segs: [Seg] {
+        var out: [Seg] = []
+        for (i, t) in op.tramos.enumerated() {
+            switch t {
+            case .pie(_, _, let m, _): out.append(Seg(id: i, min: m, bus: nil))
+            case .bus(let tray, _, _, _, let v, let e, _): out.append(Seg(id: i, min: v + (e ?? 0), bus: tray))
+            }
+        }
+        return out
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                ForEach(Array(op.tramos.enumerated()), id: \.offset) { i, t in
-                    if i > 0 { Image(systemName: "chevron.compact.right").font(.caption).foregroundStyle(.tertiary) }
-                    switch t {
-                    case .pie(_, _, let m, _):
-                        HStack(spacing: 1) { Image(systemName: "figure.walk"); Text("\(m)").font(.caption2).monospacedDigit() }.foregroundStyle(.secondary)
-                    case .bus(let tray, _, _, _, _, _, _):
-                        Chapa(texto: tray.sinoptico, estilo: tray.estilo)
-                    }
-                }
-                Spacer(minLength: 4)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(salida.formatted(date: .omitted, time: .shortened)) – \(op.llegada.formatted(date: .omitted, time: .shortened))")
+                    .font(.headline).monospacedDigit()
+                Spacer()
                 Text("\(op.total) min").font(.headline).monospacedDigit()
             }
-            HStack {
+            GeometryReader { g in
+                let total = max(1, segs.reduce(0) { $0 + $1.min })
+                let hueco = CGFloat(max(0, segs.count - 1)) * 3
+                HStack(spacing: 3) {
+                    ForEach(segs) { s in
+                        let w = max(s.bus == nil ? 22 : 40, (g.size.width - hueco) * CGFloat(s.min) / CGFloat(total))
+                        if let b = s.bus {
+                            Text(b.sinoptico).font(.caption.weight(.bold)).foregroundStyle(Color.sobre(b.estilo)).lineLimit(1).minimumScaleFactor(0.7)
+                                .frame(width: w, height: 24).background(Color(hex: b.estilo), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        } else {
+                            Image(systemName: "figure.walk").font(.caption2).foregroundStyle(.secondary)
+                                .frame(width: w, height: 24).background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        }
+                    }
+                }
+            }
+            .frame(height: 24)
+            HStack(spacing: 4) {
                 if op.buses.isEmpty { Text("Mejor andando") }
                 else if op.salirEn <= 0 { Text("Sal ya").foregroundStyle(.orange).fontWeight(.semibold) }
                 else { Text("Sal en \(op.salirEn) min") }
-                Text("· llegas a las \(op.llegada.formatted(date: .omitted, time: .shortened))")
+                Text("· \(op.andando) min a pie")
+                if op.buses.count > 1 { Text("· 1 transbordo") }
                 Spacer()
-                if !op.conTiempoReal && !op.buses.isEmpty { Image(systemName: "clock").foregroundStyle(.tertiary).accessibilityLabel("Sin tiempo real") }
+                if !op.conTiempoReal && !op.buses.isEmpty { Label("Horario", systemImage: "clock").labelStyle(.iconOnly).foregroundStyle(.tertiary).accessibilityLabel("Sin tiempo real, según horario") }
             }
             .font(.subheadline).foregroundStyle(.secondary)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
     }
 }
-
 // MARK: - Detalle de una opción: mapa y pasos
 
 struct OpcionView: View {

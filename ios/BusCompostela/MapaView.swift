@@ -60,14 +60,14 @@ struct MapaView: View {
                 if ajustes.verParadas, let r = region, r.span.latitudeDelta >= 0.03 {
                     Label("Acerca el mapa para ver las paradas", systemImage: "plus.magnifyingglass")
                         .font(.footnote.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(.regularMaterial, in: Capsule()).padding(.top, 60)
+                        .vidrio(Capsule()).padding(.top, 60)
                         .transition(.opacity).allowsHitTesting(false)
                 }
             }
             .overlay(alignment: .bottomLeading) {
                 Label("\(vivos.buses.filter { filtro == nil || $0.lineaId == filtro }.count) buses en directo", systemImage: "dot.radiowaves.left.and.right")
                     .font(.footnote.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(.regularMaterial, in: Capsule()).padding()
+                    .vidrio(Capsule()).padding()
             }
             .sheet(item: $hoja) { p in
                 HojaParada(p: p) { d in hoja = nil; ruta.append(d) }
@@ -125,7 +125,7 @@ struct MapaView: View {
                 Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(.secondary)
             }
             .padding(.horizontal, 14).frame(height: 44)
-            .background(.regularMaterial, in: Capsule())
+            .vidrio(Capsule())
             .foregroundStyle(Color.primary)
         }
         .accessibilityLabel("Filtrar líneas")

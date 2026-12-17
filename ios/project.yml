@@ -25,7 +25,10 @@ targets:
         CFBundleDisplayName: Bus Compostela
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UILaunchScreen: {}
+        UILaunchScreen:
+          UIColorName: Arranque
+          UIImageName: BusArranque
+          UIImageRespectsSafeAreaInsets: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSLocationWhenInUseUsageDescription: Para enseñarte las paradas que tienes cerca y cuánto tardas andando.
         NSSupportsLiveActivities: true

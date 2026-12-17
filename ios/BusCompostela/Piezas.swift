@@ -43,8 +43,9 @@ struct FilaLlegada: View {
         HStack(spacing: 12) {
             Chapa(texto: l.sinoptico, estilo: l.estilo)
             VStack(alignment: .leading, spacing: 2) {
-                Text(l.nombre).font(.subheadline).lineLimit(2)
-                Text(detalle).font(.caption).foregroundStyle(.secondary)
+                // como Apple Maps: solo hacia dónde va, en una línea
+                Text("→ " + Texto.destino(l.nombre)).font(.subheadline).lineLimit(1)
+                Text(detalle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
             if conAviso { Image(systemName: "bell.fill").font(.caption).foregroundStyle(.orange).accessibilityLabel("Aviso activo") }
@@ -67,8 +68,8 @@ struct FilaParada: View {
     let p: ParadaCorta
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "signpost.right.fill").foregroundStyle(.white)
-                .frame(width: 34, height: 34).background(Color.stela, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            Image(systemName: "signpost.right.fill").font(.subheadline).foregroundStyle(.secondary)
+                .frame(width: 32, height: 32).background(Color(.tertiarySystemFill), in: Circle())
             VStack(alignment: .leading, spacing: 4) {
                 Text(p.nombre).lineLimit(2)
                 Text("Parada \(p.id)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -108,13 +109,20 @@ struct Cargando: View {
 struct EnDirecto: View {
     let hora: String?
     @Environment(\.accessibilityReduceMotion) var rm
-    @State private var latido = false
     var body: some View {
         HStack(spacing: 6) {
-            Circle().fill(.green).frame(width: 7, height: 7).opacity(latido ? 0.35 : 1)
-                .onAppear { if !rm { withAnimation(.easeInOut(duration: 1.2).repeatForever()) { latido = true } } }
+            Image(systemName: "dot.radiowaves.left.and.right").foregroundStyle(.green)
+                .symbolEffect(.variableColor.iterative, options: .repeating, isActive: !rm)
             Text(hora.map { "Tiempo real · \($0.suffix(5))" } ?? "Tiempo real")
         }
         .font(.caption).foregroundStyle(.secondary)
+    }
+}
+
+/// Liquid Glass de iOS 26 donde se pueda; en versiones anteriores, el material translúcido de siempre
+extension View {
+    @ViewBuilder func vidrio<S: Shape>(_ forma: S) -> some View {
+        if #available(iOS 26, *) { self.glassEffect(.regular.interactive(), in: forma) }
+        else { self.background(.regularMaterial, in: forma) }
     }
 }

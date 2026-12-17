@@ -317,7 +317,7 @@ struct AvisarmeView: View {
                 Section {
                     HStack(spacing: 12) {
                         Chapa(texto: l.sinoptico, estilo: l.estilo)
-                        VStack(alignment: .leading) { Text(l.nombre).lineLimit(1); Text(pedido.parada.nombre).font(.caption).foregroundStyle(.secondary) }
+                        VStack(alignment: .leading) { Text("→ " + Texto.destino(l.nombre)).lineLimit(1); Text(pedido.parada.nombre).font(.caption).foregroundStyle(.secondary) }
                         Spacer(); Minutos(m: l.min)
                     }
                 }

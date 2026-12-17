@@ -62,7 +62,7 @@ struct Raiz: View {
             // la lupa separada de la barra, como en las apps de Apple: buscar paradas por nombre o número y líneas
             Tab("Buscar", systemImage: "magnifyingglass", value: Pestana.buscar, role: .search) { pila(.buscar) { BuscarView() } }
         }
-        .tint(.stela)
+        // color de acento del sistema: el rojo de STELA solo donde importa (en directo, avisos, tu destino)
         .task {
             // número de incidencias en la pestaña Avisos
             if let i = try? await API.get("incidencias?lang=\(ajustes.idioma.rawValue)", as: [Incidencia].self) { avisosActivos = i.count }

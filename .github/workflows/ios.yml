@@ -49,6 +49,10 @@ jobs:
           xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
           xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
           xcrun simctl install "$UDID" ios/build/sim/Build/Products/Debug-iphonesimulator/BusCompostela.app
+          mkdir -p capturas
+          xcrun simctl launch "$UDID" app.buscompostela.ios -pantalla favoritas; sleep 0.6
+          xcrun simctl io "$UDID" screenshot capturas/arranque.png
+          xcrun simctl terminate "$UDID" app.buscompostela.ios || true
           xcrun simctl privacy "$UDID" grant location app.buscompostela.ios || true
           xcrun simctl location "$UDID" set 42.8783,-8.5445 || true
           mkdir -p capturas

@@ -87,7 +87,7 @@ struct ParadaView: View {
                 Button {
                     withAnimation { favs.alternar(id, nombre: p?.nombre ?? "Parada \(id)") }
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                } label: { Image(systemName: favs.tiene(id) ? "star.fill" : "star") }
+                } label: { Image(systemName: favs.tiene(id) ? "star.fill" : "star").symbolEffect(.bounce, value: favs.tiene(id)) }
                 .tint(favs.tiene(id) ? .yellow : nil)
                 .accessibilityLabel(favs.tiene(id) ? "Quitar de favoritas" : "Guardar en favoritas")
             }
@@ -146,7 +146,7 @@ struct ProximoBus: View {
                     Chapa(texto: l.sinoptico, estilo: l.estilo)
                     Text(l.min <= 2 ? "Llegando" : "Próximo bus").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                 }
-                Text(l.nombre).font(.headline).lineLimit(2)
+                Text("Hacia " + Texto.destino(l.nombre)).font(.headline).lineLimit(2)
                 if !l.hora.isEmpty { Text("Pasa a las \(l.hora)").font(.subheadline).foregroundStyle(.secondary) }
             }
             Spacer(minLength: 8)
