@@ -71,19 +71,27 @@ struct FilaParada: View {
                 .frame(width: 34, height: 34).background(Color.stela, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
                 Text(p.nombre).lineLimit(2)
-                HStack(spacing: 4) {
-                    Text("Parada \(p.id)").font(.caption).foregroundStyle(.secondary)
-                    ForEach((p.lineas ?? []).prefix(6), id: \.sinoptico) { l in
-                        Text(l.sinoptico).font(.caption2.weight(.bold)).foregroundStyle(Color.sobre(l.estilo))
-                            .padding(.horizontal, 4).padding(.vertical, 1)
-                            .background(Color(hex: l.estilo ?? "#607d8b"), in: RoundedRectangle(cornerRadius: 4))
-                    }
-                    if (p.lineas?.count ?? 0) > 6 { Text("+\(p.lineas!.count - 6)").font(.caption2).foregroundStyle(.secondary) }
+                Text("Parada \(p.id)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                // las líneas en su propia fila; las que no caben se resumen en "+N"
+                ViewThatFits(in: .horizontal) {
+                    ForEach([8, 6, 4, 3], id: \.self) { n in chapitas(p.lineas ?? [], n) }
                 }
             }
             Spacer()
             if let d = p.distancia { Text(Texto.distancia(d)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary) }
         }
+    }
+}
+
+func chapitas(_ ls: [LineaCorta], _ n: Int) -> some View {
+    HStack(spacing: 4) {
+        ForEach(ls.prefix(n), id: \.sinoptico) { l in
+            Text(l.sinoptico).font(.caption2.weight(.bold)).foregroundStyle(Color.sobre(l.estilo))
+                .lineLimit(1).fixedSize()
+                .padding(.horizontal, 5).padding(.vertical, 2)
+                .background(Color(hex: l.estilo ?? "#607d8b"), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+        }
+        if ls.count > n { Text("+\(ls.count - n)").font(.caption2).foregroundStyle(.secondary).fixedSize() }
     }
 }
 

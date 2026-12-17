@@ -21,7 +21,7 @@ struct ParadaView: View {
                         Text(p.nombre).font(.title2.weight(.bold)).fixedSize(horizontal: false, vertical: true)
                         Text("Parada \(p.id)").font(.subheadline).foregroundStyle(.secondary)
                     }
-                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
                 }
                 if sinConexion {
                     Label("Sin conexión: tiempos de las \(String((p.actualizado ?? "").suffix(5))). Se vuelve a intentar solo", systemImage: "wifi.slash")
@@ -77,6 +77,7 @@ struct ParadaView: View {
         .navigationTitle(p?.nombre ?? "Parada \(id)")
         // nombres largos ("Virxe da Cerca (Praza de abastos 2)") no caben en el título grande: va entero arriba de la lista
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .principal) { Text("Parada \(id)").font(.headline) } }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if let p {
