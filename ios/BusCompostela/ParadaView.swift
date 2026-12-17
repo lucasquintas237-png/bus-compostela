@@ -123,6 +123,8 @@ struct FilaAviso: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Aviso activo")
                     Text(a.andando ? "Te dirá cuándo salir hacia la parada" : "Sonará \(a.antes) min antes de que llegue").font(.caption).foregroundStyle(.secondary)
+                    let retraso = Int((a.llega.timeIntervalSince(a.llegaInicial ?? a.llega) / 60).rounded())
+                    if retraso >= 2 { Text("Va con \(retraso) min de retraso").font(.caption.weight(.semibold)).foregroundStyle(.orange) }
                 }
                 Spacer(minLength: 4)
                 Button("Cancelar", role: .destructive) { withAnimation { alertas.quitar(a) } }

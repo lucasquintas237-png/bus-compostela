@@ -22,6 +22,9 @@ struct AvisoActivo: Codable, Identifiable, Hashable {
     var llega: Date
     var desde = Date()
     var distInicial: Double?     // metros del bus a tu parada al crear el aviso
+    var llegaInicial: Date?      // hora de llegada prevista al crear el aviso (para saber si va con retraso)
+    var retrasoAvisado: Int?     // minutos de retraso que ya te dijimos (solo se vuelve a avisar si empeora)
+    var incidenciasVistas: [String]?
     var minInicial = 1
 }
 
@@ -83,6 +86,10 @@ struct AvisoSemanal: Codable, Identifiable, Hashable {
         activos.removeAll { $0.paradaId == b.paradaId && $0.lineaId == b.lineaId }
         let (st, dist) = await estado(b, minutos: p.linea.min)
         b.distInicial = dist
+        b.llegaInicial = b.llega
+        b.retrasoAvisado = 0
+        b.incidenciasVistas = ((try? await API.get("incidencias?lang=es", as: [Incidencia].self)) ?? [])
+            .filter { $0.lineas.contains { $0.sinoptico == b.sinoptico } }.map(\.id)
         activos.append(b)
         programar(b)
         empezarActividad(b, estado: st)
@@ -140,13 +147,39 @@ struct AvisoSemanal: Codable, Identifiable, Hashable {
                   let l = p.lineas?.first(where: { $0.id == a.lineaId }) else { continue }
             var n = a
             n.llega = Date().addingTimeInterval(Double(l.min) * 60)
-            // si el bus ya pasó (STELA da el siguiente, mucho más tarde), el aviso se da por terminado
-            if l.min > Int(a.llega.timeIntervalSinceNow / 60) + 8 { quitar(a); continue }
+            let faltaba = Int((a.llega.timeIntervalSinceNow / 60).rounded())
+            // si el bus ya pasó (estaba llegando y STELA da ya el siguiente, mucho más tarde), el aviso termina
+            if faltaba <= 1 && l.min > faltaba + 6 { quitar(a); continue }
+            // retraso: llega 3 min o más tarde de lo previsto al crear el aviso; se avisa otra vez solo si empeora 3 min más
+            let base = a.llegaInicial ?? a.llega
+            let retraso = Int((n.llega.timeIntervalSince(base) / 60).rounded())
+            if retraso >= 3 && retraso >= (a.retrasoAvisado ?? 0) + 3 {
+                n.retrasoAvisado = retraso
+                notificar(id: "retraso-\(a.id.uuidString)", titulo: "El \(a.sinoptico) va con \(retraso) min de retraso",
+                          texto: "Ahora llega a \(a.parada) en \(l.min) min, hacia las \(n.llega.formatted(date: .omitted, time: .shortened))", parada: a.paradaId)
+            }
+            // desvíos u obras nuevas en esa línea mientras esperas
+            if let is_ = try? await API.get("incidencias?lang=es", as: [Incidencia].self) {
+                let mias = is_.filter { $0.lineas.contains { $0.sinoptico == a.sinoptico } }
+                let vistas = Set(a.incidenciasVistas ?? [])
+                for i in mias where !vistas.contains(i.id) && a.incidenciasVistas != nil {
+                    notificar(id: "incid-\(i.id)-\(a.id.uuidString)", titulo: "Aviso en la \(a.sinoptico)", texto: i.titulo, parada: a.paradaId)
+                }
+                n.incidenciasVistas = mias.map(\.id)
+            }
             if let i = activos.firstIndex(where: { $0.id == a.id }) { activos[i] = n }
             programar(n)
             let (st, _) = await estado(n, minutos: l.min)
             actualizarActividad(n, estado: st)
         }
+    }
+
+    private func notificar(id: String, titulo: String, texto: String, parada: Int) {
+        let c = UNMutableNotificationContent()
+        c.title = titulo; c.body = texto; c.sound = .default
+        c.interruptionLevel = .timeSensitive
+        c.userInfo = ["url": "buscompostela://parada/\(parada)"]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
     }
 
     // MARK: actividad en directo
@@ -155,7 +188,8 @@ struct AvisoSemanal: Codable, Identifiable, Hashable {
     private func estado(_ a: AvisoActivo, minutos: Int) async -> (LlegadaAttributes.ContentState, Double?) {
         var st = LlegadaAttributes.ContentState(llega: a.llega, avisar: a.llega.addingTimeInterval(-Double(a.antes) * 60), minutos: minutos,
                                                 desde: a.desde, conGPS: false, quedan: 0, siguientes: [],
-                                                avance: max(0, min(1, 1 - Double(minutos) / Double(max(1, a.minInicial)))), actualizado: Date())
+                                                avance: max(0, min(1, 1 - Double(minutos) / Double(max(1, a.minInicial)))), actualizado: Date(),
+                                                retraso: max(0, Int((a.llega.timeIntervalSince(a.llegaInicial ?? a.llega) / 60).rounded())))
         guard let loc = try? await Localizar.bus(parada: a.paradaId, linea: a.lineaId), loc.trazado != nil else { return (st, nil) }
         let dist = max(0, loc.paradaS - loc.busS)
         st.conGPS = true

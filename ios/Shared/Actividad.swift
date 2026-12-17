@@ -16,6 +16,7 @@ struct LlegadaAttributes: ActivityAttributes {
         var siguientes: [String]     // nombres de las próximas paradas (como mucho 4)
         var avance: Double           // 0…1: dónde va el bus entre donde estaba al empezar y tu parada
         var actualizado: Date
+        var retraso: Int = 0         // minutos más tarde de lo previsto al crear el aviso
     }
     var avisoId: String
     var paradaId: Int

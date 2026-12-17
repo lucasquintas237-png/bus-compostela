@@ -147,6 +147,10 @@ struct RecorridoVivo: View {
                     .progressViewStyle(.linear).tint(color.opacity(0.7)).scaleEffect(y: 0.6)
             }
             HStack(spacing: 4) {
+                if s.retraso >= 2 {
+                    Text("+\(s.retraso) min").font(.caption.weight(.bold)).foregroundStyle(.orange)
+                        .padding(.horizontal, 5).background(Color.orange.opacity(0.2), in: Capsule())
+                }
                 if s.conGPS {
                     Image(systemName: "dot.radiowaves.left.and.right").font(.caption2)
                     Text(s.quedan == 0 ? "Llegando a tu parada" : (s.siguientes.first.map { "Hacia \($0)" } ?? "En camino")).lineLimit(1)
