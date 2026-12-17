@@ -35,9 +35,7 @@ struct ParadaView: View {
                     Section {
                         // el próximo bus, como un widget de iOS: línea, destino y los minutos en grande
                         ProximoBus(l: first)
-                        if first.min > 0 {
-                            Button { nav.ir(.dondeVa(parada: id, linea: first.id)) } label: { Label("Ver dónde va", systemImage: "location.viewfinder") }
-                        }
+                        Button { nav.ir(.dondeVa(parada: id, linea: first.id)) } label: { Label(first.min <= 0 ? "Verlo llegar" : "Ver dónde va", systemImage: "location.viewfinder") }
                         FilaAviso(parada: p, linea: first)
                     }
                     if ls.count > 1 {
