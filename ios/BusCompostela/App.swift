@@ -52,19 +52,16 @@ struct Raiz: View {
 
     var body: some View {
         TabView(selection: $nav.pestana) {
-            pila(.favoritas) { FavoritasView() }
-                .tabItem { Label("Favoritas", systemImage: "star.fill") }.tag(Pestana.favoritas)
-            pila(.cerca) { CercaView() }
-                .tabItem { Label("Cerca", systemImage: "location.fill") }.tag(Pestana.cerca)
+            Tab("Favoritas", systemImage: "star.fill", value: Pestana.favoritas) { pila(.favoritas) { FavoritasView() } }
+            Tab("Cerca", systemImage: "location.fill", value: Pestana.cerca) { pila(.cerca) { CercaView() } }
             if !ajustes.simple {
-                MapaView()
-                    .tabItem { Label("Mapa", systemImage: "map.fill") }.tag(Pestana.mapa)
+                Tab("Mapa", systemImage: "map.fill", value: Pestana.mapa) { MapaView() }
             }
-            pila(.lineas) { LineasView() }
-                .tabItem { Label("Líneas", systemImage: "bus.fill") }.tag(Pestana.lineas)
-            pila(.avisos) { AvisosView(activos: $avisosActivos) }
-                .tabItem { Label("Avisos", systemImage: "exclamationmark.bubble.fill") }.tag(Pestana.avisos)
+            Tab("Líneas", systemImage: "bus.fill", value: Pestana.lineas) { pila(.lineas) { LineasView() } }
+            Tab("Avisos", systemImage: "exclamationmark.bubble.fill", value: Pestana.avisos) { pila(.avisos) { AvisosView(activos: $avisosActivos) } }
                 .badge(avisosActivos)
+            // la lupa separada de la barra, como en las apps de Apple: buscar paradas por nombre o número y líneas
+            Tab("Buscar", systemImage: "magnifyingglass", value: Pestana.buscar, role: .search) { pila(.buscar) { BuscarView() } }
         }
         .tint(.stela)
         .task {
@@ -108,6 +105,7 @@ struct Raiz: View {
         case "lineas": nav.pestana = .lineas
         case "linea": if let l = red.linea("L5") { nav.abrir(.linea(l), en: .lineas) }
         case "avisos": nav.pestana = .avisos
+        case "buscar": nav.pestana = .buscar
         case "ajustes": nav.abrir(.ajustes, en: .favoritas)
         case "dondeva": nav.abrir(.dondeVa(parada: 409, linea: 5), en: .favoritas)
         case "comollegar": nav.abrir(.comoLlegar(409), en: .favoritas)

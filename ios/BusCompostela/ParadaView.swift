@@ -19,46 +19,38 @@ struct ParadaView: View {
                     Label("STELA va lento: tiempos de las \(String((p.actualizado ?? "").suffix(5))), ya descontados", systemImage: "icloud.slash")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                Section {
-                    HStack(spacing: 8) {
-                        Button { nav.verEnMapa(parada: id) } label: { Label("Mapa", systemImage: "map").frame(maxWidth: .infinity) }
-                        Button { nav.ir(.comoLlegar(id)) } label: { Label("Cómo llegar", systemImage: "figure.walk").frame(maxWidth: .infinity) }
-                    }
-                    .buttonStyle(.bordered).controlSize(.large)
-                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-                }
                 if let first = ls.first {
                     Section {
-                        ProximoBus(l: first, paradaId: id)
-                            .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                        // el próximo bus, como un widget de iOS: línea, destino y los minutos en grande
+                        ProximoBus(l: first)
                         if first.min > 0 {
-                            HStack(spacing: 8) {
-                                if first.min > 0 {
-                                    Button { nav.ir(.dondeVa(parada: id, linea: first.id)) } label: { Label("Ver dónde va", systemImage: "location.viewfinder").frame(maxWidth: .infinity) }
-                                }
-                                if first.min > 1 {
-                                    Button { alertas.pedir(parada: p, linea: first) } label: { Label("Avisarme", systemImage: "bell").frame(maxWidth: .infinity) }
-                                }
-                            }
-                            .buttonStyle(.bordered).controlSize(.large)
-                            .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                            Button { nav.ir(.dondeVa(parada: id, linea: first.id)) } label: { Label("Ver dónde va", systemImage: "location.viewfinder") }
+                        }
+                        if first.min > 1 {
+                            Button { alertas.pedir(parada: p, linea: first) } label: { Label("Avisarme cuando llegue", systemImage: "bell") }
                         }
                     }
                     if ls.count > 1 {
                         Section("Después") {
                             ForEach(ls.dropFirst()) { l in
-                                Button { nav.ir(.linea(Red.shared.linea(id: l.id) ?? Linea(id: l.id, sinoptico: l.sinoptico, nombre: l.nombre, estilo: l.estilo, incidencias: nil, web: nil))) } label: {
-                                    FilaLlegada(l: l, accionAviso: { alertas.pedir(parada: p, linea: l) }).foregroundStyle(Color.primary)
-                                }
-                                .contextMenu {
-                                    Button { nav.ir(.dondeVa(parada: id, linea: l.id)) } label: { Label("Ver dónde va", systemImage: "location.viewfinder") }
-                                    Button { alertas.pedir(parada: p, linea: l) } label: { Label("Avisarme", systemImage: "bell") }
-                                }
+                                Button { nav.ir(.dondeVa(parada: id, linea: l.id)) } label: { FilaLlegada(l: l).foregroundStyle(Color.primary) }
+                                    .swipeActions(edge: .trailing) {
+                                        if l.min > 1 { Button { alertas.pedir(parada: p, linea: l) } label: { Label("Avisarme", systemImage: "bell") }.tint(.orange) }
+                                    }
+                                    .contextMenu {
+                                        Button { nav.ir(.dondeVa(parada: id, linea: l.id)) } label: { Label("Ver dónde va", systemImage: "location.viewfinder") }
+                                        if l.min > 1 { Button { alertas.pedir(parada: p, linea: l) } label: { Label("Avisarme", systemImage: "bell") } }
+                                        if let li = Red.shared.linea(id: l.id) { Button { nav.ir(.linea(li)) } label: { Label("Ver la línea \(l.sinoptico)", systemImage: "point.topleft.down.to.point.bottomright.curvepath") } }
+                                    }
                             }
                         }
                     }
                 } else {
                     Vacio(titulo: "Sin buses", icono: "moon.zzz", texto: "Ahora mismo no hay buses previstos en esta parada")
+                }
+                Section {
+                    Button { nav.verEnMapa(parada: id) } label: { Label("Ver en el mapa", systemImage: "map") }
+                    Button { nav.ir(.comoLlegar(id)) } label: { Label("Cómo llegar andando", systemImage: "figure.walk") }
                 }
                 Section { } footer: { EnDirecto(hora: p.actualizado) }
             } else if let error {
@@ -101,46 +93,23 @@ struct ParadaView: View {
     }
 }
 
-/// La tarjeta del próximo bus: la línea, su destino, los minutos en grande y el bus acercándose por su línea
+/// El próximo bus, como un widget de iOS: la línea, su destino y los minutos en grande
 struct ProximoBus: View {
     let l: Llegada
-    let paradaId: Int
-    @EnvironmentObject var nav: Navegacion
-
     var body: some View {
-        Button { if let li = Red.shared.linea(id: l.id) { nav.ir(.linea(li)) } } label: {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top, spacing: 12) {
-                    Chapa(texto: l.sinoptico, estilo: l.estilo, grande: true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(l.min <= 2 ? "Llegando" : "Próximo bus").font(.subheadline.weight(.semibold))
-                        if !l.hora.isEmpty { Text("Pasa a las \(l.hora)").font(.subheadline).foregroundStyle(.secondary) }
-                    }
-                    Spacer()
-                    Minutos(m: l.min, grande: true)
+        HStack(alignment: .center, spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Chapa(texto: l.sinoptico, estilo: l.estilo)
+                    Text(l.min <= 2 ? "Llegando" : "Próximo bus").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                 }
-                Text(l.nombre).font(.title3.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
-                // el bus en su camino: cuanto menos falta, más cerca de la parada
-                GeometryReader { g in
-                    let x = max(0, min(1, 1 - Double(l.min) / 20))
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(l.color.opacity(0.25)).frame(height: 4)
-                        Capsule().fill(l.color).frame(width: max(8, (g.size.width - 28) * x), height: 4)
-                        Image(systemName: "bus.fill").font(.caption).foregroundStyle(l.tinta)
-                            .frame(width: 26, height: 26).background(l.color, in: Circle())
-                            .offset(x: (g.size.width - 28) * x)
-                        Image(systemName: "mappin.circle.fill").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .trailing)
-                    }
-                    .animation(.smooth(duration: 0.8), value: l.min)
-                }
-                .frame(height: 26)
+                Text(l.nombre).font(.headline).lineLimit(2)
+                if !l.hora.isEmpty { Text("Pasa a las \(l.hora)").font(.subheadline).foregroundStyle(.secondary) }
             }
-            .padding(20)
-            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
-            .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 2).fill(l.color).frame(width: 4).padding(.vertical, 20) }
-            .foregroundStyle(Color.primary)
+            Spacer(minLength: 8)
+            Minutos(m: l.min, grande: true)
         }
-        .buttonStyle(.plain)
+        .padding(.vertical, 6)
         .accessibilityElement(children: .combine)
     }
 }

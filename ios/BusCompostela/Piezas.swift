@@ -2,20 +2,19 @@ import SwiftUI
 
 // MARK: - Piezas comunes de la interfaz
 
-/// La chapa de color de cada línea: cuadrada las urbanas, redonda las circulares, más blanda las rurales
+/// La chapa de color de cada línea, como las de transporte de Apple Maps
 struct Chapa: View {
     let texto: String
     let estilo: String?
     var grande = false
     var body: some View {
-        let tipo = TipoLinea.de(texto)
         Text(texto)
             .font((grande ? Font.title3 : .subheadline).weight(.bold))
             .foregroundStyle(Color.sobre(estilo))
-            .lineLimit(1).minimumScaleFactor(0.7)
-            .frame(minWidth: grande ? 56 : 40, minHeight: grande ? 44 : 28)
-            .padding(.horizontal, tipo == .circular ? 6 : 4)
-            .background(Color(hex: estilo ?? "#607d8b"), in: tipo.forma)
+            .lineLimit(1).fixedSize()
+            .frame(minWidth: grande ? 52 : 36, minHeight: grande ? 40 : 26)
+            .padding(.horizontal, 6)
+            .background(Color(hex: estilo ?? "#607d8b"), in: RoundedRectangle(cornerRadius: grande ? 10 : 6, style: .continuous))
             .accessibilityLabel("Línea \(texto)")
     }
 }

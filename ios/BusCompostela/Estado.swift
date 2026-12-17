@@ -139,7 +139,7 @@ enum Compartido { static func guardarFavoritas(_ l: [Favorita]) { UserDefaults.s
 
 // MARK: - Navegación entre pestañas y pantallas
 
-enum Pestana: Hashable { case favoritas, cerca, mapa, lineas, avisos }
+enum Pestana: Hashable { case favoritas, cerca, mapa, lineas, avisos, buscar }
 
 enum Destino: Hashable {
     case parada(Int)

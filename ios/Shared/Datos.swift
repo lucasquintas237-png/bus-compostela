@@ -70,14 +70,6 @@ enum TipoLinea: String, CaseIterable {
         case .otra: return ""
         }
     }
-    /// La forma de la chapa dice de qué tipo es la línea, como en Android
-    var forma: AnyShape {
-        switch self {
-        case .circular: return AnyShape(Capsule())
-        case .rural: return AnyShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        default: return AnyShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        }
-    }
 }
 
 struct DetalleLinea: Codable { let id: Int; let sinoptico: String; let nombre: String; let estilo: String?; let informacion: String?; let web: String? }

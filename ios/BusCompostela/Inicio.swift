@@ -14,8 +14,7 @@ struct FavoritasView: View {
 
     var body: some View {
         List {
-            if !buscar.isEmpty { Buscador(texto: buscar) }
-            else {
+            Group {
                 if favs.lista.isEmpty {
                     Vacio(titulo: "Sin favoritas", icono: "star", texto: "Abre una parada y pulsa la estrella para tener aquí sus próximos buses")
                     Section { Button { nav.pestana = .cerca } label: { Label("Paradas cerca de mí", systemImage: "location") } }
@@ -55,7 +54,6 @@ struct FavoritasView: View {
             }
         }
         .navigationTitle("Favoritas")
-        .searchable(text: $buscar, prompt: "Parada, número o línea")
         .toolbar {
             if !favs.lista.isEmpty { ToolbarItem(placement: .topBarLeading) { NavigationLink("Editar") { OrdenFavoritas() } } }
         }
@@ -100,10 +98,48 @@ struct OrdenFavoritas: View {
     }
 }
 
-// MARK: - Buscador: paradas por nombre o número, y líneas
+// MARK: - Buscar (la pestaña con la lupa): paradas por nombre o número, y líneas
+
+struct BuscarView: View {
+    @EnvironmentObject var red: Red
+    @EnvironmentObject var nav: Navegacion
+    @EnvironmentObject var favs: Favoritas
+    @State private var texto = ""
+    @AppStorage("buscadas") private var buscadasData = Data()
+    var buscadas: [ParadaCorta] { (try? JSONDecoder().decode([ParadaCorta].self, from: buscadasData)) ?? [] }
+
+    var body: some View {
+        List {
+            if texto.trimmingCharacters(in: .whitespaces).isEmpty {
+                if !buscadas.isEmpty {
+                    Section("Vistas hace poco") {
+                        ForEach(buscadas) { p in NavigationLink(value: Destino.parada(p.id)) { FilaParada(p: p) } }
+                    }
+                }
+                Section {
+                    Label("Escribe el nombre de una parada, de una calle o su número. También puedes buscar líneas, como «L5» o «Hospital»", systemImage: "magnifyingglass")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            } else {
+                Buscador(texto: texto) { p in recordar(p) }
+            }
+        }
+        .navigationTitle("Buscar")
+        .searchable(text: $texto, prompt: "Parada, calle, número o línea")
+        .task { await red.cargar() }
+    }
+    func recordar(_ p: ParadaCorta) {
+        var l = buscadas.filter { $0.id != p.id }
+        l.insert(p, at: 0)
+        buscadasData = (try? JSONEncoder().encode(Array(l.prefix(8)))) ?? Data()
+    }
+}
+
+// MARK: - Resultados de búsqueda
 
 struct Buscador: View {
     let texto: String
+    var elegida: (ParadaCorta) -> Void = { _ in }
     @EnvironmentObject var red: Red
     @EnvironmentObject var nav: Navegacion
     @State private var paradas: [ParadaCorta] = []
@@ -124,15 +160,24 @@ struct Buscador: View {
             }
         }
         Section("Paradas") {
-            ForEach(paradas) { p in Button { nav.ir(.parada(p.id)) } label: { FilaParada(p: p).foregroundStyle(Color.primary) } }
+            ForEach(paradas) { p in Button { elegida(p); nav.ir(.parada(p.id)) } label: { FilaParada(p: p).foregroundStyle(Color.primary) } }
             if paradas.isEmpty && t.count >= 2 { Text("Sin paradas con «\(t)»").foregroundStyle(.secondary) }
         }
         .task(id: t) {
             guard t.count >= 2 else { paradas = []; return }
             try? await Task.sleep(for: .milliseconds(250))
             // primero las que ya tenemos guardadas (al momento), luego el Worker
-            let local = red.paradas.filter { $0.nombre.folding(options: .diacriticInsensitive, locale: nil).localizedCaseInsensitiveContains(t.folding(options: .diacriticInsensitive, locale: nil)) || String($0.id) == t }
-            paradas = Array(local.prefix(40))
+            // por nombre: todas las palabras, sin tildes ni mayúsculas ("praza galicia", "rosalia"); o por número
+            let simple = { (s: String) in s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .init(identifier: "es")) }
+            let palabras = simple(t).split(separator: " ").map(String.init)
+            let local = red.paradas.filter { p in
+                let n = simple(p.nombre)
+                return String(p.id) == t || palabras.allSatisfy { n.contains($0) }
+            }.sorted { a, b in
+                let an = simple(a.nombre).hasPrefix(palabras.first ?? ""), bn = simple(b.nombre).hasPrefix(palabras.first ?? "")
+                return an != bn ? an : a.nombre < b.nombre
+            }
+            paradas = Array(local.prefix(60))
             if local.isEmpty, let r = try? await API.get("paradas/buscar?q=\(API.q(t))", as: [ParadaCorta].self) { paradas = r }
         }
     }
@@ -149,8 +194,7 @@ struct CercaView: View {
 
     var body: some View {
         List {
-            if !buscar.isEmpty { Buscador(texto: buscar) }
-            else if ubi.coord == nil {
+            if ubi.coord == nil {
                 ContentUnavailableView {
                     Label(ubi.denegada ? "Sin permiso de ubicación" : "¿Dónde estás?", systemImage: "location.circle")
                 } description: {
@@ -171,7 +215,6 @@ struct CercaView: View {
             } else { Cargando() }
         }
         .navigationTitle("Cerca")
-        .searchable(text: $buscar, prompt: "Parada, número o línea")
         .barraComun()
         .refreshable { ubi.pedir(); await cargar() }
         .task(id: ubi.coord.map { "\(Int($0.latitude * 3000)),\(Int($0.longitude * 3000))" }) {

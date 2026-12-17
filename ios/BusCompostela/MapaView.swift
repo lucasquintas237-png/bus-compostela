@@ -54,7 +54,7 @@ struct MapaView: View {
             .mapStyle(.standard(pointsOfInterest: .excludingAll, showsTraffic: false))
             .mapControls { MapUserLocationButton(); MapCompass(); MapScaleView() }
             .onMapCameraChange(frequency: .onEnd) { region = $0.region }
-            .safeAreaInset(edge: .top) { chips }
+            .overlay(alignment: .topLeading) { filtroMenu.padding(.leading, 16).padding(.top, 8) }
             .overlay(alignment: .bottomLeading) {
                 Label("\(vivos.buses.filter { filtro == nil || $0.lineaId == filtro }.count) buses en directo", systemImage: "dot.radiowaves.left.and.right")
                     .font(.footnote.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 8)
@@ -93,30 +93,34 @@ struct MapaView: View {
         }
     }
 
-    var chips: some View {
-        ScrollViewReader { sv in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    Button { withAnimation { nav.mapaLinea = nil } } label: {
-                        Text("Todas").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36)
-                            .background(filtro == nil ? AnyShapeStyle(Color.stela.opacity(0.2)) : AnyShapeStyle(.regularMaterial), in: Capsule())
-                    }
-                    ForEach(red.lineas) { l in
-                        Button { withAnimation { nav.mapaLinea = filtro == l.id ? nil : l.id } } label: {
-                            Chapa(texto: l.sinoptico, estilo: l.estilo)
-                                .padding(4)
-                                .background(filtro == l.id ? AnyShapeStyle(l.color.opacity(0.3)) : AnyShapeStyle(.regularMaterial), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    /// filtro de líneas como menú nativo de iOS (antes, fila de chips de Android)
+    var filtroMenu: some View {
+        Menu {
+            Button { withAnimation { nav.mapaLinea = nil } } label: { Label("Todas las líneas", systemImage: filtro == nil ? "checkmark" : "bus") }
+            ForEach(TipoLinea.allCases, id: \.self) { tipo in
+                let ls = red.lineas.filter { $0.tipo == tipo }
+                if !ls.isEmpty {
+                    Section(tipo.rawValue) {
+                        ForEach(ls) { l in
+                            Button { withAnimation { nav.mapaLinea = l.id } } label: {
+                                if filtro == l.id { Label("\(l.sinoptico) · \(l.nombre)", systemImage: "checkmark") } else { Text("\(l.sinoptico) · \(l.nombre)") }
+                            }
                         }
-                        .id(l.id)
                     }
                 }
-                .buttonStyle(.plain).padding(.horizontal)
             }
-            .padding(.vertical, 6)
-            .onChange(of: filtro) { _, f in if let f { withAnimation { sv.scrollTo(f, anchor: .center) } } }
+        } label: {
+            HStack(spacing: 8) {
+                if let l = lineaFiltro { Chapa(texto: l.sinoptico, estilo: l.estilo) } else { Image(systemName: "line.3.horizontal.decrease").font(.body.weight(.semibold)) }
+                Text(lineaFiltro == nil ? "Todas las líneas" : "Solo esta línea").font(.subheadline.weight(.semibold))
+                Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 14).frame(height: 44)
+            .background(.regularMaterial, in: Capsule())
+            .foregroundStyle(Color.primary)
         }
+        .accessibilityLabel("Filtrar líneas")
     }
-
     func dibujarLinea() async {
         guard let f = filtro else { rutas = []; return }
         let ts = await Trazados.shared.de(f)
