@@ -71,12 +71,20 @@ struct Incidencia: Decodable, Identifiable, Hashable {
     let fecha: String?
 }
 
+private func rgb(_ hex: String) -> (Double, Double, Double) {
+    var s = hex.trimmingCharacters(in: .whitespaces)
+    if s.hasPrefix("#") { s.removeFirst() }
+    let v = UInt64(s, radix: 16) ?? 0x607d8b
+    return (Double((v >> 16) & 0xff) / 255, Double((v >> 8) & 0xff) / 255, Double(v & 0xff) / 255)
+}
 extension Color {
-    init(hex: String) {
-        var s = hex.trimmingCharacters(in: .whitespaces)
-        if s.hasPrefix("#") { s.removeFirst() }
-        let v = UInt64(s, radix: 16) ?? 0x607d8b
-        self.init(red: Double((v >> 16) & 0xff) / 255, green: Double((v >> 8) & 0xff) / 255, blue: Double(v & 0xff) / 255)
+    init(hex: String) { let (r, g, b) = rgb(hex); self.init(red: r, green: g, blue: b) }
+    /// Texto que se lee sobre ese color: blanco o casi negro, el de más contraste (como en Android)
+    static func sobre(_ hex: String?) -> Color {
+        let (r, g, b) = rgb(hex ?? "#607d8b")
+        let lin = { (v: Double) in v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        let L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+        return 1.05 / (L + 0.05) >= (L + 0.05) / 0.05 ? .white : Color(white: 0.08)
     }
 }
 

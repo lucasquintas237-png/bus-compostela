@@ -93,13 +93,13 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;paddin
   font-variation-settings:"FILL" 0,"wght" 400,"GRAD" 0,"opsz" 24}
 .ms.fill{font-variation-settings:"FILL" 1,"wght" 500,"GRAD" 0,"opsz" 24}
 
-.display{font-size:64px;line-height:.9;font-weight:850;font-variation-settings:"wdth" 25,"opsz" 144;letter-spacing:-1.5px}
-.headline{font-size:clamp(26px,7.6vw,32px);line-height:1.18;text-wrap:balance;font-weight:750;font-variation-settings:"wdth" 112,"opsz" 36;letter-spacing:-.5px;margin:0}
-.title-l{font-size:22px;line-height:28px;font-weight:650;margin:0;font-variation-settings:"wdth" 105}
-.title-m{font-size:16px;line-height:22px;font-weight:620;letter-spacing:.1px}
+.display{font-size:64px;line-height:.9;font-weight:700;font-variation-settings:"wdth" 25,"opsz" 144;letter-spacing:-1px}
+.headline{font-size:clamp(26px,7.6vw,32px);line-height:1.18;text-wrap:balance;font-weight:600;font-variation-settings:"wdth" 108,"opsz" 36;letter-spacing:-.3px;margin:0}
+.title-l{font-size:22px;line-height:28px;font-weight:600;margin:0;font-variation-settings:"wdth" 105}
+.title-m{font-size:16px;line-height:22px;font-weight:560}
 .body-m{font-size:14px;line-height:20px;color:var(--on-surface-variant)}
-.label-m{font-size:12px;line-height:16px;font-weight:650;letter-spacing:.4px}
-.overline{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:750;color:var(--primary);margin:28px 4px 10px;font-variation-settings:"wdth" 125}
+.label-m{font-size:12px;line-height:16px;font-weight:500;letter-spacing:.2px}
+.overline{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--primary);margin:28px 4px 12px}
 
 /* ripple (state layer) */
 .rip{position:relative;overflow:hidden;isolation:isolate}
@@ -207,14 +207,14 @@ main{max-width:720px;margin:0 auto;padding:4px 16px 16px}
 .hero:hover{border-radius:44px}
 .hero:active{transform:scale(.97)}
 .hero .blob{position:absolute;z-index:-1;width:240px;height:240px;right:-70px;top:-80px;opacity:.16;background:var(--on-primary-container);
-  animation:blobmorph 9s ease-in-out infinite alternate,spin 30s linear infinite}
+  }
 .hero .blob.b2{width:150px;height:150px;left:-50px;bottom:-70px;right:auto;top:auto;opacity:.1;animation-duration:7s,22s;animation-direction:alternate,reverse}
 @keyframes blobmorph{0%{clip-path:var(--shape-c9)}33%{clip-path:var(--shape-c4)}66%{clip-path:var(--shape-c6)}100%{clip-path:var(--shape-c12)}}
 .hero .dest{grid-column:1/-1;font-size:21px;line-height:27px;font-weight:680;font-variation-settings:"wdth" 108;margin-top:8px}
 .hero .sub{font-size:14px;opacity:.85}
 .hero .mins{text-align:right;line-height:1}
 .hero .mins .unit{font-size:14px;font-weight:700;display:block;margin-top:2px}
-.live{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;margin-bottom:2px}
+.live{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;margin-bottom:2px}
 .live i{width:8px;height:8px;border-radius:50%;background:currentColor;animation:pulse 1.4s var(--ease-s) infinite}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,currentColor 55%,transparent)}100%{box-shadow:0 0 0 10px transparent}}
 /* pista del bus acercándose */
@@ -224,7 +224,7 @@ main{max-width:720px;margin:0 auto;padding:4px 16px 16px}
 .bustrack .road path{fill:none;stroke:var(--on-primary-container);stroke-width:3;stroke-linecap:round;stroke-dasharray:1 9}
 .bustrack .stop{position:absolute;right:0;top:50%;transform:translateY(-55%);font-size:26px}
 .bustrack .bus{position:absolute;top:50%;left:calc(var(--x,0) * (100% - 64px));transform:translateY(-50%);width:40px;height:40px;display:grid;place-items:center;
-  background:var(--c,var(--primary));color:var(--oc,#fff);clip-path:var(--shape-c9);transition:left 1.2s var(--ease-b);animation:bob 1.2s ease-in-out infinite}
+  background:var(--c,var(--primary));color:var(--oc,#fff);clip-path:var(--shape-c9);transition:left 1.2s var(--ease-b)}
 @keyframes bob{50%{transform:translateY(-58%) rotate(-4deg)}}
 
 /* números que ruedan al cambiar */
@@ -250,8 +250,8 @@ a.item:hover .lead{clip-path:var(--shape-c9);transform:rotate(30deg)}
 a.item:hover .lead .ms{transform:rotate(-30deg)}
 .item .lead .ms{transition:transform var(--d-b) var(--ease-b)}
 .item .trail{text-align:right;flex:none;font-variant-numeric:tabular-nums;min-width:44px}
-.item .trail b{display:block;font-size:30px;line-height:1;font-weight:850;font-variation-settings:"wdth" 40}
-.item .trail span{font-size:12px;color:var(--on-surface-variant);font-weight:650}
+.item .trail b{display:block;font-size:28px;line-height:1;font-weight:650;font-variation-settings:"wdth" 40}
+.item .trail > span{font-size:12px;color:var(--on-surface-variant);font-weight:500}
 .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 .dist{font-size:14px;font-weight:750;color:var(--primary);font-variation-settings:"wdth" 80;white-space:nowrap}
 
@@ -308,8 +308,8 @@ a.item:hover .lead .ms{transform:rotate(-30deg)}
 /* Favoritas vacía: una acción clara y paradas cercanas para guardar */
 .welcome{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:32px 24px 28px;border-radius:var(--r-xxl);background:var(--sc-low);margin-top:16px}
 .welcome .shapebox{width:88px;height:88px;display:grid;place-items:center;background:var(--primary-container);color:var(--on-primary-container);
-  animation:blobmorph 6s ease-in-out infinite alternate,spin 24s linear infinite}
-.welcome .shapebox .ms{font-size:40px;animation:spin 24s linear infinite reverse}
+  }
+.welcome .shapebox .ms{font-size:40px;}
 .welcome p{margin:0;max-width:32ch}
 .btn.big{height:56px;padding:0 28px;font-size:16px}
 .welcome .link{color:var(--primary);font-weight:700;font-size:14px;padding:6px 10px}
@@ -321,7 +321,7 @@ a.item:hover .lead .ms{transform:rotate(-30deg)}
 .linehead{position:relative;isolation:isolate;overflow:hidden;border-radius:var(--r-xxl);padding:22px 20px;margin-top:8px;display:flex;gap:16px;align-items:center;
   background:color-mix(in srgb,var(--c) 24%,var(--sc-low))}
 .linehead .blob{position:absolute;z-index:-1;width:220px;height:220px;right:-60px;top:-60px;background:var(--c);opacity:.25;
-  animation:blobmorph 8s ease-in-out infinite alternate,spin 26s linear infinite}
+  }
 .linehead .badge.l{animation:pop var(--d-b) var(--ease-b) both .1s}
 .seg{display:flex;gap:2px;margin-top:8px;overflow-x:auto;scrollbar-width:none}
 .seg button{height:40px;padding:0 16px;background:var(--sc-high);font-size:14px;font-weight:650;white-space:nowrap;border-radius:var(--r-s);
@@ -354,8 +354,9 @@ details.alert .prose{background:none;padding:0 20px 18px;margin:0;color:var(--on
 /* estados */
 .state{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:40px 24px;border-radius:var(--r-xxl);background:var(--sc-low);margin-top:16px}
 .state .shapebox{width:104px;height:104px;display:grid;place-items:center;background:var(--primary-container);color:var(--on-primary-container);
-  animation:blobmorph 6s ease-in-out infinite alternate,spin 24s linear infinite}
-.state .shapebox .ms{font-size:44px;animation:spin 24s linear infinite reverse}
+  }
+.state .shapebox .ms{font-size:44px;}
+.welcome .shapebox,.state .shapebox,.hero .bus,.sheet .shead .lead{clip-path:var(--shape-c9)}   /* forma fija (antes la daba una animación en bucle) */
 .state.err .shapebox{background:var(--error-container);color:var(--on-error-container)}
 .state p{margin:0;max-width:34ch}
 
@@ -411,6 +412,7 @@ details.alert .prose{background:none;padding:0 20px 18px;margin:0;color:var(--on
 
 footer{max-width:720px;width:100%;margin:28px auto 0;padding:0 20px;font-size:11.5px;color:var(--on-surface-variant);text-align:center;opacity:.8}
 body.mapmode footer{display:none}
+body:has(.fab) footer{padding-bottom:88px}   /* que el botón "Cerca de mí" no tape el pie */
 body.mapmode{padding-bottom:0;overflow:hidden}
 
 /* =====================================================================
@@ -425,8 +427,8 @@ body.mapmode{padding-bottom:0;overflow:hidden}
 :root[data-theme="dark"] .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.45)}
 .mapchips{position:absolute;z-index:500;left:0;right:0;top:10px;display:flex;gap:8px;overflow-x:auto;padding:2px 16px 8px;scrollbar-width:none}
 .mapchips::-webkit-scrollbar{display:none}
-.mchip{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px 0 6px;border-radius:var(--r-s);flex:none;background:var(--sc-low);
-  color:var(--on-surface-variant);font-size:14px;font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.18),0 2px 8px rgba(0,0,0,.08);
+.mchip{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 6px;border-radius:var(--r-s);flex:none;background:var(--sc-low);
+  color:var(--on-surface-variant);font-size:14px;font-weight:500;box-shadow:0 1px 3px rgba(0,0,0,.18),0 2px 8px rgba(0,0,0,.08);
   transition:border-radius var(--d-b) var(--ease-b),background .2s,transform var(--d-f) var(--ease-f);animation:pop var(--d-b) var(--ease-b) both;animation-delay:calc(var(--i) * 18ms + 200ms)}
 .mchip.all{padding:0 14px}
 .mchip:active{transform:scale(.92)}
@@ -459,7 +461,7 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
 .pin-wrap{background:none!important;border:0!important}
 .pin{width:52px;height:52px;display:grid;place-items:center;background:var(--primary);color:var(--on-primary);
   clip-path:var(--shape-c9); /* forma desde el primer fotograma (antes era un cuadrado durante la entrada) */
-  animation:pinpop .7s var(--ease-b) both,blobmorph 5s ease-in-out .7s infinite alternate both;filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))}
+  animation:pinpop .7s var(--ease-b) both;filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))}
 .pin .ms{font-size:26px}
 @keyframes pinpop{from{transform:translateY(-40px) scale(.2) rotate(-90deg);opacity:0}}
 .pin.pin-out{animation:pinout .25s var(--ease-s) forwards}
@@ -482,8 +484,8 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
 .sheet .handle{width:32px;height:4px;border-radius:2px;background:var(--outline-variant);margin:12px auto 8px}
 .sheet .shead{display:flex;align-items:center;gap:14px;cursor:grab}
 .sheet .shead .lead{width:52px;height:52px;display:grid;place-items:center;flex:none;background:var(--primary-container);color:var(--on-primary-container);
-  clip-path:var(--shape-c9);animation:pop var(--d-b) var(--ease-b) both .1s,spin 20s linear infinite}
-.sheet .shead .lead .ms{animation:spin 20s linear infinite reverse}
+  clip-path:var(--shape-c9);animation:pop var(--d-b) var(--ease-b) both .1s}
+.sheet .shead .lead .ms{}
 .sheet .arr{display:flex;flex-direction:column;gap:2px;margin-top:14px}
 .sheet .arr .row{display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--sc);border-radius:var(--r-xs);
   animation:rise var(--d-b) var(--ease-b) both;animation-delay:calc(var(--i) * 40ms)}
@@ -501,7 +503,7 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
 .herobtns .btn{flex:1 1 0;justify-content:center;height:52px;border-radius:var(--r-l);transition:flex-grow var(--d-f) var(--ease-f),border-radius var(--d-f) var(--ease-f)}
 .herobtns .btn:active{flex-grow:1.4;border-radius:var(--r-xl)}
 .alertbtn{justify-content:center}
-.alertbtn .ms,.bellbtn .ms{animation:ring 3.2s ease-in-out infinite;transform-origin:50% 15%}
+.alertbtn .ms,.bellbtn .ms{transform-origin:50% 15%}
 .bellbtn{width:40px;height:40px;color:var(--primary);margin-right:-6px}
 @keyframes ring{0%,55%,100%{transform:none}5%{transform:rotate(20deg)}10%{transform:rotate(-17deg)}15%{transform:rotate(13deg)}
   20%{transform:rotate(-9deg)}25%{transform:rotate(5deg)}30%{transform:rotate(-2deg)}35%{transform:none}}
@@ -516,16 +518,16 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
 .alertrow .body-m{color:inherit;opacity:.85}
 .alertrow .iconbtn{color:inherit}
 .alertrow .bell{width:44px;height:44px;display:grid;place-items:center;flex:none;background:var(--c);color:var(--oc);
-  clip-path:var(--shape-c9);animation:spin 18s linear infinite}
-.alertrow .bell .ms{animation:ring 2.4s ease-in-out infinite;transform-origin:50% 15%}
+  clip-path:var(--shape-c9);}
+.alertrow .bell .ms{transform-origin:50% 15%}
 .sheet .shead .lead.bell-lead{background:var(--c);color:var(--oc)}
-.sheet .shead .lead.bell-lead .ms{animation:ring 2.4s ease-in-out infinite,spin 20s linear infinite reverse}
+.sheet .shead .lead.bell-lead .ms{}
 .minchips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}
 .minchip{display:flex;flex-direction:column;align-items:center;justify-content:center;height:68px;border-radius:var(--r-l);background:var(--sc-high);
   color:var(--on-surface);transition:border-radius var(--d-b) var(--ease-b),background .2s,transform var(--d-f) var(--ease-f);
   animation:pop var(--d-b) var(--ease-b) both;animation-delay:calc(var(--n,0) * 25ms)}
-.minchip b{font-size:26px;font-weight:850;font-variation-settings:"wdth" 45;line-height:1}
-.minchip span{font-size:11px;font-weight:700;opacity:.75}
+.minchip b{font-size:26px;font-weight:650;font-variation-settings:"wdth" 45;line-height:1}
+.minchip span{font-size:12px;font-weight:500;opacity:.75}
 .minchip:active{transform:scale(.9)}
 .minchip.on{background:var(--primary);color:var(--on-primary);border-radius:var(--r-full);transform:scale(1.04)}
 .minchip.soon:not(.on){opacity:.5}
@@ -616,6 +618,7 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
    ===================================================================== */
 html.simple #view{zoom:1.16}
 html.simple .sheet{zoom:1.1}
+.hero .blob,.linehead .blob{display:none}   /* manchas de adorno fuera: el color lo pone la línea */
 html.simple .navbar a[data-tab="mapa"],html.simple a[href^="#/mapa"],html.simple .wavy,html.simple footer,html.simple .blob{display:none!important}
 html.simple .navbar a{font-size:14px}
 html.simple .navbar .ind .ms{font-size:28px}
@@ -639,8 +642,7 @@ html.simple .hero .display{font-size:84px}
 .isl{--ink:#f3f6f4;--ink2:rgba(243,246,244,.68);--glass:rgba(255,255,255,.1);
   position:relative;overflow:hidden;isolation:isolate;border-radius:28px;color:var(--ink);transform-origin:0 0;
   box-shadow:0 10px 24px rgba(0,0,0,.3),0 2px 6px rgba(0,0,0,.2);
-  background:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,var(--c,#006b5a) 38%,transparent),transparent 60%),
-    color-mix(in srgb,var(--c,#006b5a) 16%,#0c0e0d);
+  background:color-mix(in srgb,var(--c,#006b5a) 22%,#0c0e0d);
   transition:transform var(--d-f) var(--ease-f);touch-action:pan-y}
 .mini.expanded .isl{border-radius:40px;box-shadow:0 22px 48px rgba(0,0,0,.45),0 4px 12px rgba(0,0,0,.25)}
 /* brillo pulsante cuando el bus ya está cerca */
@@ -656,7 +658,7 @@ html.simple .hero .display{font-size:84px}
 .mini.expanded.collapsing .isl-cmp{opacity:1;transition-delay:.14s}
 .mrow{display:flex;align-items:center;gap:12px;padding:12px 8px 0 12px}
 .isl .badge.m{width:44px;height:44px;font-size:15px;clip-path:var(--shape-c9);transition:transform var(--d-b) var(--ease-b)}
-.mini.near .isl-cmp .badge.m{animation:spin 9s linear infinite}
+.mini.near .isl-cmp .badge.m{}
 .mt{flex:1;min-width:0}
 .t1{font-size:15px;font-weight:700;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.1px}
 .t2{font-size:13px;line-height:18px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -762,7 +764,7 @@ body.navmode .mapfabs{bottom:calc(var(--navpanel-h,180px) + 24px)}
 .np-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;animation:rise var(--d-b) var(--ease-b) both;animation-delay:calc(var(--i) * 40ms)}
 .np-row .n{flex:1;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .np-row b{min-width:34px;text-align:right;font-size:18px;font-weight:850;font-variation-settings:"wdth" 50;font-variant-numeric:tabular-nums}
-.np-tag{font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;text-transform:uppercase;letter-spacing:.3px}
+.np-tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px}
 .np-tag.ok{background:var(--primary-container);color:var(--on-primary-container)}
 .np-tag.no{background:var(--sc-highest);color:var(--on-surface-variant)}
 .nav-recenter{position:absolute;z-index:560;right:16px;top:calc(var(--navcard-h,150px) + 24px);opacity:0;transform:scale(.4);pointer-events:none;
@@ -773,7 +775,7 @@ body.navmode .mapfabs{bottom:calc(var(--navpanel-h,180px) + 24px)}
 .trackcard{background:var(--c);color:var(--oc)}
 .bus-wrap{background:none!important;border:0!important}
 .busmk{width:46px;height:46px;display:grid;place-items:center;background:var(--c);color:var(--oc);clip-path:var(--shape-c9);
-  filter:drop-shadow(0 3px 6px rgba(0,0,0,.35));animation:pinpop .7s var(--ease-b) both,busbob 1.4s ease-in-out .7s infinite}
+  filter:drop-shadow(0 3px 6px rgba(0,0,0,.35));animation:pinpop .7s var(--ease-b) both}
 .busmk .ms{font-size:26px}
 @keyframes busbob{50%{transform:translateY(-4px) rotate(-5deg)}}
 .leaflet-marker-icon.bus-wrap{transition:transform 1.2s var(--ease-b)}
@@ -1463,7 +1465,7 @@ async function vInicio() {
       const next = p ? [...(p.lineas || [])].sort((a, b) => a.minutosProximoPaso - b.minutosProximoPaso) : [];
       return `<a class="favcard" href="#/parada/${f.id}">
         <div class="top"><span class="star"><span class="ms fill">star</span></span><div style="flex:1;min-width:0"><div class="title-m">${esc(f.nombre)}</div><div class="body-m">Parada ${esc(f.id)}</div></div><span class="ms" style="color:var(--on-surface-variant)">chevron_right</span></div>
-        <div class="pills">${p ? (next.length ? next.map((l, j) => `<span class="pill" style="--i:${anim ? j : 0};${anim ? "" : "animation:none"}">${badge(l)}${l.minutosProximoPaso <= 0 ? "Ya" : num(f.id + "-" + l.id, l.minutosProximoPaso) + " min"}</span>`).join("")
+        <div class="pills">${p ? (next.length ? next.map((l, j) => `<span class="pill" style="--i:${anim ? j : 0};${anim ? "" : "animation:none"}">${badge(l)}${l.minutosProximoPaso <= 0 ? "Ya" : `<span>${num(f.id + "-" + l.id, l.minutosProximoPaso)} min</span>`}</span>`).join("")
           : `<span class="body-m">Sin buses próximos</span>`) : `<span class="body-m">Sin datos</span>`}</div></a>`;
     }).join("");
     if (anim) await render(head("Favoritas", cityChip() + "Próximos buses en tus paradas", refreshBtn()) + wavy() + `<div id="favs">${cards}</div>`);
@@ -1758,7 +1760,7 @@ async function vLinea(id) {
   if (tok !== routeToken) return;
   const info = cleanHtml(l.informacion);
   await render(`
-    <div class="linehead" style="${lineVars(l)}"><span class="blob"></span>${badge(l, "l")}<div style="min-width:0"><div class="label-m" style="color:var(--on-surface-variant)">LÍNEA ${esc(l.sinoptico)}</div><h1 class="title-l">${esc(l.nombre)}</h1></div></div>
+    <div class="linehead" style="${lineVars(l)}"><span class="blob"></span>${badge(l, "l")}<div style="min-width:0"><div class="label-m" style="color:var(--on-surface-variant)">Línea ${esc(l.sinoptico)}</div><h1 class="title-l">${esc(l.nombre)}</h1></div></div>
     <div class="btngroup"><a class="btn filled" href="#/mapa/linea/${encodeURIComponent(l.sinoptico)}"><span class="ms">map</span>Ver en el mapa</a>
       ${/^https:\/\/bus\.stela\.gal\//.test(l.web || "") ? `<a class="btn tonal" href="${esc(l.web)}" target="_blank" rel="noopener"><span class="ms">schedule</span>Horarios oficiales</a>` : ""}</div>
     ${tr.length ? `<div class="overline"><span class="ms" style="font-size:20px">route</span>Recorrido</div><div class="seg" id="tr">${tr.map((t, i) => `<button class="${i ? "" : "on"}" data-t="${t.id}">${esc(t.nombre)}${t.sentido ? " · " + esc(t.sentido.toLowerCase()) : ""}</button>`).join("")}</div><div id="trp"></div>` : ""}
@@ -1805,14 +1807,14 @@ async function vAvisos() {
       </div>`; }).join("")}</div>`
     : `<p class="body-m tip"><span class="ms" style="font-size:18px;vertical-align:-4px">lightbulb</span> En una parada, pulsa la campana de una línea y activa <b>Repetir cada semana</b>: el aviso se pondrá solo cada día a la hora que elijas.</p>`) +
     `<div class="overline"><span class="ms" style="font-size:20px">construction</span>${esc(cityCfg().incid)}</div>`;
-  render(head("Avisos", `${is.length} incidencia${is.length === 1 ? "" : "s"} activa${is.length === 1 ? "" : "s"}`) + schHtml +
+  render(head("Avisos", is.length ? `${is.length} incidencia${is.length === 1 ? "" : "s"} activa${is.length === 1 ? "" : "s"}` : "Incidencias de STELA y tus avisos") + schHtml +
     (is.length ? group(is.map((i, n) => `
       <details class="alert">
         <summary><span class="lead"><span class="ms">construction</span></span>
           <div style="flex:1;min-width:0"><div class="title-m">${esc(i.titulo)}</div><div class="body-m">${i.stamp ? new Date(i.stamp).toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" }) : ""}</div></div>
           <span class="ms chev">expand_more</span></summary>
         <div class="prose">${cleanHtml(i.descripcion)}</div>
-      </details>`)) : state("check_circle", "No hay incidencias. Todo funciona con normalidad.")));
+      </details>`)) : state("check_circle", "Sin incidencias: todas las líneas funcionan con normalidad")));
 }
 // borrar un aviso programado (delegado: la lista se vuelve a pintar)
 document.addEventListener("click", async e => {
@@ -1896,7 +1898,7 @@ async function vMapa(mode, a, b) {
 
   document.getElementById("mapchips").innerHTML =
     `<button class="mchip all" style="--i:0" data-l="">Todas</button>` +
-    lineas.map((l, i) => `<button class="mchip" style="--i:${i + 1}" data-l="${esc(l.sinoptico)}">${badge(l)}${esc(l.sinoptico)}</button>`).join("");
+    lineas.map((l, i) => `<button class="mchip" style="--i:${i + 1}" data-l="${esc(l.sinoptico)}" aria-label="Línea ${esc(l.sinoptico)}">${badge(l)}</button>`).join("");
   document.getElementById("mapchips").onclick = e => {
     const c = e.target.closest(".mchip"); if (!c) return;
     filter = c.dataset.l || null; applyFilter(true);
@@ -2502,7 +2504,7 @@ async function startNav(L, stop, tok, C) {
       if (!arrived) {
         arrived = true; navigator.vibrate?.([10, 60, 10, 60, 30]);
         document.getElementById("nc-icon").textContent = "flag";
-        document.getElementById("nc-dist").textContent = "¡Has llegado!";
+        document.getElementById("nc-dist").textContent = "Has llegado";
         document.getElementById("nc-instr").innerHTML = `Estás en <b>${esc(stop.nombre)}</b>`;
         document.getElementById("nc-total").textContent = "En la parada";
         document.getElementById("navcard").classList.add("done");
@@ -2722,7 +2724,7 @@ function openAlertSheet(p, l) {
     let h;
     const dt = daysText(days);
     if (repeat) h = !days.length ? `${I("event")} Elige al menos un día.` : `${I("event_repeat")} ${dt[0].toUpperCase() + dt.slice(1)} a las ${time} empezará a seguir el ${esc(l.sinoptico)} y ${mode === "walk" ? `te dirá cuándo salir` : `sonará al faltar ${sel} min`}.${mode === "walk" && walk != null ? " Usa lo que tardas desde donde estás ahora." : ""}`;
-    else if (mode === "walk") h = walk == null ? "" : `${I("directions_walk")} Te avisaré para salir cuando el bus esté a <b>${eff()} min</b> (${walk} andando + ${margin} de margen).${eff() >= cur ? " ¡Ya es hora: sal ahora!" : ""}`;
+    else if (mode === "walk") h = walk == null ? "" : `${I("directions_walk")} Te avisaré para salir cuando el bus esté a <b>${eff()} min</b> (${walk} andando + ${margin} de margen).${eff() >= cur ? " Ya es hora de salir." : ""}`;
     else h = sel >= cur ? `${I("bolt")} Ya faltan ${cur} min o menos: te avisará enseguida.`
       : `${I("info")} Funciona con la app cerrada: verás los minutos en una notificación y sonará al faltar ${sel} min.`;
     $hint.innerHTML = h;
@@ -3102,9 +3104,8 @@ async function vAjustes() {
         GlassNav ? GlassNav.isSupported().catch(() => ({ supported: false })) : { supported: false }])
     : [{ supported: false }, null, null, { supported: false }];
   const glassOk = !!(glassSup && glassSup.supported) || WebGlass.ok;
-  const glassSub = GlassNav ? "Liquid Glass: cristal líquido con shader AGSL (refracción real del contenido)"
-    : WebGlass.svgOk ? "Liquid Glass: la lente de Kyant0 con filtros SVG (refracción real del contenido)"
-    : "Liquid Glass: cristal esmerilado (la refracción completa funciona en Chrome, Edge y Android)";
+  const glassSub = GlassNav || WebGlass.svgOk ? "Liquid Glass: una barra de cristal que deforma lo que pasa por debajo"
+    : "Liquid Glass: cristal esmerilado (el efecto completo funciona en Chrome, Edge y Android)";
   if (tok !== routeToken) return;
 
   const seg = (key, opts) => `<div class="segbtn" role="radiogroup" data-key="${key}">${opts.map(([v, label, icon]) =>
@@ -3137,13 +3138,13 @@ async function vAjustes() {
       ${row("format_color_fill", "Colores de tu fondo", colors.supported ? "Material You: la app usa los colores de tu fondo de pantalla" : (IN_APP ? "Necesita Android 12 o posterior" : "Solo en la app de Android"), sw("dynamic", settings.dynamic && colors.supported, !colors.supported))}
       ${row("animation", "Animaciones", null, seg("motion", [["system", "Sistema"], ["full", "Normales"], ["reduced", "Reducidas"]]), true)}
       ${glassOk ? row("water_drop", "Barra de navegación", glassSub, seg("navStyle", [["material", "Material", "view_agenda"], ["glass", "Liquid Glass", "water_drop"]]), true) : ""}
-      ${glassOk && settings.navStyle === "glass" ? row("tune", "Ajustes del cristal", "Los parámetros de la lente de Kyant0 (Liquid Glass para Android). Pulsa y arrastra la píldora para verlos", `<div class="lensctl">
+      ${glassOk && settings.navStyle === "glass" ? row("tune", "Ajustes del cristal", "Cuánto deforma, desenfoca y brilla el cristal. Mantén pulsada la barra y arrástrala para verlo", `<div class="lensctl">
           ${lensSlider("glassA", "Refracción", 0, 40, " dp")}
           ${lensSlider("glassH", "Grosor del borde", 2, 30, " dp")}
           ${lensSlider("glassDepth", "Profundidad", 0, 100, " %")}
           ${lensSlider("glassTint", "Tinte del cristal", 0, 100, " %")}
           <div class="lensrow"><span>Aberración cromática</span>${sw("glassChroma", settings.glassChroma)}</div>
-          <button class="btn tonal sm" id="lensreset"><span class="ms">restart_alt</span>Valores de Kyant0</button></div>`, true) : ""}
+          <button class="btn tonal sm" id="lensreset"><span class="ms">restart_alt</span>Valores por defecto</button></div>`, true) : ""}
     </div>
 
     <div class="overline"><span class="ms" style="font-size:20px">directions_bus</span>Datos de los buses</div>
@@ -3232,7 +3233,7 @@ async function vAjustes() {
     WebGlass.update(); WebGlass.preview();
   });
   const lr = document.getElementById("lensreset");
-  if (lr) lr.onclick = () => { Object.assign(settings, LENS_DEFAULTS); saveSettings(); GlassNav?.setLens(lensParams()).catch(() => {}); WebGlass.update(); snack("Cristal con los valores de Kyant0", "restart_alt"); route(); };
+  if (lr) lr.onclick = () => { Object.assign(settings, LENS_DEFAULTS); saveSettings(); GlassNav?.setLens(lensParams()).catch(() => {}); WebGlass.update(); snack("Cristal con los valores por defecto", "restart_alt"); route(); };
   // modo simple
   v.querySelector('.switch[data-key="simple"]')?.addEventListener("click", e => {
     const b = e.currentTarget;
@@ -3398,7 +3399,7 @@ async function route() {
   // modo simple: sin mapa (se cambia por la lista de paradas cercanas)
   if (settings.simple && r === "mapa") { history.replaceState(null, "", "#/cerca"); return route(); }
   const myTok = routeToken;
-  let tab = { parada: "inicio", buscar: "inicio", cerca: "mapa", mapa: "mapa", lineas: "lineas", linea: "lineas", interurbano: "lineas", avisos: "avisos" }[r] || "inicio";
+  let tab = { parada: "inicio", buscar: "inicio", cerca: "mapa", mapa: "mapa", lineas: "lineas", linea: "lineas", interurbano: "lineas", avisos: "avisos" }[r] || (r === "ajustes" && currentTab) || "inicio";   // Ajustes no es una pestaña: se queda la que estaba
   if (settings.simple && tab === "mapa") tab = "inicio";   // en modo simple no hay pestaña de mapa
   document.querySelectorAll(".navbar a").forEach(x => x.classList.toggle("on", x.dataset.tab === tab));
   moveNavPill();
