@@ -190,7 +190,8 @@ struct BusVivo: Identifiable {
             while !Task.isCancelled { await self?.consultar(); try? await Task.sleep(for: .seconds(5)) }
         })
         tareas.append(Task { [weak self] in
-            while !Task.isCancelled { self?.avanzar(); try? await Task.sleep(for: .milliseconds(250)) }
+            // 2 veces por segundo: suficiente para que el bus se deslice y sin repintar el mapa entero a cada momento
+            while !Task.isCancelled { self?.avanzar(); try? await Task.sleep(for: .milliseconds(500)) }
         })
     }
     func parar() { tareas.forEach { $0.cancel() }; tareas = [] }
@@ -267,7 +268,7 @@ struct BusVivo: Identifiable {
             guard let t = buses[i].trazado else { continue }
             let objetivo = posicionCoherente(t: t, fixS: buses[i].fixS, fixT: buses[i].fixT, velocidad: buses[i].velocidad, eta: buses[i].eta)
             // si se adelantó un poco, espera quieto al GPS nuevo en vez de ir hacia atrás
-            if objetivo > buses[i].s || buses[i].s - objetivo > 250 { buses[i].s += (objetivo - buses[i].s) * 0.35 }
+            if objetivo > buses[i].s || buses[i].s - objetivo > 250 { buses[i].s += (objetivo - buses[i].s) * 0.5 }
             let p = t.punto(buses[i].s)
             buses[i].coord = p.c
             if abs(objetivo - buses[i].s) > 0.3 || buses[i].velocidad > 0 { buses[i].rumbo = p.rumbo }
