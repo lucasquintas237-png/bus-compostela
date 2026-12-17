@@ -343,6 +343,7 @@ struct OpcionView: View {
                         case .pie(let a, let b, _, _):
                             MapPolyline(coordinates: lineasPie[i] ?? [a.coord, b.coord]).stroke(.gray, style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [1, 8]))
                         case .bus(let tray, let s, let b, _, _, _, _):
+                            MapPolyline(coordinates: lineasBus[i] ?? [s.coordenadas.cl, b.coordenadas.cl]).stroke(Color.black.opacity(Color.claro(tray.estilo) ? 0.45 : 0.18), style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
                             MapPolyline(coordinates: lineasBus[i] ?? [s.coordenadas.cl, b.coordenadas.cl]).stroke(Color(hex: tray.estilo), style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
                             Annotation(s.nombre, coordinate: s.coordenadas.cl) { Chapa(texto: tray.sinoptico, estilo: tray.estilo) }
                         }

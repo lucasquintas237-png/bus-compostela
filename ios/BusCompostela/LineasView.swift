@@ -88,7 +88,10 @@ struct LineaView: View {
         List {
             Section {
                 Map(position: .constant(ruta.count > 1 ? .rect(rectDe(ruta)) : .automatic), interactionModes: []) {
-                    if ruta.count > 1 { MapPolyline(coordinates: ruta).stroke(linea.color, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round)) }
+                    if ruta.count > 1 {
+                        MapPolyline(coordinates: ruta).stroke(Color.black.opacity(Color.claro(linea.estilo) ? 0.45 : 0.18), style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
+                        MapPolyline(coordinates: ruta).stroke(linea.color, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                    }
                     if let a = ruta.first { Marker("Salida", systemImage: "flag.fill", coordinate: a).tint(linea.color) }
                 }
                 .frame(height: 220)

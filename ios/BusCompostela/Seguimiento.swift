@@ -89,35 +89,12 @@ struct DondeVaView: View {
     @EnvironmentObject var alertas: Alertas
     @State private var loc: Localizado?
     @State private var error: String?
-    @State private var s = 0.0
-    @State private var camara: MapCameraPosition = .automatic
-    @State private var centrado = false
-
-    var color: Color { loc?.linea?.color ?? .stela }
 
     var body: some View {
         VStack(spacing: 0) {
-            Map(position: $camara) {
-                if let l = loc {
-                    Annotation(l.parada.nombre, coordinate: l.parada.coordenadas.cl) {
-                        Image(systemName: "signpost.right.fill").foregroundStyle(.white).padding(8).background(Color.stela, in: Circle()).overlay(Circle().stroke(.white, lineWidth: 2))
-                    }
-                    if let t = l.trazado {
-                        MapPolyline(coordinates: t.tramo(s, l.paradaS)).stroke(color, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
-                        ForEach(l.siguientes, id: \.p) { x in
-                            Annotation(x.p.nombre, coordinate: x.p.coord) { Circle().fill(.white).stroke(color, lineWidth: 3).frame(width: 10, height: 10) }
-                                .annotationTitles(.hidden)
-                        }
-                        Annotation(l.linea?.sinoptico ?? "", coordinate: t.punto(s).c) {
-                            IconoBus(sinoptico: l.linea?.sinoptico ?? "", estilo: l.linea?.estilo, rumbo: t.punto(s).rumbo)
-                        }
-                        .annotationTitles(.hidden)
-                    }
-                }
-                UserAnnotation()
-            }
-            .mapStyle(.standard(pointsOfInterest: .excludingAll))
-            .frame(maxHeight: .infinity)
+            // el mapa lleva su propia animación del bus: así la lista no se repinta cada medio segundo
+            MapaSeguimiento(loc: loc)
+                .frame(maxHeight: .infinity)
             List {
                 if let l = loc {
                     Section {
@@ -131,7 +108,10 @@ struct DondeVaView: View {
                             Text(subtitulo(l)).font(.subheadline).foregroundStyle(.secondary)
                         }
                         if let li = l.linea { FilaAviso(parada: l.parada, linea: li) }
-                    } footer: { Text(pie(l)) }
+                    } footer: {
+                        // "hace 32 s": se actualiza cada 5 s, sin animación (antes se montaban los textos)
+                        TimelineView(.periodic(from: .now, by: 5)) { _ in Text(pie(l)) }
+                    }
                     if !l.siguientes.isEmpty {
                         Section("Le quedan hasta tu parada") {
                             ForEach(l.siguientes, id: \.p) { x in
@@ -144,6 +124,7 @@ struct DondeVaView: View {
                     Vacio(titulo: "No se pudo localizar", icono: "location.slash", texto: error)
                 } else { Cargando() }
             }
+            .transaction { $0.animation = nil }
             .frame(height: 320)
         }
         .navigationTitle("Ver dónde va")
@@ -152,31 +133,12 @@ struct DondeVaView: View {
             while !Task.isCancelled {
                 do {
                     let n = try await Localizar.bus(parada: paradaId, linea: lineaId)
-                    if n.trazado !== loc?.trazado || abs(n.busS - s) > 400 || loc == nil { s = n.busS }
                     loc = n; error = nil
-                    if !centrado { centrar(n); centrado = true }
-                } catch { if loc == nil { self.error = error.localizedDescription } }
+                } catch is CancellationError { return }
+                catch { if loc == nil { self.error = error.localizedDescription } }
                 try? await Task.sleep(for: .seconds(15))
             }
         }
-        .task {
-            // el bus avanza por la calle entre un GPS y otro, sin pasarse de su próxima parada ni de la tuya
-            while !Task.isCancelled {
-                if let l = loc, let t = l.trazado {
-                    let obj = posicionCoherente(t: t, fixS: l.busS, fixT: l.fixT, velocidad: l.velocidad, eta: nil, limite: l.paradaS)
-                    if obj > s || s - obj > 250 { withAnimation(.linear(duration: 0.5)) { s += (obj - s) * 0.4 } }
-                }
-                try? await Task.sleep(for: .milliseconds(500))
-            }
-        }
-    }
-
-    func centrar(_ l: Localizado) {
-        var pts = [l.parada.coordenadas.cl]
-        if let t = l.trazado { pts += t.tramo(l.busS, l.paradaS) }
-        let la = pts.map(\.latitude), lo = pts.map(\.longitude)
-        camara = .region(MKCoordinateRegion(center: .init(latitude: (la.min()! + la.max()!) / 2, longitude: (lo.min()! + lo.max()!) / 2),
-                                            span: .init(latitudeDelta: max(0.006, (la.max()! - la.min()!) * 1.5), longitudeDelta: max(0.006, (lo.max()! - lo.min()!) * 1.5))))
     }
     func titulo(_ l: Localizado) -> String {
         guard let li = l.linea else { return "No hay \(Red.shared.linea(id: lineaId)?.sinoptico ?? "bus") previsto" }
@@ -190,7 +152,7 @@ struct DondeVaView: View {
         guard let li = l.linea else { return "Ahora mismo no viene ningún bus de esta línea" }
         if l.enCabecera { return "Saldrá para llegar a \(l.parada.nombre) en unos \(li.min) min" }
         if l.otraVuelta { return "Llega a tu parada en \(li.min) min · al acabar esta vuelta empieza la que pasa por aquí" }
-        if let t = l.trazado { return "\(Texto.distancia(max(0, l.paradaS - s))) · llega a las \(li.hora)" + (l.siguientes.first.map { " · ahora hacia \($0.p.nombre)" } ?? "") + (t.paradas == nil ? "" : "") }
+        if l.trazado != nil { return "\(Texto.distancia(max(0, l.paradaS - l.busS))) · llega a las \(li.hora)" + (l.siguientes.first.map { " · ahora hacia \($0.p.nombre)" } ?? "") }
         return li.min > 2 ? "Según STELA. Ahora no se puede saber cuál de los buses de la línea es" : "Sal ya hacia la parada"
     }
     func pie(_ l: Localizado) -> String {
@@ -289,5 +251,70 @@ struct ComoLlegarView: View {
         let item = MKMapItem(placemark: MKPlacemark(coordinate: p.coordenadas.cl))
         item.name = p.nombre
         item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
+    }
+}
+
+/// Mapa de "Ver dónde va": el tramo que le queda al bus (con un borde oscuro para que se vea aunque la línea sea
+/// de color claro, como la C1), las paradas que le quedan, tu parada y el bus avanzando por la calle
+struct MapaSeguimiento: View {
+    let loc: Localizado?
+    @State private var s = 0.0
+    @State private var camara: MapCameraPosition = .automatic
+    @State private var centrado = false
+    @State private var trazadoActual: Trazado?
+
+    var body: some View {
+        Map(position: $camara) {
+            if let l = loc {
+                let color = l.linea?.color ?? .stela
+                let borde = Color.claro(l.linea?.estilo) ? Color.black.opacity(0.45) : Color.black.opacity(0.18)
+                if let t = l.trazado {
+                    let tramo = t.tramo(s, l.paradaS)
+                    MapPolyline(coordinates: tramo).stroke(borde, style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
+                    MapPolyline(coordinates: tramo).stroke(color, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+                    ForEach(l.siguientes, id: \.p) { x in
+                        Annotation(x.p.nombre, coordinate: x.p.coord) {
+                            Circle().fill(.white).stroke(Color.claro(l.linea?.estilo) ? Color.black.opacity(0.6) : color, lineWidth: 3).frame(width: 11, height: 11)
+                        }
+                        .annotationTitles(.hidden)
+                    }
+                    Annotation(l.linea?.sinoptico ?? "", coordinate: t.punto(s).c) {
+                        IconoBus(sinoptico: l.linea?.sinoptico ?? "", estilo: l.linea?.estilo, rumbo: t.punto(s).rumbo)
+                    }
+                    .annotationTitles(.hidden)
+                }
+                Annotation(l.parada.nombre, coordinate: l.parada.coordenadas.cl) {
+                    Image(systemName: "signpost.right.fill").foregroundStyle(.white).padding(8).background(Color.stela, in: Circle()).overlay(Circle().stroke(.white, lineWidth: 2))
+                }
+            }
+            UserAnnotation()
+        }
+        .mapStyle(.standard(pointsOfInterest: .excludingAll))
+        .onChange(of: loc?.busS) { _, _ in
+            guard let l = loc else { return }
+            // posición nueva del GPS: si cambió de recorrido o se movió mucho, se recoloca de golpe
+            if l.trazado !== trazadoActual || abs(l.busS - s) > 400 { s = l.busS; trazadoActual = l.trazado }
+            if !centrado { centrar(l); centrado = true }
+        }
+        .task {
+            // el bus avanza por la calle entre un GPS y otro, sin pasarse de su próxima parada ni de la tuya
+            while !Task.isCancelled {
+                if let l = loc, let t = l.trazado {
+                    if trazadoActual !== t { trazadoActual = t; s = l.busS }
+                    if !centrado { centrar(l); centrado = true }
+                    let obj = posicionCoherente(t: t, fixS: l.busS, fixT: l.fixT, velocidad: l.velocidad, eta: nil, limite: l.paradaS)
+                    if obj > s + 0.5 || s - obj > 250 { s += (obj - s) * 0.5 }
+                } else if let l = loc, !centrado { centrar(l); centrado = true }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    func centrar(_ l: Localizado) {
+        var pts = [l.parada.coordenadas.cl]
+        if let t = l.trazado { pts += t.tramo(l.busS, l.paradaS) }
+        let la = pts.map(\.latitude), lo = pts.map(\.longitude)
+        camara = .region(MKCoordinateRegion(center: .init(latitude: (la.min()! + la.max()!) / 2, longitude: (lo.min()! + lo.max()!) / 2),
+                                            span: .init(latitudeDelta: max(0.006, (la.max()! - la.min()!) * 1.5), longitudeDelta: max(0.006, (lo.max()! - lo.min()!) * 1.5))))
     }
 }

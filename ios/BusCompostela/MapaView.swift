@@ -32,6 +32,7 @@ struct MapaView: View {
         NavigationStack(path: $ruta) {
             Map(position: $camara) {
                 ForEach(rutas.indices, id: \.self) { i in
+                    MapPolyline(coordinates: rutas[i]).stroke(Color.black.opacity(Color.claro(lineaFiltro?.estilo) ? 0.4 : 0.15), style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
                     MapPolyline(coordinates: rutas[i]).stroke((lineaFiltro?.color ?? .gray).opacity(i == 0 ? 0.9 : 0.5), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
                 }
                 ForEach(paradasVisibles) { p in

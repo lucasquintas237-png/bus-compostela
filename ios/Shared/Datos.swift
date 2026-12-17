@@ -236,4 +236,6 @@ extension Color {
         return 1.05 / (L + 0.05) >= (L + 0.05) / 0.05 ? .white : Color(white: 0.08)
     }
     static let stela = Color(hex: "#c8102e")
+    /// colores de línea muy claros (C1, C3, C4, C5…): necesitan borde para verse sobre el mapa
+    static func claro(_ hex: String?) -> Bool { Color.sobre(hex) != .white }
 }
