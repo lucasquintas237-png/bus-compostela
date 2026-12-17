@@ -25,7 +25,7 @@ struct BusCompostelaApp: App {
                     Alertas.shared.nav = nav
                     if let p = Demo.pantalla { Raiz.demo(p, nav: nav, red: red) }
                     else if nav.rutas.isEmpty {
-                        nav.pestana = ajustes.inicio == .mapa && !ajustes.simple ? .mapa : ajustes.inicio == .cerca ? .cerca : .favoritas
+                        nav.pestana = ajustes.inicio == .mapa && !ajustes.simple ? .mapa : ajustes.inicio == .cerca ? .buscar : .favoritas
                     }
                 }
         }
@@ -53,7 +53,6 @@ struct Raiz: View {
     var body: some View {
         TabView(selection: $nav.pestana) {
             Tab("Favoritas", systemImage: "star.fill", value: Pestana.favoritas) { pila(.favoritas) { FavoritasView() } }
-            Tab("Cerca", systemImage: "location.fill", value: Pestana.cerca) { pila(.cerca) { CercaView() } }
             if !ajustes.simple {
                 Tab("Mapa", systemImage: "map.fill", value: Pestana.mapa) { MapaView() }
             }
@@ -100,7 +99,7 @@ struct Raiz: View {
     static func demo(_ p: String, nav: Navegacion, red: Red) {
         switch p {
         case "parada": nav.abrir(.parada(661), en: .favoritas)
-        case "cerca": nav.pestana = .cerca
+        case "cerca": nav.pestana = .buscar
         case "mapa": nav.pestana = .mapa
         case "lineas": nav.pestana = .lineas
         case "linea": if let l = red.linea("L5") { nav.abrir(.linea(l), en: .lineas) }

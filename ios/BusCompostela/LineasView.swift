@@ -51,7 +51,12 @@ struct FilaLinea: View {
         HStack(spacing: 12) {
             Chapa(texto: l.sinoptico, estilo: l.estilo)
             VStack(alignment: .leading, spacing: 2) {
-                let partes = l.nombre.components(separatedBy: " - ")
+                // "Aeroporto - Palacio Congresos - Hórreo ( Estación" → origen y destino, sin paréntesis a medias
+                let partes = l.nombre.components(separatedBy: " - ").map { s -> String in
+                    var t = s.trimmingCharacters(in: .whitespaces)
+                    if t.contains("("), !t.contains(")") { t = t.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: "  ", with: " ") }
+                    return t
+                }
                 Text(partes.first ?? l.nombre).lineLimit(1)
                 if partes.count > 1 { Text("→ " + (partes.last ?? "")).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
             }

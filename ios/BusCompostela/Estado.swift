@@ -12,7 +12,7 @@ enum Movimiento: String, CaseIterable { case sistema, normal, reducido
     var nombre: String { ["sistema": "Sistema", "normal": "Normales", "reducido": "Reducidas"][rawValue]! }
 }
 enum Inicio: String, CaseIterable { case favoritas, cerca, mapa
-    var nombre: String { ["favoritas": "Favoritas", "cerca": "Cerca", "mapa": "Mapa"][rawValue]! }
+    var nombre: String { ["favoritas": "Favoritas", "cerca": "Paradas cerca", "mapa": "Mapa"][rawValue]! }
 }
 enum Idioma: String, CaseIterable { case es, gl, en
     var nombre: String { ["es": "Español", "gl": "Galego", "en": "English"][rawValue]! }
@@ -167,7 +167,7 @@ enum Destino: Hashable {
     func verEnMapa(parada: Int? = nil, linea: Int? = nil) {
         // en modo simple no hay mapa: la parada se abre en su ficha y la línea en la suya
         if UserDefaults.standard.bool(forKey: "simple") {
-            if let parada { ir(.parada(parada)) } else if let l = linea.flatMap({ Red.shared.linea(id: $0) }) { ir(.linea(l)) } else { pestana = .cerca }
+            if let parada { ir(.parada(parada)) } else if let l = linea.flatMap({ Red.shared.linea(id: $0) }) { ir(.linea(l)) } else { pestana = .buscar }
             return
         }
         mapaParada = parada; mapaLinea = linea; pestana = .mapa; rutas[.mapa] = []
@@ -180,7 +180,7 @@ enum Destino: Hashable {
         switch partes.first {
         case "parada": if let id = partes.dropFirst().first.flatMap({ Int($0) }) { abrir(.parada(id), en: .favoritas) }
         case "mapa": verEnMapa()
-        case "cerca": pestana = .cerca; rutas[.cerca] = []
+        case "cerca": pestana = .buscar; rutas[.buscar] = []
         case "avisos": pestana = .avisos
         case "dondeva":
             let n = partes.dropFirst().compactMap { Int($0) }

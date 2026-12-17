@@ -17,7 +17,7 @@ struct FavoritasView: View {
             Group {
                 if favs.lista.isEmpty {
                     Vacio(titulo: "Sin favoritas", icono: "star", texto: "Abre una parada y pulsa la estrella para tener aquí sus próximos buses")
-                    Section { Button { nav.pestana = .cerca } label: { Label("Paradas cerca de mí", systemImage: "location") } }
+                    Section { Button { nav.pestana = .buscar } label: { Label("Paradas cerca de mí", systemImage: "location") } }
                 }
                 ForEach(favs.lista) { f in
                     Section {
@@ -101,6 +101,8 @@ struct OrdenFavoritas: View {
 // MARK: - Buscar (la pestaña con la lupa): paradas por nombre o número, y líneas
 
 struct BuscarView: View {
+    @EnvironmentObject var ubi: Ubicacion
+    @State private var cerca: [ParadaCorta]?
     @EnvironmentObject var red: Red
     @EnvironmentObject var nav: Navegacion
     @EnvironmentObject var favs: Favoritas
@@ -111,6 +113,14 @@ struct BuscarView: View {
     var body: some View {
         List {
             if texto.trimmingCharacters(in: .whitespaces).isEmpty {
+                // sin texto: las paradas que tienes cerca (como Apple Maps al abrir la búsqueda)
+                Section {
+                    if let cerca {
+                        ForEach(cerca) { p in NavigationLink(value: Destino.parada(p.id)) { FilaParada(p: p) } }
+                    } else if ubi.coord == nil {
+                        Button { ubi.pedir() } label: { Label(ubi.denegada ? "Activa la ubicación en Ajustes del iPhone" : "Usar mi ubicación", systemImage: "location") }
+                    } else { HStack { ProgressView(); Text("Buscando paradas cerca…").foregroundStyle(.secondary) } }
+                } header: { Text("Cerca de ti") }
                 if !buscadas.isEmpty {
                     Section("Vistas hace poco") {
                         ForEach(buscadas) { p in NavigationLink(value: Destino.parada(p.id)) { FilaParada(p: p) } }
@@ -126,7 +136,12 @@ struct BuscarView: View {
         }
         .navigationTitle("Buscar")
         .searchable(text: $texto, prompt: "Parada, calle, número o línea")
+        .barraComun()
         .task { await red.cargar() }
+        .task(id: ubi.coord.map { "\(Int($0.latitude * 3000)),\(Int($0.longitude * 3000))" }) {
+            guard let c = ubi.coord else { ubi.pedir(); return }
+            cerca = (try? await API.get("cerca?lat=\(c.latitude)&lon=\(c.longitude)", as: [ParadaCorta].self)).map { Array($0.prefix(8)) } ?? []
+        }
     }
     func recordar(_ p: ParadaCorta) {
         var l = buscadas.filter { $0.id != p.id }
