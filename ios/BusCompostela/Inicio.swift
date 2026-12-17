@@ -206,8 +206,8 @@ struct CercaView: View {
             } else if let error {
                 Vacio(titulo: "No se pudo cargar", icono: "wifi.exclamationmark", texto: error)
             } else if let paradas {
-                Section {
-                    Button { nav.verEnMapa() } label: { Label("Ver en el mapa", systemImage: "map") }
+                if !UserDefaults.standard.bool(forKey: "simple") {
+                    Section { Button { nav.verEnMapa() } label: { Label("Ver en el mapa", systemImage: "map") } }
                 }
                 Section("Las más próximas a ti") {
                     ForEach(paradas) { p in NavigationLink(value: Destino.parada(p.id)) { FilaParada(p: p) } }

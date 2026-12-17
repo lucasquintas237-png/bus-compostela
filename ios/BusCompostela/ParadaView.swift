@@ -10,11 +10,16 @@ struct ParadaView: View {
     @EnvironmentObject var alertas: Alertas
     @State private var p: Parada?
     @State private var error: String?
+    @State private var sinConexion = false
 
     var body: some View {
         List {
             if let p {
                 let ls = (p.lineas ?? []).filter { lineaFiltro == nil || $0.id == lineaFiltro }.sorted { $0.min < $1.min }
+                if sinConexion {
+                    Label("Sin conexión: tiempos de las \(String((p.actualizado ?? "").suffix(5))). Se vuelve a intentar solo", systemImage: "wifi.slash")
+                        .font(.footnote).foregroundStyle(.orange)
+                }
                 if p.desfasado == true {
                     Label("STELA va lento: tiempos de las \(String((p.actualizado ?? "").suffix(5))), ya descontados", systemImage: "icloud.slash")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -26,20 +31,24 @@ struct ParadaView: View {
                         if first.min > 0 {
                             Button { nav.ir(.dondeVa(parada: id, linea: first.id)) } label: { Label("Ver dónde va", systemImage: "location.viewfinder") }
                         }
-                        if first.min > 1 {
-                            Button { alertas.pedir(parada: p, linea: first) } label: { Label("Avisarme cuando llegue", systemImage: "bell") }
-                        }
+                        FilaAviso(parada: p, linea: first)
                     }
                     if ls.count > 1 {
                         Section("Después") {
                             ForEach(ls.dropFirst()) { l in
-                                Button { nav.ir(.dondeVa(parada: id, linea: l.id)) } label: { FilaLlegada(l: l).foregroundStyle(Color.primary) }
+                                Button { nav.ir(.dondeVa(parada: id, linea: l.id)) } label: {
+                                    FilaLlegada(l: l, conAviso: alertas.activo(parada: id, linea: l.id) != nil).foregroundStyle(Color.primary)
+                                }
                                     .swipeActions(edge: .trailing) {
-                                        if l.min > 1 { Button { alertas.pedir(parada: p, linea: l) } label: { Label("Avisarme", systemImage: "bell") }.tint(.orange) }
+                                        if let a = alertas.activo(parada: id, linea: l.id) {
+                                            Button(role: .destructive) { alertas.quitar(a) } label: { Label("Cancelar aviso", systemImage: "bell.slash") }
+                                        } else if l.min > 1 { Button { alertas.pedir(parada: p, linea: l) } label: { Label("Avisarme", systemImage: "bell") }.tint(.orange) }
                                     }
                                     .contextMenu {
                                         Button { nav.ir(.dondeVa(parada: id, linea: l.id)) } label: { Label("Ver dónde va", systemImage: "location.viewfinder") }
-                                        if l.min > 1 { Button { alertas.pedir(parada: p, linea: l) } label: { Label("Avisarme", systemImage: "bell") } }
+                                        if let a = alertas.activo(parada: id, linea: l.id) {
+                                            Button(role: .destructive) { alertas.quitar(a) } label: { Label("Cancelar aviso", systemImage: "bell.slash") }
+                                        } else if l.min > 1 { Button { alertas.pedir(parada: p, linea: l) } label: { Label("Avisarme", systemImage: "bell") } }
                                         if let li = Red.shared.linea(id: l.id) { Button { nav.ir(.linea(li)) } label: { Label("Ver la línea \(l.sinoptico)", systemImage: "point.topleft.down.to.point.bottomright.curvepath") } }
                                     }
                             }
@@ -49,7 +58,7 @@ struct ParadaView: View {
                     Vacio(titulo: "Sin buses", icono: "moon.zzz", texto: "Ahora mismo no hay buses previstos en esta parada")
                 }
                 Section {
-                    Button { nav.verEnMapa(parada: id) } label: { Label("Ver en el mapa", systemImage: "map") }
+                    if !ajustes.simple { Button { nav.verEnMapa(parada: id) } label: { Label("Ver en el mapa", systemImage: "map") } }
                     Button { nav.ir(.comoLlegar(id)) } label: { Label("Cómo llegar andando", systemImage: "figure.walk") }
                 }
                 Section { } footer: { EnDirecto(hora: p.actualizado) }
@@ -87,9 +96,32 @@ struct ParadaView: View {
     func cargar() async {
         do {
             let n = try await API.get(lineaFiltro.map { "lineas/\($0)/parada/\(id)" } ?? "paradas/\(id)", as: Parada.self)
-            withAnimation(.snappy) { p = n; error = nil }
+            withAnimation(.snappy) { p = n; error = nil; sinConexion = false }
             favs.actualizarNombre(id, n.nombre)
-        } catch { if p == nil { self.error = error.localizedDescription } }
+        } catch { if p == nil { self.error = error.localizedDescription } else { withAnimation { sinConexion = true } } }
+    }
+}
+
+/// "Avisarme", o el aviso que ya tienes con su botón de cancelar (lo mismo en Parada y en Ver dónde va)
+struct FilaAviso: View {
+    let parada: Parada
+    let linea: Llegada
+    @EnvironmentObject var alertas: Alertas
+    var body: some View {
+        if let a = alertas.activo(parada: parada.id, linea: linea.id) {
+            HStack(spacing: 12) {
+                Image(systemName: "bell.badge.fill").foregroundStyle(.orange).symbolRenderingMode(.multicolor)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Aviso activo")
+                    Text(a.andando ? "Te dirá cuándo salir hacia la parada" : "Sonará \(a.antes) min antes de que llegue").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+                Button("Cancelar", role: .destructive) { withAnimation { alertas.quitar(a) } }
+                    .buttonStyle(.bordered).controlSize(.small)
+            }
+        } else if linea.min > 1 {
+            Button { alertas.pedir(parada: parada, linea: linea) } label: { Label("Avisarme cuando llegue", systemImage: "bell") }
+        }
     }
 }
 

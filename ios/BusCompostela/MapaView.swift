@@ -55,6 +55,15 @@ struct MapaView: View {
             .mapControls { MapUserLocationButton(); MapCompass(); MapScaleView() }
             .onMapCameraChange(frequency: .onEnd) { region = $0.region }
             .overlay(alignment: .topLeading) { filtroMenu.padding(.leading, 16).padding(.top, 8) }
+            .overlay(alignment: .top) {
+                // las paradas solo se dibujan de cerca (para que el mapa vaya fluido): decirlo en vez de que parezca que faltan
+                if ajustes.verParadas, let r = region, r.span.latitudeDelta >= 0.03 {
+                    Label("Acerca el mapa para ver las paradas", systemImage: "plus.magnifyingglass")
+                        .font(.footnote.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(.regularMaterial, in: Capsule()).padding(.top, 60)
+                        .transition(.opacity).allowsHitTesting(false)
+                }
+            }
             .overlay(alignment: .bottomLeading) {
                 Label("\(vivos.buses.filter { filtro == nil || $0.lineaId == filtro }.count) buses en directo", systemImage: "dot.radiowaves.left.and.right")
                     .font(.footnote.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 8)
@@ -180,7 +189,7 @@ struct HojaParada: View {
                         let ls = (d.lineas ?? []).sorted { $0.min < $1.min }
                         ForEach(ls) { l in
                             Button { ir(.dondeVa(parada: p.id, linea: l.id)) } label: {
-                                FilaLlegada(l: l, accionAviso: { alertas.pedir(parada: d, linea: l) }).foregroundStyle(Color.primary)
+                                FilaLlegada(l: l, accionAviso: { alertas.pedir(parada: d, linea: l) }, conAviso: alertas.activo(parada: d.id, linea: l.id) != nil).foregroundStyle(Color.primary)
                             }
                         }
                         if ls.isEmpty { Text("Sin buses próximos").foregroundStyle(.secondary) }

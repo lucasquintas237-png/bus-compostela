@@ -101,9 +101,7 @@ struct DondeVaView: View {
                             }
                             Text(subtitulo(l)).font(.subheadline).foregroundStyle(.secondary)
                         }
-                        if let li = l.linea, li.min > 1 {
-                            Button { alertas.pedir(parada: l.parada, linea: li) } label: { Label("Avisarme cuando esté cerca", systemImage: "bell") }
-                        }
+                        if let li = l.linea { FilaAviso(parada: l.parada, linea: li) }
                     } footer: { Text(pie(l)) }
                     if !l.siguientes.isEmpty {
                         Section("Le quedan hasta tu parada") {

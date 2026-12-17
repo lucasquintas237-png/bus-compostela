@@ -174,6 +174,13 @@ struct ActividadLlegada: Widget {
                         .font(.title2.weight(.semibold)).monospacedDigit().multilineTextAlignment(.trailing).frame(width: 78)
                 }
                 RecorridoVivo(a: ctx.attributes, s: ctx.state)
+                HStack {
+                    Spacer()
+                    Button(intent: CancelarAvisoIntent(avisoId: ctx.attributes.avisoId)) {
+                        Label("Cancelar aviso", systemImage: "bell.slash.fill").font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered).tint(.red)
+                }
             }
             .padding(16)
             .activityBackgroundTint(Color(.systemBackground).opacity(0.7))
@@ -193,7 +200,20 @@ struct ActividadLlegada: Widget {
                         .foregroundStyle(Color(hex: ctx.attributes.estilo))
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    RecorridoVivo(a: ctx.attributes, s: ctx.state).padding(.horizontal, 6).padding(.top, 4)
+                    VStack(spacing: 8) {
+                        RecorridoVivo(a: ctx.attributes, s: ctx.state)
+                        HStack(spacing: 8) {
+                            Link(destination: URL(string: "buscompostela://dondeva/\(ctx.attributes.paradaId)/\(ctx.attributes.lineaId)")!) {
+                                Label("Ver dónde va", systemImage: "location.viewfinder").font(.caption.weight(.semibold)).frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered).tint(Color(hex: ctx.attributes.estilo))
+                            Button(intent: CancelarAvisoIntent(avisoId: ctx.attributes.avisoId)) {
+                                Label("Cancelar", systemImage: "bell.slash.fill").font(.caption.weight(.semibold)).frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered).tint(.red)
+                        }
+                    }
+                    .padding(.horizontal, 6).padding(.top, 4)
                 }
             } compactLeading: {
                 HStack(spacing: 3) {

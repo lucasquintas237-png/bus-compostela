@@ -38,6 +38,7 @@ struct Minutos: View {
 struct FilaLlegada: View {
     let l: Llegada
     var accionAviso: (() -> Void)?
+    var conAviso = false
     var body: some View {
         HStack(spacing: 12) {
             Chapa(texto: l.sinoptico, estilo: l.estilo)
@@ -46,7 +47,8 @@ struct FilaLlegada: View {
                 Text(detalle).font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 4)
-            if let a = accionAviso, l.min > 1 {
+            if conAviso { Image(systemName: "bell.fill").font(.caption).foregroundStyle(.orange).accessibilityLabel("Aviso activo") }
+            if let a = accionAviso, l.min > 1, !conAviso {
                 Button(action: a) { Image(systemName: "bell") }
                     .buttonStyle(.borderless).accessibilityLabel("Avisarme del \(l.sinoptico)")
             }

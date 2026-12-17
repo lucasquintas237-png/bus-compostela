@@ -49,6 +49,11 @@ struct AvisoSemanal: Codable, Identifiable, Hashable {
         super.init()
         let d = UserDefaults.standard
         if let a = d.data(forKey: "avisosActivos"), let l = try? JSONDecoder().decode([AvisoActivo].self, from: a) { activos = l.filter { $0.llega > Date().addingTimeInterval(-300) } }
+        aplicarCancelados()
+        // cancelado desde la Dynamic Island o la pantalla bloqueada con la app abierta
+        NotificationCenter.default.addObserver(forName: .avisoCancelado, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.aplicarCancelados() }
+        }
         if let a = d.data(forKey: "avisosSemanales"), let l = try? JSONDecoder().decode([AvisoSemanal].self, from: a) { semanales = l }
     }
     private func guardar() {
@@ -96,6 +101,17 @@ struct AvisoSemanal: Codable, Identifiable, Hashable {
         empezarActividad(a, estado: st)
     }
 
+    /// los avisos cancelados fuera de la app (Dynamic Island, pantalla bloqueada)
+    func aplicarCancelados() {
+        let d = UserDefaults.standard
+        let ids = Set(d.stringArray(forKey: "avisosCancelados") ?? [])
+        guard !ids.isEmpty else { return }
+        activos.removeAll { ids.contains($0.id.uuidString) }
+        d.removeObject(forKey: "avisosCancelados")
+    }
+    /// el aviso activo de esa línea en esa parada, si hay
+    func activo(parada: Int, linea: Int) -> AvisoActivo? { activos.first { $0.paradaId == parada && $0.lineaId == linea } }
+
     func quitar(_ a: AvisoActivo) {
         activos.removeAll { $0.id == a.id }
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [a.id.uuidString])
@@ -117,6 +133,7 @@ struct AvisoSemanal: Codable, Identifiable, Hashable {
 
     /// vuelve a pedir los tiempos de los avisos activos y los reprograma (al abrir la app y en segundo plano)
     func revisar() async {
+        aplicarCancelados()
         for a in activos {
             if a.llega < Date().addingTimeInterval(-120) { quitar(a); continue }
             guard let p = try? await API.get("lineas/\(a.lineaId)/parada/\(a.paradaId)", as: Parada.self),
@@ -150,16 +167,16 @@ struct AvisoSemanal: Codable, Identifiable, Hashable {
     private func empezarActividad(_ a: AvisoActivo, estado st: LlegadaAttributes.ContentState) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         terminarActividad(a)
-        let attr = LlegadaAttributes(paradaId: a.paradaId, lineaId: a.lineaId, parada: a.parada, sinoptico: a.sinoptico, estilo: a.estilo, destino: a.destino)
+        let attr = LlegadaAttributes(avisoId: a.id.uuidString, paradaId: a.paradaId, lineaId: a.lineaId, parada: a.parada, sinoptico: a.sinoptico, estilo: a.estilo, destino: a.destino)
         _ = try? Activity.request(attributes: attr, content: .init(state: st, staleDate: a.llega.addingTimeInterval(600)))
     }
     private func actualizarActividad(_ a: AvisoActivo, estado st: LlegadaAttributes.ContentState) {
-        for act in Activity<LlegadaAttributes>.activities where act.attributes.paradaId == a.paradaId && act.attributes.lineaId == a.lineaId {
+        for act in Activity<LlegadaAttributes>.activities where act.attributes.avisoId == a.id.uuidString {
             Task { await act.update(.init(state: st, staleDate: a.llega.addingTimeInterval(600))) }
         }
     }
     private func terminarActividad(_ a: AvisoActivo) {
-        for act in Activity<LlegadaAttributes>.activities where act.attributes.paradaId == a.paradaId && act.attributes.lineaId == a.lineaId {
+        for act in Activity<LlegadaAttributes>.activities where act.attributes.avisoId == a.id.uuidString || (act.attributes.paradaId == a.paradaId && act.attributes.lineaId == a.lineaId) {
             Task { await act.end(nil, dismissalPolicy: .immediate) }
         }
     }
@@ -269,6 +286,12 @@ struct AvisarmeView: View {
                         VStack(alignment: .leading) { Text(l.nombre).lineLimit(1); Text(pedido.parada.nombre).font(.caption).foregroundStyle(.secondary) }
                         Spacer(); Minutos(m: l.min)
                     }
+                }
+                if let ya = alertas.activo(parada: pedido.parada.id, linea: l.id) {
+                    Section {
+                        Label(ya.andando ? "Ya tienes un aviso para salir a tiempo" : "Ya tienes un aviso \(ya.antes) min antes", systemImage: "bell.badge.fill")
+                        Button("Cancelar ese aviso", role: .destructive) { alertas.quitar(ya); cerrar() }
+                    } footer: { Text("Si activas otro, sustituye a este") }
                 }
                 Picker("Tipo", selection: $modo) {
                     Text("Minutos antes").tag(0); Text("Sal a tiempo").tag(1); Text("Cada semana").tag(2)

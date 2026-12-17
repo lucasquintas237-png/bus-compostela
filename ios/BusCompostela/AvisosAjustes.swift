@@ -22,7 +22,11 @@ struct AvisosView: View {
                                     Text(a.andando ? "Te dirá cuándo salir" : "Suena \(a.antes) min antes").font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                Text(a.llega, style: .relative).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                                VStack(alignment: .trailing, spacing: 4) {
+                                    Text(a.llega, style: .timer).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Color.primary)
+                                    Button("Cancelar", role: .destructive) { withAnimation { alertas.quitar(a) } }
+                                        .buttonStyle(.bordered).controlSize(.mini)
+                                }
                             }
                         }
                     }
@@ -38,6 +42,9 @@ struct AvisosView: View {
                     HStack(spacing: 12) {
                         Chapa(texto: s.sinoptico, estilo: s.estilo)
                         VStack(alignment: .leading) { Text(s.parada).lineLimit(1); Text(s.texto).font(.caption).monospacedDigit().foregroundStyle(.secondary) }
+                        Spacer()
+                        Button("Quitar", role: .destructive) { withAnimation { alertas.quitarSemanal(s) } }
+                            .buttonStyle(.bordered).controlSize(.mini)
                     }
                 }
                 .onDelete { i in i.map { alertas.semanales[$0] }.forEach(alertas.quitarSemanal) }

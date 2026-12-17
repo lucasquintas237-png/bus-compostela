@@ -164,7 +164,14 @@ enum Destino: Hashable {
     }
     func ir(_ d: Destino) { rutas[pestana, default: []].append(d) }
     func abrir(_ d: Destino, en p: Pestana) { pestana = p; rutas[p] = [d] }
-    func verEnMapa(parada: Int? = nil, linea: Int? = nil) { mapaParada = parada; mapaLinea = linea; pestana = .mapa; rutas[.mapa] = [] }
+    func verEnMapa(parada: Int? = nil, linea: Int? = nil) {
+        // en modo simple no hay mapa: la parada se abre en su ficha y la línea en la suya
+        if UserDefaults.standard.bool(forKey: "simple") {
+            if let parada { ir(.parada(parada)) } else if let l = linea.flatMap({ Red.shared.linea(id: $0) }) { ir(.linea(l)) } else { pestana = .cerca }
+            return
+        }
+        mapaParada = parada; mapaLinea = linea; pestana = .mapa; rutas[.mapa] = []
+    }
 
     /// enlaces buscompostela://parada/661, …/linea/5, …/mapa, …/cerca (widget, accesos directos y avisos)
     func abrir(url: URL) {

@@ -1,5 +1,7 @@
 import Foundation
 import ActivityKit
+import AppIntents
+import UserNotifications
 
 /// Actividad en directo de "Avisarme": la cuenta atrás hasta que llega tu bus y por dónde va,
 /// en la pantalla bloqueada y la Dynamic Island
@@ -15,6 +17,7 @@ struct LlegadaAttributes: ActivityAttributes {
         var avance: Double           // 0…1: dónde va el bus entre donde estaba al empezar y tu parada
         var actualizado: Date
     }
+    var avisoId: String
     var paradaId: Int
     var lineaId: Int
     var parada: String
@@ -22,3 +25,30 @@ struct LlegadaAttributes: ActivityAttributes {
     var estilo: String
     var destino: String
 }
+
+/// "Cancelar aviso" desde la Dynamic Island o la pantalla bloqueada (sin abrir la app):
+/// quita la notificación pendiente, cierra la actividad y avisa a la app si está abierta
+struct CancelarAvisoIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Cancelar aviso"
+    static let isDiscoverable = false
+    @Parameter(title: "Aviso") var avisoId: String
+
+    init() {}
+    init(avisoId: String) { self.avisoId = avisoId }
+
+    func perform() async throws -> some IntentResult {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [avisoId])
+        // la lista guardada de avisos activos (la app la vuelve a leer al recibir el aviso de abajo)
+        let d = UserDefaults.standard
+        var quitados = d.stringArray(forKey: "avisosCancelados") ?? []
+        quitados.append(avisoId)
+        d.set(quitados, forKey: "avisosCancelados")
+        for act in Activity<LlegadaAttributes>.activities where act.attributes.avisoId == avisoId {
+            await act.end(nil, dismissalPolicy: .immediate)
+        }
+        await MainActor.run { NotificationCenter.default.post(name: .avisoCancelado, object: avisoId) }
+        return .result()
+    }
+}
+
+extension Notification.Name { static let avisoCancelado = Notification.Name("avisoCancelado") }
