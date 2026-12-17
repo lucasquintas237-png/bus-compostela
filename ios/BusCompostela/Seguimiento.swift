@@ -15,15 +15,28 @@ struct Localizado {
     var velocidad = 0.0
     var enCabecera = false
     var otraVuelta = false       // el bus aún está acabando un recorrido que no pasa por tu parada
+    var acabaDePasar = false     // la línea ya no sale en la parada porque su bus acaba de pasar
     var siguientes: [Siguiente] = []
 }
 
 enum Localizar {
     /// De los buses de la línea, el que va por delante de tu parada y cuyos minutos de horario cuadran mejor con los de STELA
     static func bus(parada: Int, linea: Int) async throws -> Localizado {
-        let p0 = try await API.get("lineas/\(linea)/parada/\(parada)", as: Parada.self)
+        // los mismos datos que la pantalla de la parada (antes otra consulta con su propia caché: a veces ya no traía la línea)
+        var p0 = try await API.get("paradas/\(parada)", as: Parada.self)
+        if p0.lineas?.contains(where: { $0.id == linea }) != true {
+            // STELA a veces quita una línea un momento de la lista: se vuelve a preguntar antes de decir nada
+            try? await Task.sleep(for: .seconds(3))
+            if let p = try? await API.get("paradas/\(parada)", as: Parada.self) { p0 = p }
+        }
         var r = Localizado(parada: p0)
-        guard let l0 = p0.lineas?.first(where: { $0.id == linea }) else { return r }
+        guard let l0 = p0.lineas?.first(where: { $0.id == linea }) else {
+            // ¿acaba de pasar? (un bus de la línea a menos de 300 m de la parada)
+            let vs = (try? await API.get("vehiculos", as: [Vehiculo].self)) ?? []
+            let c = p0.coordenadas.cl
+            r.acabaDePasar = vs.contains { $0.lineaId == linea && hypot(($0.lat - c.latitude) * M_LAT, ($0.lon - c.longitude) * M_LON) < 300 }
+            return r
+        }
         r.linea = l0; r.eta = l0.min
         let eta = l0.min
         let trazados = await Trazados.shared.de(linea)
@@ -141,7 +154,8 @@ struct DondeVaView: View {
         }
     }
     func titulo(_ l: Localizado) -> String {
-        guard let li = l.linea else { return "No hay \(Red.shared.linea(id: lineaId)?.sinoptico ?? "bus") previsto" }
+        let sin = Red.shared.linea(id: lineaId)?.sinoptico ?? "bus"
+        guard let li = l.linea else { return l.acabaDePasar ? "El \(sin) acaba de pasar" : "Ahora no hay más \(sin) previstos" }
         if l.enCabecera { return "El \(li.sinoptico) está en la cabecera" }
         if l.otraVuelta { return "El \(li.sinoptico) está terminando otra vuelta" }
         if l.trazado == nil { return li.min <= 0 ? "Llegando a tu parada" : "Llega en \(li.min) min" }
@@ -149,7 +163,7 @@ struct DondeVaView: View {
         return n == 0 ? "Está llegando a tu parada" : "A \(n) parada\(n == 1 ? "" : "s") de la tuya"
     }
     func subtitulo(_ l: Localizado) -> String {
-        guard let li = l.linea else { return "Ahora mismo no viene ningún bus de esta línea" }
+        guard let li = l.linea else { return l.acabaDePasar ? "STELA aún no da la hora del siguiente · se vuelve a mirar cada 15 s" : "STELA no da ningún otro bus de esta línea en esta parada por ahora · se vuelve a mirar cada 15 s" }
         if l.enCabecera { return "Saldrá para llegar a \(l.parada.nombre) en unos \(li.min) min" }
         if l.otraVuelta { return "Llega a tu parada en \(li.min) min · al acabar esta vuelta empieza la que pasa por aquí" }
         if l.trazado != nil { return "\(Texto.distancia(max(0, l.paradaS - l.busS))) · llega a las \(li.hora)" + (l.siguientes.first.map { " · ahora hacia \($0.p.nombre)" } ?? "") }

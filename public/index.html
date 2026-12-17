@@ -2165,10 +2165,20 @@ function sliceShape(sh, s0, s1) {
 const trayStopsCache = {};
 const trayStops = id => trayStopsCache[id] ||= api(`/trayectos/${id}/paradas`).catch(() => { delete trayStopsCache[id]; return []; });
 async function locateBus(stopId, lineId) {
-  const [p0, shapes, vs] = await Promise.all([api(`/lineas/${lineId}/parada/${stopId}`), lineShapes(lineId), api("/vehiculos").catch(() => [])]);
-  const l0 = (p0.lineas || []).find(x => x.id == lineId);
+  // los mismos datos que la pantalla de la parada (antes otra consulta con su propia caché: a veces ya no traía la línea)
+  let [p0, shapes, vs] = await Promise.all([api(`/paradas/${stopId}`), lineShapes(lineId), api("/vehiculos").catch(() => [])]);
+  let l0 = (p0.lineas || []).find(x => x.id == lineId);
+  if (!l0) {   // STELA a veces quita una línea un momento de la lista: se vuelve a preguntar antes de decir nada
+    await new Promise(r => setTimeout(r, 3000));
+    p0 = await api(`/paradas/${stopId}`).catch(() => p0);
+    l0 = (p0.lineas || []).find(x => x.id == lineId);
+  }
   const target = { id: p0.id, nombre: p0.nombre, lat: p0.coordenadas.latitud, lon: p0.coordenadas.longitud };
-  if (!l0) return { target, eta: null, chain: [target], bus: null };
+  if (!l0) {
+    // ¿acaba de pasar? (un bus de la línea a menos de 300 m de la parada)
+    const pasado = vs.some(v => v.lineaId == lineId && Math.hypot((v.lat - target.lat) * M_LAT, (v.lon - target.lon) * M_LON) < 300);
+    return { target, eta: null, chain: [target], bus: null, acabaDePasar: pasado };
+  }
   const eta = l0.minutosProximoPaso, now = Date.now();
   // Se elige el bus por los minutos del horario del trayecto (no por distancia: la L2 va por autovía y la C3 por
   // el casco). Para cada bus: minutos que le faltan según su posición en el recorrido, frente a los de STELA.
@@ -2352,7 +2362,12 @@ function startBusTrack(L, stop, lineId, tok, C, lineas) {
     if (tok !== routeToken) return;
     const { chain, eta, bus } = res;
     const title = document.getElementById("tc-title"), sub = document.getElementById("tc-sub");
-    if (eta == null) { gps = null; title.textContent = `No hay ${ln.sinoptico} previsto`; sub.textContent = "Ahora mismo no viene ningún bus de esta línea"; document.getElementById("tp-list").innerHTML = ""; return; }
+    if (eta == null) {
+      gps = null;
+      title.textContent = res.acabaDePasar ? `El ${ln.sinoptico} acaba de pasar` : `Ahora no hay más ${ln.sinoptico} previstos`;
+      sub.textContent = res.acabaDePasar ? "STELA aún no da la hora del siguiente · se vuelve a mirar cada 15 s" : "STELA no da ningún otro bus de esta línea en esta parada por ahora · se vuelve a mirar cada 15 s";
+      document.getElementById("tp-list").innerHTML = ""; return;
+    }
     document.getElementById("tp-sub").textContent = `Actualizado ${hhmm()} · se actualiza solo`;
     dots.clearLayers();
 
