@@ -111,6 +111,7 @@ struct WidgetParada: Widget {
 struct RecorridoVivo: View {
     let a: LlegadaAttributes
     let s: LlegadaAttributes.ContentState
+    var compacto = false        // en la Dynamic Island hay poca altura: sin barra de tiempo y con el botón de cancelar en la fila de texto
     var color: Color { Color(hex: a.estilo) }
 
     var body: some View {
@@ -141,8 +142,10 @@ struct RecorridoVivo: View {
                 .frame(height: 30)
             }
             .frame(height: 30)
-            ProgressView(timerInterval: s.desde...max(s.desde.addingTimeInterval(1), s.llega), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
-                .progressViewStyle(.linear).tint(color.opacity(0.7)).scaleEffect(y: 0.6)
+            if !compacto {
+                ProgressView(timerInterval: s.desde...max(s.desde.addingTimeInterval(1), s.llega), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+                    .progressViewStyle(.linear).tint(color.opacity(0.7)).scaleEffect(y: 0.6)
+            }
             HStack(spacing: 4) {
                 if s.conGPS {
                     Image(systemName: "dot.radiowaves.left.and.right").font(.caption2)
@@ -153,6 +156,13 @@ struct RecorridoVivo: View {
                 }
                 Spacer(minLength: 4)
                 if s.conGPS && s.quedan > 0 { Text("\(s.quedan) parada\(s.quedan == 1 ? "" : "s")").monospacedDigit() }
+                if compacto {
+                    Button(intent: CancelarAvisoIntent(avisoId: a.avisoId)) {
+                        Image(systemName: "xmark").font(.caption.weight(.bold)).frame(width: 26, height: 26)
+                    }
+                    .buttonStyle(.plain).foregroundStyle(.white).background(Color.red.opacity(0.85), in: Circle())
+                    .accessibilityLabel("Cancelar aviso")
+                }
             }
             .font(.caption).foregroundStyle(.secondary)
         }
@@ -200,20 +210,9 @@ struct ActividadLlegada: Widget {
                         .foregroundStyle(Color(hex: ctx.attributes.estilo))
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(spacing: 8) {
-                        RecorridoVivo(a: ctx.attributes, s: ctx.state)
-                        HStack(spacing: 8) {
-                            Link(destination: URL(string: "buscompostela://dondeva/\(ctx.attributes.paradaId)/\(ctx.attributes.lineaId)")!) {
-                                Label("Ver dónde va", systemImage: "location.viewfinder").font(.caption.weight(.semibold)).frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.bordered).tint(Color(hex: ctx.attributes.estilo))
-                            Button(intent: CancelarAvisoIntent(avisoId: ctx.attributes.avisoId)) {
-                                Label("Cancelar", systemImage: "bell.slash.fill").font(.caption.weight(.semibold)).frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.bordered).tint(.red)
-                        }
-                    }
-                    .padding(.horizontal, 6).padding(.top, 4)
+                    // tocar la isla abre "Ver dónde va"; aquí solo el dibujo y el botón de cancelar, que caben en su altura
+                    RecorridoVivo(a: ctx.attributes, s: ctx.state, compacto: true)
+                        .padding(.horizontal, 6).padding(.top, 2)
                 }
             } compactLeading: {
                 HStack(spacing: 3) {
