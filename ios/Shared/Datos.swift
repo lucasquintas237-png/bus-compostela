@@ -192,7 +192,10 @@ struct SalidaX: Codable, Hashable { let hora: String; let linea: String; let ope
 enum Texto {
     /// "Vilamaior - San Marcos - San Lázaro - Os Tilos" → "Os Tilos" (hacia dónde va, como Apple Maps)
     static func destino(_ nombre: String) -> String {
-        var t = nombre.components(separatedBy: " - ").last?.trimmingCharacters(in: .whitespaces) ?? nombre
+        let partes = nombre.components(separatedBy: " - ").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        // STELA corta algunos nombres ("… - Puerto de"): si el último trozo acaba a medias, se usa el anterior
+        let cortado = { (s: String) in ["de", "do", "da", "dos", "das", "del", "a", "o"].contains(s.split(separator: " ").last.map { String($0).lowercased() } ?? "") }
+        var t = partes.last.map { cortado($0) && partes.count > 1 ? partes[partes.count - 2] : $0 } ?? nombre
         if t.contains("("), !t.contains(")") { t = t.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: "  ", with: " ").trimmingCharacters(in: .whitespaces) }
         return t.isEmpty ? nombre : t
     }
