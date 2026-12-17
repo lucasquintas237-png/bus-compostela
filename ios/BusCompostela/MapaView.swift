@@ -11,7 +11,6 @@ struct MapaView: View {
     @State private var hoja: ParadaCorta?
     @State private var bus: BusVivo?
     @State private var rutas: [[CLLocationCoordinate2D]] = []
-    @State private var ruta: [Destino] = []
     @Environment(\.accessibilityReduceMotion) var rmSistema
 
     var filtro: Int? { nav.mapaLinea }
@@ -29,7 +28,8 @@ struct MapaView: View {
     }
 
     var body: some View {
-        NavigationStack(path: $ruta) {
+        // la misma navegación que el resto de la app: los botones de las pantallas abiertas desde el mapa funcionan
+        NavigationStack(path: nav.ruta(.mapa)) {
             Map(position: $camara) {
                 ForEach(rutas.indices, id: \.self) { i in
                     MapPolyline(coordinates: rutas[i]).stroke(Color.black.opacity(Color.claro(lineaFiltro?.estilo) ? 0.4 : 0.15), style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
@@ -71,22 +71,14 @@ struct MapaView: View {
                     .vidrio(Capsule()).padding()
             }
             .sheet(item: $hoja) { p in
-                HojaParada(p: p) { d in hoja = nil; ruta.append(d) }
+                HojaParada(p: p) { d in hoja = nil; nav.rutas[.mapa, default: []].append(d) }
                     .presentationDetents([.fraction(0.42), .large]).presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.42)))
             }
             .alert(item: $bus) { b in
                 Alert(title: Text("\(b.sinoptico) · \(Int((b.raw.velocidad ?? 0).rounded())) km/h"),
                       message: Text("Su GPS llegó hace \(max(0, Int(Date().timeIntervalSince(b.fixT)))) s. Entre un GPS y otro, el bus avanza por su calle sin pasarse de la próxima parada"))
             }
-            .navigationDestination(for: Destino.self) { d in
-                switch d {
-                case .parada(let id): ParadaView(id: id)
-                case .linea(let l): LineaView(linea: l)
-                case .dondeVa(let p, let l): DondeVaView(paradaId: p, lineaId: l)
-                case .comoLlegar(let p): ComoLlegarView(paradaId: p)
-                default: EmptyView()
-                }
-            }
+            .navigationDestination(for: Destino.self) { PantallaDestino(d: $0) }
             .toolbar(.hidden, for: .navigationBar)
         }
         .task { await red.cargar(); vivos.empezar() }
@@ -190,12 +182,17 @@ struct HojaParada: View {
                         let ls = (d.lineas ?? []).sorted { $0.min < $1.min }
                         ForEach(ls) { l in
                             Button { ir(.dondeVa(parada: p.id, linea: l.id)) } label: {
-                                FilaLlegada(l: l, accionAviso: { alertas.pedir(parada: d, linea: l) }, conAviso: alertas.activo(parada: d.id, linea: l.id) != nil).foregroundStyle(Color.primary)
+                                FilaLlegada(l: l, conAviso: alertas.activo(parada: d.id, linea: l.id) != nil).foregroundStyle(Color.primary)
+                            }
+                            .swipeActions(edge: .trailing) {
+                                if let a = alertas.activo(parada: d.id, linea: l.id) {
+                                    Button(role: .destructive) { alertas.quitar(a) } label: { Label("Cancelar aviso", systemImage: "bell.slash") }
+                                } else if l.min > 1 { Button { alertas.pedir(parada: d, linea: l) } label: { Label("Avisarme", systemImage: "bell") }.tint(.orange) }
                             }
                         }
                         if ls.isEmpty { Text("Sin buses próximos").foregroundStyle(.secondary) }
                     } else { Cargando() }
-                } footer: { if datos != nil { Text("Toca una línea para ver dónde va su bus") } }
+                } footer: { if datos != nil { Text("Toca un bus para ver dónde va; desliza a la izquierda para que te avise") } }
             }
             .navigationTitle(p.nombre).navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -14,20 +14,23 @@ struct AvisosView: View {
             if !alertas.activos.isEmpty {
                 Section("Avisos activos") {
                     ForEach(alertas.activos) { a in
-                        Button { nav.ir(.parada(a.paradaId)) } label: {
-                            HStack(spacing: 12) {
-                                Chapa(texto: a.sinoptico, estilo: a.estilo)
-                                VStack(alignment: .leading) {
-                                    Text(a.parada).lineLimit(1).foregroundStyle(Color.primary)
-                                    Text(a.andando ? "Te dirá cuándo salir" : "Suena \(a.antes) min antes").font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                VStack(alignment: .trailing, spacing: 4) {
+                        // dos botones separados (antes "Cancelar" iba dentro de la fila-botón y a veces abría la parada)
+                        HStack(spacing: 12) {
+                            Button { nav.ir(.dondeVa(parada: a.paradaId, linea: a.lineaId)) } label: {
+                                HStack(spacing: 12) {
+                                    Chapa(texto: a.sinoptico, estilo: a.estilo)
+                                    VStack(alignment: .leading) {
+                                        Text(a.parada).lineLimit(1).foregroundStyle(Color.primary)
+                                        Text(a.andando ? "Te dirá cuándo salir" : "Suena \(a.antes) min antes").font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer(minLength: 4)
                                     Text(a.llega, style: .timer).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Color.primary)
-                                    Button("Cancelar", role: .destructive) { withAnimation { alertas.quitar(a) } }
-                                        .buttonStyle(.bordered).controlSize(.mini)
                                 }
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
+                            Button("Cancelar", role: .destructive) { withAnimation { alertas.quitar(a) } }
+                                .buttonStyle(.bordered).controlSize(.small)
                         }
                     }
                     .onDelete { i in i.map { alertas.activos[$0] }.forEach(alertas.quitar) }
@@ -106,7 +109,7 @@ struct AjustesView: View {
                 Picker(selection: $ajustes.avisoMin) { ForEach([2, 3, 5, 7, 10], id: \.self) { Text("\($0) min") } } label: { Label("Avisarme por defecto", systemImage: "bell") }
                 Toggle(isOn: $ajustes.verParadas) { Label("Paradas en el mapa", systemImage: "mappin.and.ellipse") }
                 Picker(selection: $ajustes.idioma) { ForEach(Idioma.allCases, id: \.self) { Text($0.nombre) } } label: { Label("Idioma de líneas y avisos", systemImage: "character.bubble") }
-            } header: { Text("Tiempos y mapa") } footer: { Text("El idioma cambia los textos que da STELA: nombres de líneas e incidencias") }
+            } header: { Text("Tiempos y mapa") } footer: { Text("El idioma cambia los textos que da STELA: los avisos y la información de cada línea") }
             Section {
                 Toggle(isOn: $ajustes.desvios) {
                     Label { VStack(alignment: .leading) { Text("Desvíos de tus líneas"); Text("Te avisa cuando STELA publique un desvío u obra en las líneas de tus favoritas").font(.caption).foregroundStyle(.secondary) } }

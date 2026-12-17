@@ -48,6 +48,7 @@ struct Raiz: View {
     @EnvironmentObject var nav: Navegacion
     @EnvironmentObject var ajustes: Ajustes
     @EnvironmentObject var alertas: Alertas
+    @Environment(\.accessibilityReduceMotion) private var rmSistema
     @State private var avisosActivos = 0
 
     var body: some View {
@@ -63,6 +64,8 @@ struct Raiz: View {
             Tab("Buscar", systemImage: "magnifyingglass", value: Pestana.buscar, role: .search) { pila(.buscar) { BuscarView() } }
         }
         // color de acento del sistema: el rojo de STELA solo donde importa (en directo, avisos, tu destino)
+        // Ajustes › Animaciones (y el modo simple): sin animaciones de verdad, no solo en el texto del ajuste
+        .transaction { if ajustes.reducirMovimiento(rmSistema) { $0.disablesAnimations = true; $0.animation = nil } }
         .task {
             // número de incidencias en la pestaña Avisos
             if let i = try? await API.get("incidencias?lang=\(ajustes.idioma.rawValue)", as: [Incidencia].self) { avisosActivos = i.count }
@@ -83,20 +86,7 @@ struct Raiz: View {
         }
     }
 
-    @ViewBuilder func destino(_ d: Destino) -> some View {
-        switch d {
-        case .parada(let id): ParadaView(id: id)
-        case .linea(let l): LineaView(linea: l)
-        case .dondeVa(let p, let l): DondeVaView(paradaId: p, lineaId: l)
-        case .comoLlegar(let p): ComoLlegarView(paradaId: p)
-        case .interurbano: InterurbanoView()
-        case .viajesX(let o, let de, let f): ViajesXView(origen: o, destino: de, fecha: f)
-        case .salidasX(let p): SalidasXView(parada: p)
-        case .ajustes: AjustesView()
-        case .planificar(let d): PlanificarView(destinoInicial: d)
-        case .opcion(let op, let o, let d): OpcionView(op: op, origen: o, destino: d)
-        }
-    }
+    @ViewBuilder func destino(_ d: Destino) -> some View { PantallaDestino(d: d) }
 
     static func demo(_ p: String, nav: Navegacion, red: Red) {
         switch p {
@@ -114,6 +104,25 @@ struct Raiz: View {
         case "comoir": nav.abrir(.planificar(Lugar(nombre: "Hospital Clínico", lat: 42.8698, lon: -8.5653)), en: .buscar)
         case "aviso": nav.abrir(.dondeVa(parada: 409, linea: 5), en: .favoritas); Task { await Alertas.shared.demo() }
         default: nav.pestana = .favoritas
+        }
+    }
+}
+
+/// Todas las pantallas a las que se puede ir, en cualquier pestaña (también en la del Mapa)
+struct PantallaDestino: View {
+    let d: Destino
+    var body: some View {
+        switch d {
+        case .parada(let id): ParadaView(id: id)
+        case .linea(let l): LineaView(linea: l)
+        case .dondeVa(let p, let l): DondeVaView(paradaId: p, lineaId: l)
+        case .comoLlegar(let p): ComoLlegarView(paradaId: p)
+        case .interurbano: InterurbanoView()
+        case .viajesX(let o, let de, let f): ViajesXView(origen: o, destino: de, fecha: f)
+        case .salidasX(let p): SalidasXView(parada: p)
+        case .ajustes: AjustesView()
+        case .planificar(let x): PlanificarView(destinoInicial: x)
+        case .opcion(let op, let o, let x): OpcionView(op: op, origen: o, destino: x)
         }
     }
 }

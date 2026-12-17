@@ -23,7 +23,10 @@ struct FavoritasView: View {
                     Section {
                         if let p = paradas[f.id] {
                             let ls = (p.lineas ?? []).sorted { $0.min < $1.min }
-                            ForEach(ls.prefix(ajustes.simple ? 3 : 4)) { FilaLlegada(l: $0) }
+                            // igual que en la parada: tocar un bus abre "Ver dónde va"
+                            ForEach(ls.prefix(ajustes.simple ? 3 : 4)) { l in
+                                Button { nav.ir(.dondeVa(parada: f.id, linea: l.id)) } label: { FilaLlegada(l: l).foregroundStyle(Color.primary) }
+                            }
                             if ls.isEmpty { Text("Sin buses próximos").foregroundStyle(.secondary) }
                         } else { HStack { ProgressView(); Text("Cargando…").foregroundStyle(.secondary) } }
                     } header: {
