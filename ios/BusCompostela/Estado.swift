@@ -150,6 +150,8 @@ enum Destino: Hashable {
     case viajesX(LugarX, LugarX, Date)
     case salidasX(LugarX)
     case ajustes
+    case planificar(Lugar?)
+    case opcion(Opcion, Lugar, Lugar)
 }
 
 @MainActor final class Navegacion: ObservableObject {

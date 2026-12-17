@@ -112,6 +112,12 @@ struct BuscarView: View {
 
     var body: some View {
         List {
+            Section {
+                NavigationLink(value: Destino.planificar(nil)) {
+                    Label { VStack(alignment: .leading, spacing: 2) { Text("Cómo ir a un sitio"); Text("Dirección, lugar o parada · en bus y andando").font(.caption).foregroundStyle(.secondary) } }
+                          icon: { Image(systemName: "arrow.triangle.turn.up.right.diamond.fill").foregroundStyle(Color.stela) }
+                }
+            }
             if texto.trimmingCharacters(in: .whitespaces).isEmpty {
                 // sin texto: las paradas que tienes cerca (como Apple Maps al abrir la búsqueda)
                 Section {

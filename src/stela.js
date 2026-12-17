@@ -259,6 +259,15 @@ export async function stelaApi(p, q, env, ctx) {
     }
     return null;
   }
+  // red compacta para planificar rutas en el móvil: cada trayecto con sus paradas en orden y el minuto de paso
+  if (p[0] === "red" && p.length === 1) {
+    const out = [];
+    for (const l of R.lineas) for (const t of l.trayectos) {
+      const ps = t.paradas.map(x => [Number(x.codigo), Number(x.minuto) || 0]).filter(([id]) => R.stopById[id]);
+      if (ps.length > 1) out.push({ id: t.id, linea: l.id, sinoptico: l.sinoptico, estilo: l.estilo, nombre: t.nombre, paradas: ps });
+    }
+    return json(out, 200, TTL.day);
+  }
   if (p[0] === "trayectos" && p.length === 3 && ID.test(p[1])) {
     const t = R.trayById[Number(p[1])];
     if (!t) return json({ error: "No existe" }, 404);

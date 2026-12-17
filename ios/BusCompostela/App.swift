@@ -93,6 +93,8 @@ struct Raiz: View {
         case .viajesX(let o, let de, let f): ViajesXView(origen: o, destino: de, fecha: f)
         case .salidasX(let p): SalidasXView(parada: p)
         case .ajustes: AjustesView()
+        case .planificar(let d): PlanificarView(destinoInicial: d)
+        case .opcion(let op, let o, let d): OpcionView(op: op, origen: o, destino: d)
         }
     }
 
@@ -109,6 +111,7 @@ struct Raiz: View {
         case "dondeva": nav.abrir(.dondeVa(parada: 409, linea: 5), en: .favoritas)
         case "comollegar": nav.abrir(.comoLlegar(409), en: .favoritas)
         case "interurbano": nav.abrir(.interurbano, en: .lineas)
+        case "comoir": nav.abrir(.planificar(Lugar(nombre: "Hospital Clínico", lat: 42.8698, lon: -8.5653)), en: .buscar)
         case "aviso": nav.abrir(.dondeVa(parada: 409, linea: 5), en: .favoritas); Task { await Alertas.shared.demo() }
         default: nav.pestana = .favoritas
         }
