@@ -1,0 +1,111 @@
+import SwiftUI
+
+// MARK: - Piezas comunes de la interfaz
+
+/// La chapa de color de cada línea: cuadrada las urbanas, redonda las circulares, más blanda las rurales
+struct Chapa: View {
+    let texto: String
+    let estilo: String?
+    var grande = false
+    var body: some View {
+        let tipo = TipoLinea.de(texto)
+        Text(texto)
+            .font((grande ? Font.title3 : .subheadline).weight(.bold))
+            .foregroundStyle(Color.sobre(estilo))
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .frame(minWidth: grande ? 56 : 40, minHeight: grande ? 44 : 28)
+            .padding(.horizontal, tipo == .circular ? 6 : 4)
+            .background(Color(hex: estilo ?? "#607d8b"), in: tipo.forma)
+            .accessibilityLabel("Línea \(texto)")
+    }
+}
+
+struct Minutos: View {
+    let m: Int
+    var grande = false
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 2) {
+            Text(m <= 0 ? "Ya" : "\(m)")
+                .font(grande ? .system(size: 56, weight: .semibold, design: .rounded) : .title2.weight(.semibold))
+                .monospacedDigit()
+                .contentTransition(.numericText(value: Double(m)))
+            if m > 0 { Text("min").font(grande ? .title3 : .footnote).foregroundStyle(.secondary) }
+        }
+        .foregroundStyle(m <= 2 ? Color.green : Color.primary)
+        .accessibilityLabel(m <= 0 ? "Llegando" : "\(m) minutos")
+    }
+}
+
+struct FilaLlegada: View {
+    let l: Llegada
+    var accionAviso: (() -> Void)?
+    var body: some View {
+        HStack(spacing: 12) {
+            Chapa(texto: l.sinoptico, estilo: l.estilo)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(l.nombre).font(.subheadline).lineLimit(2)
+                Text(detalle).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 4)
+            if let a = accionAviso, l.min > 1 {
+                Button(action: a) { Image(systemName: "bell") }
+                    .buttonStyle(.borderless).accessibilityLabel("Avisarme del \(l.sinoptico)")
+            }
+            Minutos(m: l.min)
+        }
+        .padding(.vertical, 2)
+    }
+    var detalle: String {
+        var t = l.hora.isEmpty ? "" : "A las \(l.hora)"
+        if let s = l.siguientes, !s.isEmpty { t += (t.isEmpty ? "" : " · ") + "después " + s.prefix(3).map { "\($0)" }.joined(separator: ", ") + " min" }
+        return t
+    }
+}
+
+struct FilaParada: View {
+    let p: ParadaCorta
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "signpost.right.fill").foregroundStyle(.white)
+                .frame(width: 34, height: 34).background(Color.stela, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(p.nombre).lineLimit(2)
+                HStack(spacing: 4) {
+                    Text("Parada \(p.id)").font(.caption).foregroundStyle(.secondary)
+                    ForEach((p.lineas ?? []).prefix(6), id: \.sinoptico) { l in
+                        Text(l.sinoptico).font(.caption2.weight(.bold)).foregroundStyle(Color.sobre(l.estilo))
+                            .padding(.horizontal, 4).padding(.vertical, 1)
+                            .background(Color(hex: l.estilo ?? "#607d8b"), in: RoundedRectangle(cornerRadius: 4))
+                    }
+                    if (p.lineas?.count ?? 0) > 6 { Text("+\(p.lineas!.count - 6)").font(.caption2).foregroundStyle(.secondary) }
+                }
+            }
+            Spacer()
+            if let d = p.distancia { Text(Texto.distancia(d)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary) }
+        }
+    }
+}
+
+struct Vacio: View {
+    let titulo: String, icono: String, texto: String
+    var body: some View { ContentUnavailableView(titulo, systemImage: icono, description: Text(texto)) }
+}
+
+struct Cargando: View {
+    var body: some View { HStack { Spacer(); ProgressView(); Spacer() }.padding(.vertical, 24).listRowBackground(Color.clear) }
+}
+
+/// "Actualizado 16:05 · Tiempo real" con el punto en directo
+struct EnDirecto: View {
+    let hora: String?
+    @Environment(\.accessibilityReduceMotion) var rm
+    @State private var latido = false
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle().fill(.green).frame(width: 7, height: 7).opacity(latido ? 0.35 : 1)
+                .onAppear { if !rm { withAnimation(.easeInOut(duration: 1.2).repeatForever()) { latido = true } } }
+            Text(hora.map { "Tiempo real · \($0.suffix(5))" } ?? "Tiempo real")
+        }
+        .font(.caption).foregroundStyle(.secondary)
+    }
+}

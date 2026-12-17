@@ -1,4 +1,4 @@
-﻿name: iOS
+name: iOS
 
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Xcode mÃ¡s reciente
+      - name: Xcode mas reciente
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
           xcodebuild -version
@@ -49,8 +49,10 @@ jobs:
           xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
           xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
           xcrun simctl install "$UDID" ios/build/sim/Build/Products/Debug-iphonesimulator/BusCompostela.app
+          xcrun simctl privacy "$UDID" grant location app.buscompostela.ios || true
+          xcrun simctl location "$UDID" set 42.8783,-8.5445 || true
           mkdir -p capturas
-          for s in favoritas parada cerca lineas mapa avisos; do
+          for s in favoritas parada cerca lineas linea mapa dondeva comollegar avisos ajustes interurbano; do
             xcrun simctl launch "$UDID" app.buscompostela.ios -pantalla $s
             sleep 14
             xcrun simctl io "$UDID" screenshot "capturas/$s.png"

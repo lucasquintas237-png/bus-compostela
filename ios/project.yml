@@ -6,22 +6,51 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.2"
+    CURRENT_PROJECT_VERSION: "2"
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    CODE_SIGN_IDENTITY: ""
 targets:
   BusCompostela:
     type: application
     platform: iOS
-    sources: [BusCompostela]
+    sources: [BusCompostela, Shared]
+    dependencies:
+      - target: BusWidget
+        embed: true
+    info:
+      path: BusCompostela/Info.plist
+      properties:
+        CFBundleDisplayName: Bus Compostela
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSLocationWhenInUseUsageDescription: Para enseñarte las paradas que tienes cerca y cuánto tardas andando.
+        NSSupportsLiveActivities: true
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [app.buscompostela.ios.refresco]
+        CFBundleURLTypes:
+          - CFBundleURLName: app.buscompostela.ios
+            CFBundleURLSchemes: [buscompostela]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.buscompostela.ios
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: "Bus Compostela"
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Para enseñarte las paradas que tienes cerca."
-        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         TARGETED_DEVICE_FAMILY: "1"
-        CODE_SIGNING_ALLOWED: NO
-        CODE_SIGNING_REQUIRED: NO
-        CODE_SIGN_IDENTITY: ""
+  BusWidget:
+    type: app-extension
+    platform: iOS
+    sources: [BusWidget, Shared]
+    info:
+      path: BusWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Bus Compostela
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.buscompostela.ios.widget
+        TARGETED_DEVICE_FAMILY: "1"

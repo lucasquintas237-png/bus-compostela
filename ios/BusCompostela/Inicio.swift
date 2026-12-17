@@ -1,0 +1,187 @@
+import SwiftUI
+
+// MARK: - Favoritas
+
+struct FavoritasView: View {
+    @EnvironmentObject var favs: Favoritas
+    @EnvironmentObject var nav: Navegacion
+    @EnvironmentObject var ajustes: Ajustes
+    @State private var paradas: [Int: Parada] = [:]
+    @State private var hora: String?
+    @State private var renombrando: Favorita?
+    @State private var alias = ""
+    @State private var buscar = ""
+
+    var body: some View {
+        List {
+            if !buscar.isEmpty { Buscador(texto: buscar) }
+            else {
+                if favs.lista.isEmpty {
+                    Vacio(titulo: "Sin favoritas", icono: "star", texto: "Abre una parada y pulsa la estrella para tener aquí sus próximos buses")
+                    Section { Button { nav.pestana = .cerca } label: { Label("Paradas cerca de mí", systemImage: "location") } }
+                }
+                ForEach(favs.lista) { f in
+                    Section {
+                        if let p = paradas[f.id] {
+                            let ls = (p.lineas ?? []).sorted { $0.min < $1.min }
+                            ForEach(ls.prefix(ajustes.simple ? 3 : 4)) { FilaLlegada(l: $0) }
+                            if ls.isEmpty { Text("Sin buses próximos").foregroundStyle(.secondary) }
+                        } else { HStack { ProgressView(); Text("Cargando…").foregroundStyle(.secondary) } }
+                    } header: {
+                        Button { nav.ir(.parada(f.id)) } label: {
+                            HStack(spacing: 6) {
+                                Text(f.titulo).font(.headline).foregroundStyle(Color.primary).lineLimit(1)
+                                Text("\(f.id)").font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                            }
+                        }
+                        .textCase(nil)
+                        .contextMenu {
+                            Button { alias = f.alias ?? ""; renombrando = f } label: { Label("Cambiar nombre", systemImage: "pencil") }
+                            Button { nav.verEnMapa(parada: f.id) } label: { Label("Ver en el mapa", systemImage: "map") }
+                            Button(role: .destructive) { favs.alternar(f.id, nombre: f.nombre) } label: { Label("Quitar de favoritas", systemImage: "star.slash") }
+                        }
+                    }
+                }
+                if !favs.lista.isEmpty {
+                    Section { } footer: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            EnDirecto(hora: hora)
+                            Text("Mantén pulsado el nombre de una parada para renombrarla o quitarla. Orden en Editar.")
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Favoritas")
+        .searchable(text: $buscar, prompt: "Parada, número o línea")
+        .toolbar {
+            if !favs.lista.isEmpty { ToolbarItem(placement: .topBarLeading) { NavigationLink("Editar") { OrdenFavoritas() } } }
+        }
+        .barraComun()
+        .refreshable { await cargar() }
+        .task(id: favs.lista.map(\.id)) {
+            await cargar()
+            while !Task.isCancelled { try? await Task.sleep(for: .seconds(ajustes.refresco)); await cargar() }
+        }
+        .alert("Nombre de la parada", isPresented: Binding(get: { renombrando != nil }, set: { if !$0 { renombrando = nil } })) {
+            TextField(renombrando?.nombre ?? "", text: $alias)
+            Button("Guardar") { if let f = renombrando { favs.renombrar(f.id, alias) } }
+            Button("Cancelar", role: .cancel) {}
+        } message: { Text("Por ejemplo, «Casa» o «Trabajo». Déjalo vacío para usar el de STELA") }
+    }
+
+    func cargar() async {
+        await withTaskGroup(of: (Int, Parada?).self) { g in
+            for f in favs.lista { g.addTask { (f.id, try? await API.get("paradas/\(f.id)", as: Parada.self)) } }
+            for await (id, p) in g {
+                guard let p else { continue }
+                withAnimation { paradas[id] = p }
+                favs.actualizarNombre(id, p.nombre)
+                hora = p.actualizado
+            }
+        }
+    }
+}
+
+struct OrdenFavoritas: View {
+    @EnvironmentObject var favs: Favoritas
+    var body: some View {
+        List {
+            ForEach(favs.lista) { f in
+                VStack(alignment: .leading) { Text(f.titulo); Text("Parada \(f.id)").font(.caption).foregroundStyle(.secondary) }
+            }
+            .onMove { favs.lista.move(fromOffsets: $0, toOffset: $1) }
+            .onDelete { favs.lista.remove(atOffsets: $0) }
+        }
+        .environment(\.editMode, .constant(.active))
+        .navigationTitle("Ordenar favoritas")
+    }
+}
+
+// MARK: - Buscador: paradas por nombre o número, y líneas
+
+struct Buscador: View {
+    let texto: String
+    @EnvironmentObject var red: Red
+    @EnvironmentObject var nav: Navegacion
+    @State private var paradas: [ParadaCorta] = []
+
+    var body: some View {
+        let t = texto.trimmingCharacters(in: .whitespaces)
+        let lineas = red.lineas.filter { $0.sinoptico.localizedCaseInsensitiveCompare(t) == .orderedSame || $0.sinoptico.lowercased().hasPrefix(t.lowercased()) || $0.nombre.localizedCaseInsensitiveContains(t) }
+        if let n = Int(t) {
+            Section { Button { nav.ir(.parada(n)) } label: { Label("Abrir la parada \(n)", systemImage: "number") } }
+        }
+        if !lineas.isEmpty {
+            Section("Líneas") {
+                ForEach(lineas.prefix(6)) { l in
+                    Button { nav.ir(.linea(l)) } label: {
+                        HStack(spacing: 12) { Chapa(texto: l.sinoptico, estilo: l.estilo); Text(l.nombre).foregroundStyle(Color.primary).lineLimit(2) }
+                    }
+                }
+            }
+        }
+        Section("Paradas") {
+            ForEach(paradas) { p in Button { nav.ir(.parada(p.id)) } label: { FilaParada(p: p).foregroundStyle(Color.primary) } }
+            if paradas.isEmpty && t.count >= 2 { Text("Sin paradas con «\(t)»").foregroundStyle(.secondary) }
+        }
+        .task(id: t) {
+            guard t.count >= 2 else { paradas = []; return }
+            try? await Task.sleep(for: .milliseconds(250))
+            // primero las que ya tenemos guardadas (al momento), luego el Worker
+            let local = red.paradas.filter { $0.nombre.folding(options: .diacriticInsensitive, locale: nil).localizedCaseInsensitiveContains(t.folding(options: .diacriticInsensitive, locale: nil)) || String($0.id) == t }
+            paradas = Array(local.prefix(40))
+            if local.isEmpty, let r = try? await API.get("paradas/buscar?q=\(API.q(t))", as: [ParadaCorta].self) { paradas = r }
+        }
+    }
+}
+
+// MARK: - Cerca
+
+struct CercaView: View {
+    @EnvironmentObject var ubi: Ubicacion
+    @EnvironmentObject var nav: Navegacion
+    @State private var paradas: [ParadaCorta]?
+    @State private var error: String?
+    @State private var buscar = ""
+
+    var body: some View {
+        List {
+            if !buscar.isEmpty { Buscador(texto: buscar) }
+            else if ubi.coord == nil {
+                ContentUnavailableView {
+                    Label(ubi.denegada ? "Sin permiso de ubicación" : "¿Dónde estás?", systemImage: "location.circle")
+                } description: {
+                    Text(ubi.denegada ? "Actívalo en Ajustes del iPhone › Bus Compostela › Ubicación" : "Deja que la app vea tu ubicación para enseñarte las paradas más cercanas")
+                } actions: {
+                    if ubi.denegada { Button("Abrir Ajustes") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) } }
+                    else { Button("Usar mi ubicación") { ubi.pedir() }.buttonStyle(.borderedProminent) }
+                }
+            } else if let error {
+                Vacio(titulo: "No se pudo cargar", icono: "wifi.exclamationmark", texto: error)
+            } else if let paradas {
+                Section {
+                    Button { nav.verEnMapa() } label: { Label("Ver en el mapa", systemImage: "map") }
+                }
+                Section("Las más próximas a ti") {
+                    ForEach(paradas) { p in NavigationLink(value: Destino.parada(p.id)) { FilaParada(p: p) } }
+                }
+            } else { Cargando() }
+        }
+        .navigationTitle("Cerca")
+        .searchable(text: $buscar, prompt: "Parada, número o línea")
+        .barraComun()
+        .refreshable { ubi.pedir(); await cargar() }
+        .task(id: ubi.coord.map { "\(Int($0.latitude * 3000)),\(Int($0.longitude * 3000))" }) {
+            if ubi.coord == nil { ubi.pedir() } else { await cargar() }
+        }
+    }
+    func cargar() async {
+        guard let c = ubi.coord else { return }
+        do { paradas = Array(try await API.get("cerca?lat=\(c.latitude)&lon=\(c.longitude)", as: [ParadaCorta].self).prefix(20)); error = nil }
+        catch API.Fallo.servidor(400) { error = "Estás fuera de Santiago de Compostela" }
+        catch { self.error = error.localizedDescription }
+    }
+}

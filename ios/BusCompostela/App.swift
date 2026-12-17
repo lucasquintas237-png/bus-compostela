@@ -1,44 +1,124 @@
 import SwiftUI
+import BackgroundTasks
 
 @main
 struct BusCompostelaApp: App {
+    @UIApplicationDelegateAdaptor(Delegado.self) var delegado
+    @StateObject private var ajustes = Ajustes()
     @StateObject private var favs = Favoritas()
     @StateObject private var ubi = Ubicacion()
+    @StateObject private var nav = Navegacion()
+    @StateObject private var red = Red.shared
+    @StateObject private var alertas = Alertas.shared
+    @Environment(\.scenePhase) private var fase
+
     var body: some Scene {
         WindowGroup {
             Raiz()
-                .environmentObject(favs)
-                .environmentObject(ubi)
+                .environmentObject(ajustes).environmentObject(favs).environmentObject(ubi)
+                .environmentObject(nav).environmentObject(red).environmentObject(alertas)
+                .preferredColorScheme(ajustes.tema.esquema)
+                .dynamicTypeSize(ajustes.simple ? .xLarge ... .accessibility3 : .xSmall ... .accessibility5)
+                .onOpenURL { nav.abrir(url: $0) }
+                .task {
+                    await red.cargar()
+                    Alertas.shared.nav = nav
+                    if let p = Demo.pantalla { Raiz.demo(p, nav: nav, red: red) }
+                    else if nav.rutas.isEmpty {
+                        nav.pestana = ajustes.inicio == .mapa && !ajustes.simple ? .mapa : ajustes.inicio == .cerca ? .cerca : .favoritas
+                    }
+                }
+        }
+        .onChange(of: fase) { _, f in
+            if f == .background { Segundo.programar(ajustes: ajustes) }
+            if f == .active { Task { await alertas.revisar() } }
         }
     }
 }
 
-enum Pestana: Hashable { case favoritas, cerca, mapa, lineas, avisos }
+final class Delegado: NSObject, UIApplicationDelegate {
+    func application(_ app: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = Alertas.shared
+        Segundo.registrar()
+        return true
+    }
+}
 
 struct Raiz: View {
-    @State private var tab: Pestana = {
-        switch Demo.pantalla {
-        case "cerca": return .cerca
-        case "mapa": return .mapa
-        case "lineas", "linea": return .lineas
-        case "avisos": return .avisos
-        default: return .favoritas
-        }
-    }()
-    @State private var favPath: [Int] = Demo.pantalla == "parada" ? [661] : []
+    @EnvironmentObject var nav: Navegacion
+    @EnvironmentObject var ajustes: Ajustes
+    @EnvironmentObject var alertas: Alertas
+    @State private var avisosActivos = 0
+
     var body: some View {
-        TabView(selection: $tab) {
-            NavigationStack(path: $favPath) { FavoritasView() }
+        TabView(selection: $nav.pestana) {
+            pila(.favoritas) { FavoritasView() }
                 .tabItem { Label("Favoritas", systemImage: "star.fill") }.tag(Pestana.favoritas)
-            NavigationStack { CercaView() }
+            pila(.cerca) { CercaView() }
                 .tabItem { Label("Cerca", systemImage: "location.fill") }.tag(Pestana.cerca)
-            MapaView()
-                .tabItem { Label("Mapa", systemImage: "map.fill") }.tag(Pestana.mapa)
-            NavigationStack { LineasView() }
+            if !ajustes.simple {
+                MapaView()
+                    .tabItem { Label("Mapa", systemImage: "map.fill") }.tag(Pestana.mapa)
+            }
+            pila(.lineas) { LineasView() }
                 .tabItem { Label("Líneas", systemImage: "bus.fill") }.tag(Pestana.lineas)
-            NavigationStack { AvisosView() }
+            pila(.avisos) { AvisosView(activos: $avisosActivos) }
                 .tabItem { Label("Avisos", systemImage: "exclamationmark.bubble.fill") }.tag(Pestana.avisos)
+                .badge(avisosActivos)
         }
-        .tint(Color(hex: "#c8102e"))
+        .tint(.stela)
+        .task {
+            // número de incidencias en la pestaña Avisos
+            if let i = try? await API.get("incidencias?lang=\(ajustes.idioma.rawValue)", as: [Incidencia].self) { avisosActivos = i.count }
+        }
+        .sheet(item: $alertas.pidiendo) { p in AvisarmeView(pedido: p) }
+    }
+
+    func pila<V: View>(_ p: Pestana, @ViewBuilder _ v: () -> V) -> some View {
+        NavigationStack(path: nav.ruta(p)) {
+            v().navigationDestination(for: Destino.self) { destino($0) }
+        }
+    }
+
+    @ViewBuilder func destino(_ d: Destino) -> some View {
+        switch d {
+        case .parada(let id): ParadaView(id: id)
+        case .linea(let l): LineaView(linea: l)
+        case .dondeVa(let p, let l): DondeVaView(paradaId: p, lineaId: l)
+        case .comoLlegar(let p): ComoLlegarView(paradaId: p)
+        case .interurbano: InterurbanoView()
+        case .viajesX(let o, let de, let f): ViajesXView(origen: o, destino: de, fecha: f)
+        case .salidasX(let p): SalidasXView(parada: p)
+        case .ajustes: AjustesView()
+        }
+    }
+
+    static func demo(_ p: String, nav: Navegacion, red: Red) {
+        switch p {
+        case "parada": nav.abrir(.parada(661), en: .favoritas)
+        case "cerca": nav.pestana = .cerca
+        case "mapa": nav.pestana = .mapa
+        case "lineas": nav.pestana = .lineas
+        case "linea": if let l = red.linea("L5") { nav.abrir(.linea(l), en: .lineas) }
+        case "avisos": nav.pestana = .avisos
+        case "ajustes": nav.abrir(.ajustes, en: .favoritas)
+        case "dondeva": nav.abrir(.dondeVa(parada: 409, linea: 5), en: .favoritas)
+        case "comollegar": nav.abrir(.comoLlegar(409), en: .favoritas)
+        case "interurbano": nav.abrir(.interurbano, en: .lineas)
+        default: nav.pestana = .favoritas
+        }
     }
 }
+
+/// Botones comunes de la barra: buscar y ajustes
+struct BarraComun: ViewModifier {
+    @EnvironmentObject var nav: Navegacion
+    func body(content: Content) -> some View {
+        content.toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { nav.ir(.ajustes) } label: { Image(systemName: "gearshape") }.accessibilityLabel("Ajustes")
+            }
+        }
+    }
+}
+extension View { func barraComun() -> some View { modifier(BarraComun()) } }
