@@ -111,7 +111,7 @@ enum Compartido { static func guardarFavoritas(_ l: [Favorita]) { UserDefaults.s
         if cargando || (!forzar && !lineas.isEmpty && !paradas.isEmpty) { return }
         cargando = true; defer { cargando = false }
         let f = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        let fl = f.appendingPathComponent("lineas.json"), fp = f.appendingPathComponent("paradas.json")
+        let fl = f.appendingPathComponent("lineas.json"), fp = f.appendingPathComponent("paradas2.json")
         let fresco = { (u: URL) -> Bool in
             guard !forzar, let a = try? FileManager.default.attributesOfItem(atPath: u.path)[.modificationDate] as? Date else { return false }
             return Date().timeIntervalSince(a) < 86400
@@ -123,7 +123,7 @@ enum Compartido { static func guardarFavoritas(_ l: [Favorita]) { UserDefaults.s
     }
     func borrarCache() async {
         let f = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        for n in ["lineas.json", "paradas.json"] { try? FileManager.default.removeItem(at: f.appendingPathComponent(n)) }
+        for n in ["lineas.json", "paradas.json", "paradas2.json"] { try? FileManager.default.removeItem(at: f.appendingPathComponent(n)) }
         URLCache.shared.removeAllCachedResponses()
         await cargar(forzar: true)
     }

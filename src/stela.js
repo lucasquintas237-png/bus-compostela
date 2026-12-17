@@ -10,6 +10,7 @@
  *
  * Los números de parada son los mismos que tenía TUSSA ("000661" = parada 661), así que las favoritas siguen valiendo.
  */
+import { PARADAS_CORREGIDAS } from "./paradas-corregidas.js";
 import { UA, TTL, json, localTime, cached, commonStopRoutes, store, doFetch } from "./common.js";
 
 const WEB = "https://bus.stela.gal";
@@ -81,7 +82,9 @@ function build(raw) {
   const ref = l => ({ sinoptico: l.sinoptico, estilo: l.estilo });
   const stops = Object.entries(raw.paradas || {}).filter(([, p]) => Array.isArray(p.posicion)).map(([code, p]) => ({
     id: Number(code), codigo: short(code), nombre: String(p.nombre || "").replace(/\s{2,}/g, " ").trim(), zona: "",
-    coordenadas: { latitud: p.posicion[1], longitud: p.posicion[0] },
+    // algunas paradas STELA las pone lejos de su marquesina: posición corregida con OpenStreetMap (ver paradas-corregidas.js)
+    coordenadas: PARADAS_CORREGIDAS[Number(code)] ? { latitud: PARADAS_CORREGIDAS[Number(code)][0], longitud: PARADAS_CORREGIDAS[Number(code)][1] }
+      : { latitud: p.posicion[1], longitud: p.posicion[0] },
     lineas: (p.lineas || []).map(c => byCode[c]).filter(Boolean).sort(byLine).map(ref),
   }));
   const stopById = {};
