@@ -72,6 +72,13 @@ struct Raiz: View {
             if let i = try? await API.get("incidencias?lang=\(ajustes.idioma.rawValue)", as: [Incidencia].self) { avisosActivos = i.count }
         }
         .sheet(item: $alertas.pidiendo) { p in AvisarmeView(pedido: p) }
+        .task {
+            // con un aviso activo y la app abierta, la actividad en directo se actualiza con el GPS del bus cada 20 s
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(20))
+                if !alertas.activos.isEmpty { await alertas.revisar() }
+            }
+        }
     }
 
     func pila<V: View>(_ p: Pestana, @ViewBuilder _ v: () -> V) -> some View {
@@ -105,6 +112,7 @@ struct Raiz: View {
         case "dondeva": nav.abrir(.dondeVa(parada: 409, linea: 5), en: .favoritas)
         case "comollegar": nav.abrir(.comoLlegar(409), en: .favoritas)
         case "interurbano": nav.abrir(.interurbano, en: .lineas)
+        case "aviso": nav.abrir(.dondeVa(parada: 409, linea: 5), en: .favoritas); Task { await Alertas.shared.demo() }
         default: nav.pestana = .favoritas
         }
     }

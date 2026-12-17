@@ -106,41 +106,112 @@ struct WidgetParada: Widget {
 
 // MARK: - Actividad en directo de "Avisarme": cuenta atrás en la pantalla bloqueada y la Dynamic Island
 
-struct ActividadLlegada: Widget {
-    var body: some WidgetConfiguration {
-        ActivityConfiguration(for: LlegadaAttributes.self) { ctx in
-            HStack(spacing: 12) {
-                ChapaW(t: ctx.attributes.sinoptico, estilo: ctx.attributes.estilo).scaleEffect(1.3).frame(width: 48)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(ctx.attributes.parada).font(.headline).lineLimit(1)
-                    Text("Hacia \(ctx.attributes.destino)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+/// El recorrido del bus hasta tu parada, dibujado: la calle en el color de la línea, las paradas que le quedan,
+/// el bus donde va según su GPS y tu parada al final. La fina barra de abajo avanza sola con el tiempo.
+struct RecorridoVivo: View {
+    let a: LlegadaAttributes
+    let s: LlegadaAttributes.ContentState
+    var color: Color { Color(hex: a.estilo) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            GeometryReader { g in
+                let w = g.size.width, ini: CGFloat = 14, fin = w - 16
+                let x = ini + (fin - ini) * CGFloat(s.conGPS ? max(0.04, min(0.92, s.avance)) : max(0.04, min(0.92, s.avance)))
+                let n = min(s.quedan, 6)
+                ZStack(alignment: .leading) {
+                    // calle que queda (clara) y la recorrida (llena)
+                    Capsule().fill(color.opacity(0.28)).frame(width: fin - ini, height: 6).offset(x: ini)
+                    Capsule().fill(color).frame(width: max(6, x - ini), height: 6).offset(x: ini)
+                    // paradas que le quedan, repartidas entre el bus y tu parada
+                    ForEach(0..<n, id: \.self) { k in
+                        Circle().fill(.white).stroke(color, lineWidth: 2.5).frame(width: 9, height: 9)
+                            .offset(x: x + (fin - x) * CGFloat(k + 1) / CGFloat(n + 1) - 4.5)
+                    }
+                    // tu parada
+                    Image(systemName: "mappin.circle.fill").font(.system(size: 22)).foregroundStyle(.white, Color.stela)
+                        .offset(x: fin - 11)
+                    // el bus
+                    Image(systemName: "bus.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.sobre(a.estilo))
+                        .frame(width: 28, height: 28).background(color, in: Circle())
+                        .overlay(Circle().stroke(.white, lineWidth: 2))
+                        .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+                        .offset(x: x - 14)
                 }
-                Spacer()
-                Text(timerInterval: Date.now...max(Date.now, ctx.state.llega), countsDown: true)
-                    .font(.title2.weight(.semibold)).monospacedDigit().multilineTextAlignment(.trailing).frame(width: 80)
+                .frame(height: 30)
             }
-            .padding()
-            .activityBackgroundTint(Color(.systemBackground).opacity(0.6))
-            .widgetURL(URL(string: "buscompostela://parada/\(ctx.attributes.paradaId)"))
-        } dynamicIsland: { ctx in
-            DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { ChapaW(t: ctx.attributes.sinoptico, estilo: ctx.attributes.estilo) }
-                DynamicIslandExpandedRegion(.trailing) {
-                    Text(timerInterval: Date.now...max(Date.now, ctx.state.llega), countsDown: true).monospacedDigit().frame(width: 64)
+            .frame(height: 30)
+            ProgressView(timerInterval: s.desde...max(s.desde.addingTimeInterval(1), s.llega), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+                .progressViewStyle(.linear).tint(color.opacity(0.7)).scaleEffect(y: 0.6)
+            HStack(spacing: 4) {
+                if s.conGPS {
+                    Image(systemName: "dot.radiowaves.left.and.right").font(.caption2)
+                    Text(s.quedan == 0 ? "Llegando a tu parada" : (s.siguientes.first.map { "Hacia \($0)" } ?? "En camino")).lineLimit(1)
+                } else {
+                    Image(systemName: "clock").font(.caption2)
+                    Text("Según los minutos de STELA").lineLimit(1)
                 }
-                DynamicIslandExpandedRegion(.bottom) { Text("Llega a \(ctx.attributes.parada)").font(.caption).lineLimit(1) }
-            } compactLeading: {
-                Text(ctx.attributes.sinoptico).font(.caption.weight(.bold)).foregroundStyle(Color(hex: ctx.attributes.estilo))
-            } compactTrailing: {
-                Text(timerInterval: Date.now...max(Date.now, ctx.state.llega), countsDown: true).monospacedDigit().frame(width: 44)
-            } minimal: {
-                Image(systemName: "bus.fill").foregroundStyle(Color(hex: ctx.attributes.estilo))
+                Spacer(minLength: 4)
+                if s.conGPS && s.quedan > 0 { Text("\(s.quedan) parada\(s.quedan == 1 ? "" : "s")").monospacedDigit() }
             }
-            .widgetURL(URL(string: "buscompostela://parada/\(ctx.attributes.paradaId)"))
+            .font(.caption).foregroundStyle(.secondary)
         }
     }
 }
 
+struct ActividadLlegada: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: LlegadaAttributes.self) { ctx in
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    ChapaW(t: ctx.attributes.sinoptico, estilo: ctx.attributes.estilo)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Llega a \(ctx.attributes.parada)").font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text("Hacia \(ctx.attributes.destino)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Text(timerInterval: Date.now...max(Date.now, ctx.state.llega), countsDown: true)
+                        .font(.title2.weight(.semibold)).monospacedDigit().multilineTextAlignment(.trailing).frame(width: 78)
+                }
+                RecorridoVivo(a: ctx.attributes, s: ctx.state)
+            }
+            .padding(16)
+            .activityBackgroundTint(Color(.systemBackground).opacity(0.7))
+            .widgetURL(URL(string: "buscompostela://dondeva/\(ctx.attributes.paradaId)/\(ctx.attributes.lineaId)"))
+        } dynamicIsland: { ctx in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    HStack(spacing: 6) {
+                        ChapaW(t: ctx.attributes.sinoptico, estilo: ctx.attributes.estilo)
+                        Text(ctx.attributes.parada).font(.caption.weight(.semibold)).lineLimit(1)
+                    }
+                    .padding(.leading, 4)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    Text(timerInterval: Date.now...max(Date.now, ctx.state.llega), countsDown: true)
+                        .font(.title3.weight(.semibold)).monospacedDigit().multilineTextAlignment(.trailing).frame(width: 70)
+                        .foregroundStyle(Color(hex: ctx.attributes.estilo))
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    RecorridoVivo(a: ctx.attributes, s: ctx.state).padding(.horizontal, 6).padding(.top, 4)
+                }
+            } compactLeading: {
+                HStack(spacing: 3) {
+                    Image(systemName: "bus.fill").font(.caption2)
+                    Text(ctx.attributes.sinoptico).font(.caption.weight(.bold))
+                }
+                .foregroundStyle(Color(hex: ctx.attributes.estilo))
+            } compactTrailing: {
+                Text(timerInterval: Date.now...max(Date.now, ctx.state.llega), countsDown: true)
+                    .monospacedDigit().multilineTextAlignment(.trailing).frame(width: 42)
+            } minimal: {
+                Image(systemName: "bus.fill").foregroundStyle(Color(hex: ctx.attributes.estilo))
+            }
+            .keylineTint(Color(hex: ctx.attributes.estilo))
+            .widgetURL(URL(string: "buscompostela://dondeva/\(ctx.attributes.paradaId)/\(ctx.attributes.lineaId)"))
+        }
+    }
+}
 @main
 struct BusWidgets: WidgetBundle {
     var body: some Widget {

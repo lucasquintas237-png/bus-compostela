@@ -175,6 +175,9 @@ enum Destino: Hashable {
         case "mapa": verEnMapa()
         case "cerca": pestana = .cerca; rutas[.cerca] = []
         case "avisos": pestana = .avisos
+        case "dondeva":
+            let n = partes.dropFirst().compactMap { Int($0) }
+            if n.count == 2 { abrir(.dondeVa(parada: n[0], linea: n[1]), en: .favoritas) }
         case "linea":
             if let id = partes.dropFirst().first.flatMap({ Int($0) }), let l = Red.shared.linea(id: id) { abrir(.linea(l), en: .lineas) }
         default: break

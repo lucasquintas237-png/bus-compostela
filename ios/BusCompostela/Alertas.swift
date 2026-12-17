@@ -20,6 +20,9 @@ struct AvisoActivo: Codable, Identifiable, Hashable {
     var antes: Int               // minutos antes de que llegue
     var andando: Bool            // "sal a tiempo": antes = minutos andando + margen
     var llega: Date
+    var desde = Date()
+    var distInicial: Double?     // metros del bus a tu parada al crear el aviso
+    var minInicial = 1
 }
 
 struct AvisoSemanal: Codable, Identifiable, Hashable {
@@ -70,11 +73,27 @@ struct AvisoSemanal: Codable, Identifiable, Hashable {
         let a = AvisoActivo(paradaId: p.parada.id, parada: p.parada.nombre, lineaId: p.linea.id, sinoptico: p.linea.sinoptico,
                             estilo: p.linea.estilo ?? "#607d8b", destino: p.linea.nombre, antes: antes, andando: andando,
                             llega: Date().addingTimeInterval(Double(p.linea.min) * 60))
-        activos.removeAll { $0.paradaId == a.paradaId && $0.lineaId == a.lineaId }
-        activos.append(a)
-        programar(a)
-        empezarActividad(a)
+        var b = a
+        b.minInicial = max(1, p.linea.min)
+        activos.removeAll { $0.paradaId == b.paradaId && $0.lineaId == b.lineaId }
+        let (st, dist) = await estado(b, minutos: p.linea.min)
+        b.distInicial = dist
+        activos.append(b)
+        programar(b)
+        empezarActividad(b, estado: st)
         return true
+    }
+
+    /// para las capturas: un aviso en la parada 409 con su primer bus, sin pedir permiso de notificaciones
+    func demo() async {
+        guard let p = try? await API.get("paradas/409", as: Parada.self), let l = (p.lineas ?? []).filter({ $0.min > 2 }).min(by: { $0.min < $1.min }) else { return }
+        var a = AvisoActivo(paradaId: p.id, parada: p.nombre, lineaId: l.id, sinoptico: l.sinoptico, estilo: l.estilo ?? "#607d8b",
+                            destino: l.nombre, antes: 3, andando: false, llega: Date().addingTimeInterval(Double(l.min) * 60))
+        a.minInicial = l.min
+        let (st, d) = await estado(a, minutos: l.min)
+        a.distInicial = d
+        activos = [a]
+        empezarActividad(a, estado: st)
     }
 
     func quitar(_ a: AvisoActivo) {
@@ -108,26 +127,39 @@ struct AvisoSemanal: Codable, Identifiable, Hashable {
             if l.min > Int(a.llega.timeIntervalSinceNow / 60) + 8 { quitar(a); continue }
             if let i = activos.firstIndex(where: { $0.id == a.id }) { activos[i] = n }
             programar(n)
-            actualizarActividad(n, minutos: l.min)
+            let (st, _) = await estado(n, minutos: l.min)
+            actualizarActividad(n, estado: st)
         }
     }
 
     // MARK: actividad en directo
 
-    private func empezarActividad(_ a: AvisoActivo) {
+    /// estado de la actividad: minutos, y por dónde va el bus según su GPS (si se puede saber cuál es)
+    private func estado(_ a: AvisoActivo, minutos: Int) async -> (LlegadaAttributes.ContentState, Double?) {
+        var st = LlegadaAttributes.ContentState(llega: a.llega, avisar: a.llega.addingTimeInterval(-Double(a.antes) * 60), minutos: minutos,
+                                                desde: a.desde, conGPS: false, quedan: 0, siguientes: [],
+                                                avance: max(0, min(1, 1 - Double(minutos) / Double(max(1, a.minInicial)))), actualizado: Date())
+        guard let loc = try? await Localizar.bus(parada: a.paradaId, linea: a.lineaId), loc.trazado != nil else { return (st, nil) }
+        let dist = max(0, loc.paradaS - loc.busS)
+        st.conGPS = true
+        st.quedan = loc.siguientes.count
+        st.siguientes = loc.siguientes.prefix(4).map(\.p.nombre)
+        if let d0 = a.distInicial, d0 > 0 { st.avance = max(0, min(1, 1 - dist / d0)) } else { st.avance = 0 }
+        return (st, dist)
+    }
+    private func empezarActividad(_ a: AvisoActivo, estado st: LlegadaAttributes.ContentState) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        let attr = LlegadaAttributes(paradaId: a.paradaId, parada: a.parada, sinoptico: a.sinoptico, estilo: a.estilo, destino: a.destino)
-        let st = LlegadaAttributes.ContentState(llega: a.llega, avisar: a.llega.addingTimeInterval(-Double(a.antes) * 60), minutos: Int(a.llega.timeIntervalSinceNow / 60))
+        terminarActividad(a)
+        let attr = LlegadaAttributes(paradaId: a.paradaId, lineaId: a.lineaId, parada: a.parada, sinoptico: a.sinoptico, estilo: a.estilo, destino: a.destino)
         _ = try? Activity.request(attributes: attr, content: .init(state: st, staleDate: a.llega.addingTimeInterval(600)))
     }
-    private func actualizarActividad(_ a: AvisoActivo, minutos: Int) {
-        for act in Activity<LlegadaAttributes>.activities where act.attributes.paradaId == a.paradaId && act.attributes.sinoptico == a.sinoptico {
-            let st = LlegadaAttributes.ContentState(llega: a.llega, avisar: a.llega.addingTimeInterval(-Double(a.antes) * 60), minutos: minutos)
+    private func actualizarActividad(_ a: AvisoActivo, estado st: LlegadaAttributes.ContentState) {
+        for act in Activity<LlegadaAttributes>.activities where act.attributes.paradaId == a.paradaId && act.attributes.lineaId == a.lineaId {
             Task { await act.update(.init(state: st, staleDate: a.llega.addingTimeInterval(600))) }
         }
     }
     private func terminarActividad(_ a: AvisoActivo) {
-        for act in Activity<LlegadaAttributes>.activities where act.attributes.paradaId == a.paradaId && act.attributes.sinoptico == a.sinoptico {
+        for act in Activity<LlegadaAttributes>.activities where act.attributes.paradaId == a.paradaId && act.attributes.lineaId == a.lineaId {
             Task { await act.end(nil, dismissalPolicy: .immediate) }
         }
     }
