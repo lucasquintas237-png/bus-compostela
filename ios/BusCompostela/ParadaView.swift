@@ -21,7 +21,7 @@ struct ParadaView: View {
                 }
                 Section {
                     HStack(spacing: 8) {
-                        Button { nav.verEnMapa(parada: id) } label: { Label("Ver en el mapa", systemImage: "map").frame(maxWidth: .infinity) }
+                        Button { nav.verEnMapa(parada: id) } label: { Label("Mapa", systemImage: "map").frame(maxWidth: .infinity) }
                         Button { nav.ir(.comoLlegar(id)) } label: { Label("Cómo llegar", systemImage: "figure.walk").frame(maxWidth: .infinity) }
                     }
                     .buttonStyle(.bordered).controlSize(.large)

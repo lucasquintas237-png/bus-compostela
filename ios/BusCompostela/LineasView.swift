@@ -64,6 +64,11 @@ struct LineasView: View {
     }
 }
 
+func rectDe(_ cs: [CLLocationCoordinate2D]) -> MKMapRect {
+    let r = cs.map { MKMapPoint($0) }.reduce(MKMapRect.null) { $0.union(MKMapRect(origin: $1, size: MKMapSize(width: 1, height: 1))) }
+    return r.insetBy(dx: -r.width * 0.12, dy: -r.height * 0.12)
+}
+
 struct LineaView: View {
     let linea: Linea
     @EnvironmentObject var nav: Navegacion
@@ -85,7 +90,7 @@ struct LineaView: View {
                         Text(linea.nombre).font(.title3.weight(.semibold))
                     }
                 }
-                Map(interactionModes: []) {
+                Map(position: .constant(ruta.count > 1 ? .rect(rectDe(ruta)) : .automatic), interactionModes: []) {
                     if ruta.count > 1 { MapPolyline(coordinates: ruta).stroke(linea.color, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round)) }
                     if let a = ruta.first { Annotation("Salida", coordinate: a) { Circle().fill(.white).stroke(linea.color, lineWidth: 4).frame(width: 14, height: 14) } }
                 }
@@ -94,9 +99,9 @@ struct LineaView: View {
                 .onTapGesture { nav.verEnMapa(linea: linea.id) }
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 12, trailing: 16))
                 HStack(spacing: 8) {
-                    Button { nav.verEnMapa(linea: linea.id) } label: { Label("Ver en el mapa", systemImage: "map").frame(maxWidth: .infinity) }
+                    Button { nav.verEnMapa(linea: linea.id) } label: { Label("Mapa", systemImage: "map").frame(maxWidth: .infinity) }
                     if let w = info?.web ?? linea.web, let u = URL(string: w) {
-                        Link(destination: u) { Label("Horarios oficiales", systemImage: "clock").frame(maxWidth: .infinity) }
+                        Link(destination: u) { Label("Horarios", systemImage: "clock").frame(maxWidth: .infinity) }
                     }
                 }
                 .buttonStyle(.bordered).controlSize(.large)
