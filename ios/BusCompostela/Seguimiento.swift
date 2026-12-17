@@ -14,6 +14,7 @@ struct Localizado {
     var fixT = Date()
     var velocidad = 0.0
     var enCabecera = false
+    var otraVuelta = false       // el bus aún está acabando un recorrido que no pasa por tu parada
     var siguientes: [Siguiente] = []
 }
 
@@ -44,7 +45,35 @@ enum Localizar {
                 if best == nil || score < best!.score { best = (score, t, me, v, pv.s, cab) }
             }
         }
-        guard let b = best, b.score <= max(6, Double(eta) * 0.6) else { return r }
+        guard let b = best, b.score <= max(6, Double(eta) * 0.6) else {
+            // ¿está terminando otra vuelta? (va por un recorrido sin tu parada, o ya la pasó, y al acabarlo empieza otro que sí pasa)
+            let conParada = trazados.compactMap { t -> (Trazado, ParadaEnTrazado)? in
+                guard let me = t.paradas?.first(where: { $0.id == parada }) else { return nil }
+                return (t, me)
+            }
+            var otra: (score: Double, t: Trazado, v: Vehiculo, s: Double)?
+            for t in trazados where t.paradas?.isEmpty == false {
+                let fin = t.punto(t.len).c, finMin = Double(t.paradas!.last!.minuto)
+                let siguientes = conParada.filter { x in
+                    let ini = x.0.punto(0).c
+                    return hypot((ini.latitude - fin.latitude) * M_LAT, (ini.longitude - fin.longitude) * M_LON) < 400
+                }
+                if siguientes.isEmpty { continue }
+                for v in vs {
+                    guard let pv = t.encajar(.init(latitude: v.lat, longitude: v.lon), rumbo: v.rumbo ?? 0, enMarcha: (v.velocidad ?? 0) >= 5, esperado: nil) else { continue }
+                    let resto = max(0, finMin - t.minuto(en: pv.s))
+                    for x in siguientes {
+                        let score = abs(resto + Double(x.1.minuto) + 1 - Double(eta)) + pv.d / 100
+                        if otra == nil || score < otra!.score { otra = (score, t, v, pv.s) }
+                    }
+                }
+            }
+            guard let o = otra, eta <= 45, o.score <= max(6, Double(eta) * 0.4) else { return r }
+            r.trazado = o.t; r.busS = o.s; r.paradaS = o.t.len; r.otraVuelta = true
+            r.fixT = min(Date(), Date(timeIntervalSince1970: (o.v.t ?? Date().timeIntervalSince1970 * 1000) / 1000))
+            r.velocidad = max(0, (o.v.velocidad ?? 0) / 3.6)
+            return r
+        }
         r.trazado = b.t; r.busS = b.s; r.paradaS = b.me.s; r.enCabecera = b.cab
         r.fixT = min(Date(), Date(timeIntervalSince1970: (b.v.t ?? Date().timeIntervalSince1970 * 1000) / 1000))
         r.velocidad = b.cab ? 0 : max(0, (b.v.velocidad ?? 0) / 3.6)
@@ -152,6 +181,7 @@ struct DondeVaView: View {
     func titulo(_ l: Localizado) -> String {
         guard let li = l.linea else { return "No hay \(Red.shared.linea(id: lineaId)?.sinoptico ?? "bus") previsto" }
         if l.enCabecera { return "El \(li.sinoptico) está en la cabecera" }
+        if l.otraVuelta { return "El \(li.sinoptico) está terminando otra vuelta" }
         if l.trazado == nil { return li.min <= 0 ? "Llegando a tu parada" : "Llega en \(li.min) min" }
         let n = l.siguientes.count
         return n == 0 ? "Está llegando a tu parada" : "A \(n) parada\(n == 1 ? "" : "s") de la tuya"
@@ -159,6 +189,7 @@ struct DondeVaView: View {
     func subtitulo(_ l: Localizado) -> String {
         guard let li = l.linea else { return "Ahora mismo no viene ningún bus de esta línea" }
         if l.enCabecera { return "Saldrá para llegar a \(l.parada.nombre) en unos \(li.min) min" }
+        if l.otraVuelta { return "Llega a tu parada en \(li.min) min · al acabar esta vuelta empieza la que pasa por aquí" }
         if let t = l.trazado { return "\(Texto.distancia(max(0, l.paradaS - s))) · llega a las \(li.hora)" + (l.siguientes.first.map { " · ahora hacia \($0.p.nombre)" } ?? "") + (t.paradas == nil ? "" : "") }
         return li.min > 2 ? "Según STELA. Ahora no se puede saber cuál de los buses de la línea es" : "Sal ya hacia la parada"
     }

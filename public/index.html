@@ -2193,7 +2193,35 @@ async function locateBus(stopId, lineId) {
     }
   }
   // si ningún bus cuadra con los minutos de STELA, mejor la estimación que enseñar uno que no es
-  if (!best || best.score > Math.max(6, eta * .6)) { const r = await estimateBus(stopId, lineId); return { ...r, bus: null }; }
+  if (!best || best.score > Math.max(6, eta * .6)) {
+    // ¿el bus que viene está terminando otra vuelta? (va por un recorrido que no pasa por tu parada, o ya la pasó,
+    //  y al acabarlo empieza otro que sí pasa): se mira dónde termina cada recorrido y si cuadra con los minutos de STELA
+    const conParada = [];
+    for (const sh of shapes) { const ss = await shapeStops(sh); const me = ss.map((p, i) => ({ ...p, i })).find(p => p.id == stopId); if (me) conParada.push({ sh, me }); }
+    let otra = null;
+    for (const sh of shapes) {
+      const ss = await shapeStops(sh); if (!ss.length) continue;
+      const fin = pointAt(sh, sh.len), finMin = ss[ss.length - 1].minuto;
+      const sigs = conParada.filter(x => { const ini = pointAt(x.sh, 0); return Math.hypot((ini.lat - fin.lat) * M_LAT, (ini.lon - fin.lon) * M_LON) < 400; });
+      if (!sigs.length) continue;
+      for (const v of vs.filter(x => x.lineaId == lineId)) {
+        const pv = projectBest(sh, v.lat, v.lon, +v.rumbo || 0, (+v.velocidad || 0) >= 5, null);
+        if (!pv) continue;
+        const resto = Math.max(0, finMin - minuteAt(ss, pv.s));
+        for (const x of sigs) {
+          const est = resto + x.me.minuto + 1, score = Math.abs(est - eta) + pv.d / 100;
+          if (!otra || score < otra.score) otra = { score, sh, v, busS: pv.s };
+        }
+      }
+    }
+    if (otra && eta <= 45 && otra.score <= Math.max(6, eta * .4)) {
+      const t = { ...target, eta };
+      return { target: t, eta, line: l0, chain: [t], waiting: false,
+        bus: { lat: otra.v.lat, lon: otra.v.lon, sh: otra.sh, busS: otra.busS, stopS: otra.sh.len, waiting: false, otraVuelta: true,
+          fixT: Math.min(now, otra.v.t || new Date(otra.v.fecha).getTime() || now), speed: Math.max(0, (+otra.v.velocidad || 0) / 3.6), fecha: otra.v.fecha } };
+    }
+    const r = await estimateBus(stopId, lineId); return { ...r, bus: null };
+  }
   const { sh, ss, me, v, busS, waiting } = best;
   // paradas que le quedan hasta la tuya, con sus minutos repartidos según el horario
   const up = ss.filter((p, i) => i < me.i && p.s > busS + 15 && p.id != stopId)
@@ -2335,7 +2363,10 @@ function startBusTrack(L, stop, lineId, tok, C, lineas) {
       const n = chain.length - 1;
       chain.slice(0, -1).forEach(s => L.circleMarker([s.lat, s.lon], { radius: 5, weight: 2, color: C.surface, fillColor: lc, fillOpacity: 1, interactive: false }).addTo(dots));
       const left = Math.max(0, bus.stopS - bus.busS);
-      if (bus.waiting) {   // tu parada es la cabecera y el bus ya está ahí esperando para salir
+      if (bus.otraVuelta) {   // aún está acabando otro recorrido; después empieza el que pasa por tu parada
+        title.textContent = `El ${ln.sinoptico} está terminando otra vuelta`;
+        sub.innerHTML = `Llega a tu parada en <b>${eta} min</b> · al acabar esta vuelta empieza la que pasa por aquí`;
+      } else if (bus.waiting) {   // tu parada es la cabecera y el bus ya está ahí esperando para salir
         title.textContent = `El ${ln.sinoptico} está en la cabecera`;
         sub.innerHTML = `Espera en tu parada · sale en <b>${eta} min</b>`;
       } else {
