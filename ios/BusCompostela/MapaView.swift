@@ -310,11 +310,12 @@ struct TarjetaBus: View {
             }
             HStack(spacing: 8) {
                 Button { withAnimation(.smooth) { elegida = nil } } label: {
-                    Label("Sus paradas", systemImage: "list.bullet").frame(maxWidth: .infinity)
+                    Label("Sus paradas", systemImage: "list.bullet").lineLimit(1).frame(maxWidth: .infinity)
                 }
                 Button { abrir(x.p.id) } label: {
-                    Label("Todos en la parada", systemImage: "signpost.right").frame(maxWidth: .infinity)
+                    Label("Ver la parada", systemImage: "signpost.right").lineLimit(1).frame(maxWidth: .infinity)
                 }
+                .accessibilityHint("Todos los buses que pasan por esta parada")
             }
             .buttonStyle(.bordered).controlSize(.large).font(.subheadline.weight(.medium))
         }
