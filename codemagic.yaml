@@ -6,7 +6,9 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 40
     environment:
-      xcode: latest
+      # fijo en el mismo Xcode que usaba GitHub: con uno más nuevo (27.x) iOS cambia solo el estilo de barras,
+      # pestañas y botones del sistema y la app deja de verse igual
+      xcode: 26.3
     triggering:
       events: [push]
       branch_patterns:
