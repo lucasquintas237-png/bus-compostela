@@ -125,4 +125,10 @@ extension View {
         if #available(iOS 26, *) { self.glassEffect(.regular.interactive(), in: forma) }
         else { self.background(.regularMaterial, in: forma) }
     }
+    /// mapa de una pantalla con título (Ver dónde va, Cómo llegar): tarjeta redondeada debajo de la barra,
+    /// en vez de pegado a las esquinas de la pantalla y metido bajo la hora
+    func tarjetaMapa() -> some View {
+        self.clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .padding(.horizontal, 16).padding(.top, 8)
+    }
 }

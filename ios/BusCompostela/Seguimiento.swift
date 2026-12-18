@@ -107,6 +107,7 @@ struct DondeVaView: View {
         VStack(spacing: 0) {
             // el mapa lleva su propia animación del bus: así la lista no se repinta cada medio segundo
             MapaSeguimiento(loc: loc)
+                .tarjetaMapa()
                 .frame(maxHeight: .infinity)
             List {
                 if let l = loc {
@@ -144,6 +145,7 @@ struct DondeVaView: View {
             .transaction { $0.animation = nil }
             .frame(height: 320)
         }
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("Ver dónde va")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -200,6 +202,7 @@ struct ComoLlegarView: View {
                 if let p { Marker(p.nombre, systemImage: "signpost.right.fill", coordinate: p.coordenadas.cl).tint(Color.stela) }
                 UserAnnotation()
             }
+            .tarjetaMapa()
             .frame(maxHeight: .infinity)
             List {
                 if let p {
@@ -229,6 +232,7 @@ struct ComoLlegarView: View {
             }
             .frame(height: 330)
         }
+        .background(Color(.systemGroupedBackground))
         .navigationTitle(p?.nombre ?? "Cómo llegar")
         .navigationBarTitleDisplayMode(.inline)
         .task {
