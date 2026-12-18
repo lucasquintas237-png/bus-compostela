@@ -87,15 +87,6 @@ struct MapaView: View {
             .mapControls { MapUserLocationButton(); MapCompass(); MapScaleView() }
             .onMapCameraChange(frequency: .onEnd) { region = $0.region }
             .overlay(alignment: .topLeading) { if selId == nil { filtroMenu.padding(.leading, 16).padding(.top, 8) } }
-            .overlay(alignment: .top) {
-                // las paradas solo se dibujan de cerca (para que el mapa vaya fluido): decirlo en vez de que parezca que faltan
-                if selId == nil, ajustes.verParadas, let r = region, r.span.latitudeDelta >= 0.03 {
-                    Label("Acerca el mapa para ver las paradas", systemImage: "plus.magnifyingglass")
-                        .font(.footnote.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 7)
-                        .vidrio(Capsule()).padding(.top, 60)
-                        .transition(.opacity).allowsHitTesting(false)
-                }
-            }
             .overlay(alignment: .bottom) {
                 if let b = sel {
                     TarjetaBus(b: b, proximas: proximas(b), elegida: $paradaDelBus, cerrar: cerrar) { id in nav.rutas[.mapa, default: []].append(.parada(id)) }

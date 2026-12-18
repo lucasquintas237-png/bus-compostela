@@ -169,7 +169,7 @@ struct DondeVaView: View {
         return n == 0 ? "Está llegando a tu parada" : "A \(n) parada\(n == 1 ? "" : "s") de la tuya"
     }
     func subtitulo(_ l: Localizado) -> String {
-        guard let li = l.linea else { return l.acabaDePasar ? "STELA aún no da la hora del siguiente · se vuelve a mirar cada 15 s" : "STELA no da ningún otro bus de esta línea en esta parada por ahora · se vuelve a mirar cada 15 s" }
+        guard let li = l.linea else { return l.acabaDePasar ? "STELA aún no da la hora del siguiente" : "STELA no da ningún otro bus de esta línea en esta parada por ahora" }
         if l.enCabecera { return "Saldrá para llegar a \(l.parada.nombre) en unos \(li.min) min" }
         if l.otraVuelta { return "Llega a tu parada en \(li.min) min · al acabar esta vuelta empieza la que pasa por aquí" }
         if l.trazado != nil { return "\(Texto.distancia(max(0, l.paradaS - l.busS))) · llega a las \(li.hora)" + (l.siguientes.first.map { " · ahora hacia \($0.p.nombre)" } ?? "") }

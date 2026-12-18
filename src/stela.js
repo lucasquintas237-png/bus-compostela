@@ -177,8 +177,69 @@ async function liveStop(ctx, id) {
       nombre: l ? l.nombre : e.descripcionLinea || "", estilo: l ? l.estilo : "#607d8b",
       proximoPaso: localTime(Math.max(minutoRedondo(now), minutoRedondo(ll))), minutosProximoPaso: m, siguientes: more.sort((a, b) => a - b),
     };
-  }).sort((a, b) => a.minutosProximoPaso - b.minutosProximoPaso);
+  });
+  // a veces STELA da la vuelta siguiente (23 min) a un bus que está llegando: se corrige con su GPS
+  const vs = await vehicles(ctx).catch(() => []);
+  for (const x of lineas) {
+    const mBus = minutosPorGPS(R, s, x.id, vs, now);
+    if (mBus != null && x.minutosProximoPaso >= mBus + 5) {
+      x.siguientes = [x.minutosProximoPaso, ...x.siguientes].sort((a, b) => a - b);
+      x.minutosProximoPaso = mBus; x.proximoPaso = localTime(minutoRedondo(now + mBus * 60000)); x.porGPS = true;
+    }
+  }
+  lineas.sort((a, b) => a.minutosProximoPaso - b.minutosProximoPaso);
   return { ...s, lineas, actualizado: localTime(t), ...(stale ? { desfasado: true } : {}) };
+}
+/* Minutos que le faltan a un bus de la línea que viene hacia la parada (a menos de 250 m, en marcha y con el morro
+   apuntando a la parada), o null si no hay ninguno así. Sirve para corregir a STELA cuando, con el bus casi en la
+   parada, da la hora de la vuelta siguiente (pasó en la rotonda de rúa Canfranc: 23 min y el bus llegó en 1). */
+/* Solo cuenta un bus que va POR UN RECORRIDO de esa línea que pasa por esta parada, en el sentido del recorrido
+   y a menos de 400 m antes de ella: así no se confunde con la parada gemela de la otra acera ni con otra variante. */
+const M_LAT = 111320, M_LON = 111320 * Math.cos(42.88 * Math.PI / 180), FORMAS = new Map();
+function forma(t) {
+  let f = FORMAS.get(t.id);
+  if (!f) {
+    const xy = (t.recorrido || []).map(([lon, lat]) => [lon * M_LON, lat * M_LAT]), cum = [0];
+    for (let i = 1; i < xy.length; i++) cum.push(cum[i - 1] + Math.hypot(xy[i][0] - xy[i - 1][0], xy[i][1] - xy[i - 1][1]));
+    FORMAS.set(t.id, f = { xy, cum });
+  }
+  return f;
+}
+// mejores encajes de un punto en el trazado: [{s, d, rumboTramo}] de los tramos a menos de maxD
+function encajes(f, lat, lon, maxD) {
+  const px = lon * M_LON, py = lat * M_LAT, out = [];
+  for (let i = 1; i < f.xy.length; i++) {
+    const [ax, ay] = f.xy[i - 1], [bx, by] = f.xy[i], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    const k = l2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
+    const d = Math.hypot(px - ax - k * dx, py - ay - k * dy);
+    if (d <= maxD) out.push({ s: f.cum[i - 1] + k * (f.cum[i] - f.cum[i - 1]), d, rumbo: (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360 });
+  }
+  return out;
+}
+const difAng = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180);
+function minutosPorGPS(R, s, lineaId, vs, now) {
+  const l = R.byId[lineaId], c = s && s.coordenadas;
+  if (!l || !c) return null;
+  const buses = vs.filter(v => v.lineaId === lineaId && (v.velocidad || 0) >= 5 && !(v.t && now - v.t > 90e3));
+  if (!buses.length) return null;
+  let mejor = null;
+  for (const t of l.trayectos) {
+    if (!t.paradas.some(x => Number(x.codigo) === s.id) || (t.recorrido || []).length < 2) continue;
+    const f = forma(t), en = encajes(f, c.latitud, c.longitud, 60);
+    if (!en.length) continue;
+    for (const v of buses) {
+      for (const b of encajes(f, v.lat, v.lon, 35)) {
+        if (difAng(b.rumbo, v.rumbo || 0) > 60) continue;           // va en el otro sentido
+        for (const p of en) {
+          const falta = p.s - b.s;
+          if (falta <= 0 || falta > 400) continue;                  // ya la pasó, o aún está lejos
+          const m = Math.max(0, Math.round(falta / Math.max(2, v.velocidad / 3.6 * 0.6) / 60));
+          if (mejor == null || m < mejor) mejor = m;
+        }
+      }
+    }
+  }
+  return mejor;
 }
 /* STELA da las horas en hora de España y sin zona ("2026-12-15T19:45:17"): se pasan a milisegundos exactos */
 const MAD = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -302,9 +363,14 @@ export async function stelaApi(p, q, env, ctx) {
       }
       return res;
     });
-    const now = Date.now(), out = {};
+    const now = Date.now(), out = {}, vs = await vehicles(ctx).catch(() => []);
     for (const [id, xs] of Object.entries(raw)) {
       const v = xs.filter(x => x.ll >= now - PASADO_MS).map(x => ({ lineaId: x.lineaId, min: Math.max(0, Math.round((x.ll - now) / 60000)) }));
+      // el mismo arreglo que en la ficha de la parada: un bus llegando que STELA manda a la vuelta siguiente
+      for (const lid of new Set(v.map(x => x.lineaId))) {
+        const mBus = minutosPorGPS(R, R.stopById[Number(id)], lid, vs, now), primero = Math.min(...v.filter(x => x.lineaId === lid).map(x => x.min));
+        if (mBus != null && primero >= mBus + 5) v.push({ lineaId: lid, min: mBus });
+      }
       if (v.length) out[id] = v;
     }
     return json(out, 200, 10);
