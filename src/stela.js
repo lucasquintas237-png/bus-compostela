@@ -139,6 +139,9 @@ function fetchLive(id) {
    salía "Ya" en paradas por las que el bus ya había pasado (el L6 en tres paradas seguidas del Restollal). */
 const llegadaMs = (e, fetchT) => (madridMs(e.fechaTiempos) || fetchT) + (Number(e.minutos) || 0) * 60000;
 const PASADO_MS = 45e3;   // más de 45 s después de su hora: ya pasó, no se enseña
+// Al acabar el servicio STELA da a cada línea unas 23 h de espera (el mismo bus "mañana por la noche", no el primero de
+// la mañana: el L5 de Praza de Galicia a las 00:20 salía a las 22:33). Más de 3 h no es tiempo real: no se enseña.
+const FUTURO_MS = 3 * 3600e3;
 const minutoRedondo = ms => Math.round(ms / 60000) * 60000;
 async function arrivals(ctx, id) {
   const last = await readLast(id);
@@ -166,7 +169,7 @@ async function liveStop(ctx, id) {
   const now = Date.now(), groups = new Map();
   for (const e of raw) {
     const ll = llegadaMs(e, t);
-    if (ll < now - PASADO_MS) continue;   // ya pasó
+    if (ll < now - PASADO_MS || ll > now + FUTURO_MS) continue;   // ya pasó, o es la estimación absurda de la noche
     const m = Math.max(0, Math.round((ll - now) / 60000)), g = groups.get(e.codigoLinea);
     if (!g) groups.set(e.codigoLinea, { e, m, ll, more: [] });
     else if (m < g.m) { g.more.push(g.m); g.e = e; g.m = m; g.ll = ll; } else g.more.push(m);
@@ -366,7 +369,7 @@ export async function stelaApi(p, q, env, ctx) {
     });
     const now = Date.now(), out = {}, vs = await vehicles(ctx).catch(() => []);
     for (const [id, xs] of Object.entries(raw)) {
-      const v = xs.filter(x => x.ll >= now - PASADO_MS).map(x => ({ lineaId: x.lineaId, min: Math.max(0, Math.round((x.ll - now) / 60000)) }));
+      const v = xs.filter(x => x.ll >= now - PASADO_MS && x.ll <= now + FUTURO_MS).map(x => ({ lineaId: x.lineaId, min: Math.max(0, Math.round((x.ll - now) / 60000)) }));
       // el mismo arreglo que en la ficha de la parada: un bus llegando que STELA manda a la vuelta siguiente
       for (const lid of new Set(v.map(x => x.lineaId))) {
         const mBus = minutosPorGPS(R, R.stopById[Number(id)], lid, vs, now), primero = Math.min(...v.filter(x => x.lineaId === lid).map(x => x.min));
