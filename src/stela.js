@@ -133,22 +133,25 @@ function fetchLive(id) {
   INFLIGHT.set(id, p);
   return p;
 }
-const adjust = rec => {
-  const gone = Math.floor((Date.now() - rec.t) / 60000);
-  return rec.data.map(x => ({ ...x, minutos: (Number(x.minutos) || 0) - gone })).filter(x => x.minutos >= 0);
-};
+/* Cuándo llega un bus, en milisegundos. STELA da los minutos contados desde SU hora de cálculo (fechaTiempos), que puede
+   ser de hace un rato, y a veces en negativo cuando el bus ya pasó (-2 = pasó hace 2 min). Antes se redondeaban a 0 y
+   salía "Ya" en paradas por las que el bus ya había pasado (el L6 en tres paradas seguidas del Restollal). */
+const llegadaMs = (e, fetchT) => (madridMs(e.fechaTiempos) || fetchT) + (Number(e.minutos) || 0) * 60000;
+const PASADO_MS = 45e3;   // más de 45 s después de su hora: ya pasó, no se enseña
+const minutoRedondo = ms => Math.round(ms / 60000) * 60000;
 async function arrivals(ctx, id) {
   const last = await readLast(id);
   const age = last ? Date.now() - last.t : Infinity;
   if (age < FRESH_MS) return { t: last.t, data: last.data, stale: false };
   const live = fetchLive(id);
   ctx.waitUntil(live.catch(() => {}));   // que termine aunque ya se haya contestado
-  if (age < WARM_MS) return { t: last.t, data: adjust(last), stale: false };
+  // los guardados van tal cual: los minutos se recalculan desde la hora de cada estimación (llegadaMs)
+  if (age < WARM_MS) return { t: last.t, data: last.data, stale: false };
   if (age < STALE_MS) {
     const rec = await Promise.race([live.catch(() => null), new Promise(r => setTimeout(() => r(null), TRY_MS))]);
     if (rec) return { t: rec.t, data: rec.data, stale: false };
     // STELA no ha contestado a tiempo: los guardados, avisando solo si ya tienen más de 3 min
-    return { t: last.t, data: adjust(last), stale: age > 3 * 60e3 };
+    return { t: last.t, data: last.data, stale: age > 3 * 60e3 };
   }
   const rec = await live;
   return { t: rec.t, data: rec.data, stale: false };
@@ -158,20 +161,21 @@ async function liveStop(ctx, id) {
   const s = R.stopById[Number(id)];
   if (!s) return null;
   const { data: raw, stale, t } = await arrivals(ctx, Number(id));
-  // la hora de paso se cuenta desde cuándo dio STELA los minutos (más los minutos ya descontados), no desde esta petición:
-  // así dos pantallas con los mismos datos dan la misma hora (antes una decía 15:35 y otra 15:36 según el segundo)
-  const now = t + Math.floor((Date.now() - t) / 60000) * 60000, groups = new Map();
+  // la hora de paso sale de la estimación de STELA (igual en todas las pantallas) y los minutos, de esa hora menos ahora
+  const now = Date.now(), groups = new Map();
   for (const e of raw) {
-    const m = Math.max(0, Math.round(Number(e.minutos) || 0)), g = groups.get(e.codigoLinea);
-    if (!g) groups.set(e.codigoLinea, { e, m, more: [] });
-    else if (m < g.m) { g.more.push(g.m); g.e = e; g.m = m; } else g.more.push(m);
+    const ll = llegadaMs(e, t);
+    if (ll < now - PASADO_MS) continue;   // ya pasó
+    const m = Math.max(0, Math.round((ll - now) / 60000)), g = groups.get(e.codigoLinea);
+    if (!g) groups.set(e.codigoLinea, { e, m, ll, more: [] });
+    else if (m < g.m) { g.more.push(g.m); g.e = e; g.m = m; g.ll = ll; } else g.more.push(m);
   }
-  const lineas = [...groups.values()].map(({ e, m, more }) => {
+  const lineas = [...groups.values()].map(({ e, m, ll, more }) => {
     const l = R.byCode[e.codigoLinea];
     return {
       id: l ? l.id : Number(e.codigoLinea) || 0, sinoptico: l ? l.sinoptico : String(e.codigoLineaPanel || "").trim(),
       nombre: l ? l.nombre : e.descripcionLinea || "", estilo: l ? l.estilo : "#607d8b",
-      proximoPaso: localTime(now + m * 60000), minutosProximoPaso: m, siguientes: more.sort((a, b) => a - b),
+      proximoPaso: localTime(Math.max(minutoRedondo(now), minutoRedondo(ll))), minutosProximoPaso: m, siguientes: more.sort((a, b) => a - b),
     };
   }).sort((a, b) => a.minutosProximoPaso - b.minutosProximoPaso);
   return { ...s, lineas, actualizado: localTime(t), ...(stale ? { desfasado: true } : {}) };
@@ -284,19 +288,25 @@ export async function stelaApi(p, q, env, ctx) {
   if (p[0] === "tiempos" && p.length === 1) {
     const ids = [...new Set(String(q.get("paradas") || "").split(",").filter(x => ID.test(x)).map(Number))].sort((a, b) => a - b).slice(0, 150);
     if (!ids.length) return json({}, 200, 10);
-    const out = await cached("stela-multi-" + ids.join("."), 10, ctx, async () => {
-      const res = {};
+    // se guardan las horas de llegada (no los minutos) y los minutos se calculan al contestar, quitando los buses que ya pasaron
+    const raw = await cached("stela-multi2-" + ids.join("."), 10, ctx, async () => {
+      const res = {}, ft = Date.now();
       for (let i = 0; i < ids.length; i += 50) {
         const j = await getJson(RT + "paradas", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify({ codigosParada: ids.slice(i, i + 50).map(pad), tipoLinea: "U" }) });
         for (const x of (j && j.data && j.data.tiempos) || []) {
           if (x.esEmpresaPropia === false) continue;
           const l = R.byCode[x.codigoLinea];
-          (res[Number(x.codigoParada)] ||= []).push({ lineaId: l ? l.id : Number(x.codigoLinea), min: Math.max(0, Number(x.minutos) || 0) });
+          (res[Number(x.codigoParada)] ||= []).push({ lineaId: l ? l.id : Number(x.codigoLinea), ll: llegadaMs(x, ft) });
         }
       }
       return res;
     });
+    const now = Date.now(), out = {};
+    for (const [id, xs] of Object.entries(raw)) {
+      const v = xs.filter(x => x.ll >= now - PASADO_MS).map(x => ({ lineaId: x.lineaId, min: Math.max(0, Math.round((x.ll - now) / 60000)) }));
+      if (v.length) out[id] = v;
+    }
     return json(out, 200, 10);
   }
   if (p[0] === "incidencias" && p.length === 1) return json(await incidents(ctx, lang), 200, TTL.short);

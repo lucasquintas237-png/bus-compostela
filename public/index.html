@@ -306,6 +306,10 @@ a.item:hover .lead .ms{transform:rotate(-30deg)}
 .metro .chips{margin-top:4px}
 .metro .mt{margin-left:auto;flex:none;font-weight:600;font-variant-numeric:tabular-nums;color:var(--on-surface);transition:color .2s}
 .metro .mt.ya{color:var(--live,#1e8e3e)}
+.metro li.busrow{display:flex;align-items:center;gap:14px;min-height:36px;padding:2px 16px 2px 21px;animation:none}
+.metro li.busrow .bus{width:28px;height:28px;flex:none;border-radius:50%;background:var(--c);border:2px solid var(--surface);display:grid;place-items:center;z-index:1}
+.metro li.busrow .bus .ms{font-size:16px}
+.metro li.busrow .body-m{color:var(--on-surface-variant)}
 
 /* Favoritas vacía: una acción clara y paradas cercanas para guardar */
 .welcome{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:32px 24px 28px;border-radius:var(--r-xxl);background:var(--sc-low);margin-top:16px}
@@ -1806,6 +1810,28 @@ async function vLinea(id) {
       });
       const note = document.getElementById("trnote");
       if (note) note.textContent = r ? (n ? `Cuándo pasa el próximo ${l.sinoptico} por cada parada, en directo` : "Sin tiempos en directo ahora mismo") : "";
+      // dónde va cada bus, dibujado entre las dos paradas por las que pasa: así un "Ya" seguido de "30 min" se entiende
+      // (el de "Ya" acaba de pasar y el siguiente viene detrás)
+      try {
+        const [shapes, vs] = await Promise.all([lineShapes(l.id), api("/vehiculos")]);
+        const sh = shapes.find(x => x.tid == tid);
+        if (sh && box.isConnected && box.dataset.req == tid) {
+          const ss = await shapeStops(sh), tras = {};
+          for (const v of vs.filter(v => v.lineaId == l.id)) {
+            const moving = (v.velocidad || 0) >= 5, e = projectBest(sh, v.lat, v.lon, v.rumbo || 0, moving, null);
+            if (!e || (!moving && e.d >= 25)) continue;
+            let k = -1; ss.forEach((p, i) => { if (p.s <= e.s + 10) k = i; });
+            if (k >= 0 && k < ss.length - 1) tras[k] = (tras[k] || 0) + 1;
+          }
+          box.querySelectorAll(".metro li.busrow").forEach(x => x.remove());
+          const lis = box.querySelectorAll(".metro > li");
+          for (const [k, cnt] of Object.entries(tras)) {
+            const li = lis[k]; if (!li) continue;
+            li.insertAdjacentHTML("afterend", `<li class="busrow" style="--i:0"><div class="bus"><span class="ms" style="color:${onColor(color(l.estilo))}">directions_bus</span></div>
+              <span class="body-m">${cnt == 1 ? `Un ${esc(l.sinoptico)} va por aquí` : `${cnt} buses ${esc(l.sinoptico)} van por aquí`}</span></li>`);
+          }
+        }
+      } catch {}
       setTimeout(live, 30000);
     };
     if (ps.length) live();

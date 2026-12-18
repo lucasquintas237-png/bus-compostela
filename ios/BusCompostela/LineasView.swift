@@ -86,6 +86,8 @@ struct LineaView: View {
     /// cuándo pasa el próximo bus de esta línea por cada parada, en directo (los mismos datos que la ficha de la parada)
     @State private var directo: [Int: Int] = [:]
     @State private var conDirecto = false
+    /// dónde va cada bus de la línea en este recorrido: índice de la parada que acaba de dejar atrás → cuántos buses
+    @State private var busesTras: [Int: Int] = [:]
 
     private struct TiempoMulti: Decodable { let lineaId: Int; let min: Int }
 
@@ -126,6 +128,21 @@ struct LineaView: View {
                                     .contentTransition(.numericText(value: Double(m)))
                             }
                         }
+                    }
+                    // el bus, dibujado entre las dos paradas por las que va: así se entiende un "Ya" seguido de "30 min"
+                    // (el de "Ya" acaba de pasar y el siguiente viene detrás)
+                    if let n = busesTras[i], n > 0 {
+                        HStack(spacing: 12) {
+                            Image(systemName: "bus.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(linea.tinta)
+                                .frame(width: 24, height: 24).background(linea.color, in: Circle())
+                                .overlay(Circle().stroke(.white, lineWidth: 1.5))
+                                .padding(.leading, -6)
+                            Text(n == 1 ? "Un \(linea.sinoptico) va por aquí" : "\(n) buses \(linea.sinoptico) van por aquí")
+                                .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+                            Spacer()
+                        }
+                        .listRowSeparator(.hidden)
+                        .accessibilityElement(children: .combine)
                     }
                 }
             } header: {
@@ -177,8 +194,20 @@ struct LineaView: View {
             let r = try? await API.get("trayectos/\(t)/recorrido", as: Recorrido.self)
             ruta = r?.coordinates.compactMap { $0.count >= 2 ? CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) : nil } ?? []
             // tiempos en directo de toda la línea, y se refrescan cada 30 s mientras la miras
-            directo = [:]
+            directo = [:]; busesTras = [:]
             while !Task.isCancelled {
+                // los buses de la línea sobre este recorrido (los parados solo si están encima de la calle)
+                if let tz = await Trazados.shared.de(linea.id).first(where: { $0.id == t }), let ps = tz.paradas,
+                   let vs = try? await API.get("vehiculos", as: [Vehiculo].self) {
+                    var b: [Int: Int] = [:]
+                    for v in vs where v.lineaId == linea.id {
+                        let marcha = (v.velocidad ?? 0) >= 5
+                        guard let e = tz.encajar(.init(latitude: v.lat, longitude: v.lon), rumbo: v.rumbo ?? 0, enMarcha: marcha, esperado: nil),
+                              marcha || e.d < 25, let k = ps.lastIndex(where: { $0.s <= e.s + 10 }), k < ps.count - 1 else { continue }
+                        b[ps[k].i, default: 0] += 1
+                    }
+                    withAnimation(.smooth) { busesTras = b }
+                }
                 let ids = paradas.map { String($0.id) }.joined(separator: ",")
                 if !ids.isEmpty, let t = try? await API.get("tiempos?paradas=\(ids)", as: [String: [TiempoMulti]].self) {
                     var d: [Int: Int] = [:]
