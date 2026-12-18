@@ -9,8 +9,15 @@ struct MapaView: View {
     @State private var camara: MapCameraPosition = .camera(.init(centerCoordinate: .init(latitude: 42.8782, longitude: -8.5448), distance: 9000))
     @State private var region: MKCoordinateRegion?
     @State private var hoja: ParadaCorta?
-    @State private var bus: BusVivo?
     @State private var rutas: [[CLLocationCoordinate2D]] = []
+    /// bus elegido: se queda solo en el mapa con su recorrido y sus próximas paradas; con la X vuelven todos
+    @State private var selId: UUID?
+    @State private var camaraAntes: MapCameraPosition?
+    var sel: BusVivo? { selId.flatMap { id in vivos.buses.first { $0.id == id } } }
+    var visibles: [BusVivo] {
+        if let id = selId { return vivos.buses.filter { $0.id == id } }
+        return vivos.buses.filter { filtro == nil || $0.lineaId == filtro }
+    }
     @Environment(\.accessibilityReduceMotion) var rmSistema
 
     var filtro: Int? { nav.mapaLinea }
@@ -18,7 +25,7 @@ struct MapaView: View {
 
     /// paradas a la vista (solo con zoom suficiente, como mucho 250 para que el mapa vaya fluido)
     var paradasVisibles: [ParadaCorta] {
-        guard ajustes.verParadas, let r = region, r.span.latitudeDelta < 0.03 else { return [] }
+        guard selId == nil, ajustes.verParadas, let r = region, r.span.latitudeDelta < 0.03 else { return [] }
         let sel = lineaFiltro?.sinoptico
         return Array(red.paradas.filter { p in
             abs(p.coordenadas.latitud - r.center.latitude) < r.span.latitudeDelta * 0.6 &&
@@ -31,7 +38,21 @@ struct MapaView: View {
         // la misma navegación que el resto de la app: los botones de las pantallas abiertas desde el mapa funcionan
         NavigationStack(path: nav.ruta(.mapa)) {
             Map(position: $camara) {
-                ForEach(rutas.indices, id: \.self) { i in
+                // el bus elegido: lo que ya recorrió en gris, lo que le queda en su color y sus próximas paradas
+                if let b = sel, let t = b.trazado {
+                    MapPolyline(coordinates: t.tramo(0, b.s)).stroke(Color.gray.opacity(0.4), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                    MapPolyline(coordinates: t.tramo(b.s, t.len)).stroke(Color.black.opacity(Color.claro(b.estilo) ? 0.45 : 0.18), style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
+                    MapPolyline(coordinates: t.tramo(b.s, t.len)).stroke(b.color, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+                    ForEach(proximas(b)) { x in
+                        Annotation(x.p.nombre, coordinate: x.p.coord, anchor: .center) {
+                            Circle().fill(.white).stroke(b.color, lineWidth: 3).frame(width: 12, height: 12)
+                                .padding(8).contentShape(Rectangle())
+                                .onTapGesture { nav.rutas[.mapa, default: []].append(.parada(x.p.id)) }
+                        }
+                        .annotationTitles(.hidden)
+                    }
+                }
+                ForEach(selId == nil ? Array(rutas.indices) : [], id: \.self) { i in
                     MapPolyline(coordinates: rutas[i]).stroke(Color.black.opacity(Color.claro(lineaFiltro?.estilo) ? 0.4 : 0.15), style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
                     MapPolyline(coordinates: rutas[i]).stroke((lineaFiltro?.color ?? .gray).opacity(i == 0 ? 0.9 : 0.5), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
                 }
@@ -43,11 +64,12 @@ struct MapaView: View {
                     }
                     .annotationTitles(.hidden)
                 }
-                ForEach(vivos.buses.filter { filtro == nil || $0.lineaId == filtro }) { b in
+                ForEach(visibles) { b in
                     Annotation(b.sinoptico, coordinate: b.coord, anchor: .center) {
                         IconoBus(sinoptico: b.sinoptico, estilo: b.estilo, rumbo: b.rumbo, conRumbo: b.trazado != nil,
-                                 pequeno: (region?.span.latitudeDelta ?? 0.08) > 0.035)
-                            .onTapGesture { bus = b }
+                                 pequeno: selId == nil && (region?.span.latitudeDelta ?? 0.08) > 0.035)
+                            .scaleEffect(selId == b.id ? 1.25 : 1)
+                            .onTapGesture { seleccionar(b) }
                     }
                     .annotationTitles(.hidden)
                 }
@@ -56,33 +78,52 @@ struct MapaView: View {
             .mapStyle(.standard(pointsOfInterest: .excludingAll, showsTraffic: false))
             .mapControls { MapUserLocationButton(); MapCompass(); MapScaleView() }
             .onMapCameraChange(frequency: .onEnd) { region = $0.region }
-            .overlay(alignment: .topLeading) { filtroMenu.padding(.leading, 16).padding(.top, 8) }
+            .overlay(alignment: .topLeading) { if selId == nil { filtroMenu.padding(.leading, 16).padding(.top, 8) } }
             .overlay(alignment: .top) {
                 // las paradas solo se dibujan de cerca (para que el mapa vaya fluido): decirlo en vez de que parezca que faltan
-                if ajustes.verParadas, let r = region, r.span.latitudeDelta >= 0.03 {
+                if selId == nil, ajustes.verParadas, let r = region, r.span.latitudeDelta >= 0.03 {
                     Label("Acerca el mapa para ver las paradas", systemImage: "plus.magnifyingglass")
                         .font(.footnote.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 7)
                         .vidrio(Capsule()).padding(.top, 60)
                         .transition(.opacity).allowsHitTesting(false)
                 }
             }
-            .overlay(alignment: .bottomLeading) {
-                Label("\(vivos.buses.filter { filtro == nil || $0.lineaId == filtro }.count) buses en directo", systemImage: "dot.radiowaves.left.and.right")
-                    .font(.footnote.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 8)
-                    .vidrio(Capsule()).padding()
+            .overlay(alignment: .bottom) {
+                if let b = sel {
+                    TarjetaBus(b: b, proximas: proximas(b), cerrar: cerrar) { id in nav.rutas[.mapa, default: []].append(.parada(id)) }
+                        .padding(.horizontal, 12).padding(.bottom, 8)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else {
+                    HStack {
+                        Label("\(visibles.count) buses en directo", systemImage: "dot.radiowaves.left.and.right")
+                            .font(.footnote.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 8)
+                            .vidrio(Capsule())
+                        Spacer()
+                    }
+                    .padding()
+                }
             }
+            .animation(.smooth(duration: 0.3), value: selId)
+            // si el bus elegido deja de enviar su GPS (acaba el servicio), vuelven todos
+            .onChange(of: vivos.buses.map(\.id)) { _, ids in if let s = selId, !ids.contains(s) { cerrar() } }
             .sheet(item: $hoja) { p in
                 HojaParada(p: p) { d in hoja = nil; nav.rutas[.mapa, default: []].append(d) }
                     .presentationDetents([.fraction(0.42), .large]).presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.42)))
             }
-            .alert(item: $bus) { b in
-                Alert(title: Text("\(b.sinoptico) · \(Int((b.raw.velocidad ?? 0).rounded())) km/h"),
-                      message: Text("Su GPS llegó hace \(max(0, Int(Date().timeIntervalSince(b.fixT)))) s. Entre un GPS y otro, el bus avanza por su calle sin pasarse de la próxima parada"))
-            }
             .navigationDestination(for: Destino.self) { PantallaDestino(d: $0) }
             .toolbar(.hidden, for: .navigationBar)
         }
-        .task { await red.cargar(); vivos.empezar() }
+        .task {
+            await red.cargar(); vivos.empezar()
+            // captura de demostración: un bus elegido
+            if Demo.pantalla == "mapabus" {
+                for _ in 0..<20 {
+                    try? await Task.sleep(for: .seconds(1))
+                    let conRuta = vivos.buses.filter { $0.trazado != nil && !proximas($0).isEmpty }
+                    if let b = conRuta.first(where: { $0.sinoptico == "L5" }) ?? conRuta.first { seleccionar(b); break }
+                }
+            }
+        }
         .onDisappear { vivos.parar() }
         .task(id: filtro) { await dibujarLinea() }
         .task(id: nav.mapaParada) {
@@ -124,6 +165,38 @@ struct MapaView: View {
         }
         .accessibilityLabel("Filtrar líneas")
     }
+    // MARK: bus elegido
+
+    func seleccionar(_ b: BusVivo) {
+        hoja = nil
+        if selId == nil { camaraAntes = camara }
+        selId = b.id
+        // encuadre: el bus y sus próximas paradas, dejando sitio abajo para la tarjeta
+        let cs = [b.coord] + proximas(b).prefix(6).map(\.p.coord)
+        let la = cs.map(\.latitude), lo = cs.map(\.longitude)
+        let dLat = max(0.006, (la.max()! - la.min()!) * 1.5), dLon = max(0.006, (lo.max()! - lo.min()!) * 1.5)
+        let centro = CLLocationCoordinate2D(latitude: (la.min()! + la.max()!) / 2 - dLat * 0.35, longitude: (lo.min()! + lo.max()!) / 2)
+        withAnimation(.smooth(duration: 0.6)) { camara = .region(MKCoordinateRegion(center: centro, span: .init(latitudeDelta: dLat * 1.7, longitudeDelta: dLon))) }
+    }
+    func cerrar() {
+        selId = nil
+        if let c = camaraAntes { withAnimation(.smooth(duration: 0.6)) { camara = c } }
+        camaraAntes = nil
+    }
+    /// las paradas que le quedan al bus, con sus minutos: los del horario entre paradas,
+    /// corregidos con el tiempo real de STELA para su próxima parada cuando lo hay
+    func proximas(_ b: BusVivo) -> [ProximaParada] {
+        guard let t = b.trazado, let ps = t.paradas else { return [] }
+        let resto = ps.filter { $0.s > b.s + 15 }
+        let ahora = t.minuto(en: b.s)
+        var ajuste = 0.0
+        if let e = b.eta, let pe = resto.first(where: { $0.id == e.parada }) {
+            let real = Double(e.min) - Date().timeIntervalSince(e.t) / 60
+            ajuste = real - (Double(pe.minuto) - ahora)
+        }
+        return resto.map { ProximaParada(p: $0, min: max(0, Int((Double($0.minuto) - ahora + ajuste).rounded()))) }
+    }
+
     func dibujarLinea() async {
         guard let f = filtro else { rutas = []; return }
         let ts = await Trazados.shared.de(f)
@@ -135,6 +208,81 @@ struct MapaView: View {
                                        span: .init(latitudeDelta: (la.max()! - la.min()!) * 1.3, longitudeDelta: (lo.max()! - lo.min()!) * 1.3))
             withAnimation { camara = .region(r) }
         }
+    }
+}
+
+struct ProximaParada: Identifiable { let p: ParadaEnTrazado; let min: Int; var id: Int { p.i } }
+
+/// Tarjeta del bus elegido en el mapa: hacia dónde va, su GPS y las paradas que le quedan con sus minutos
+struct TarjetaBus: View {
+    let b: BusVivo
+    let proximas: [ProximaParada]
+    let cerrar: () -> Void
+    let abrir: (Int) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                Chapa(texto: b.sinoptico, estilo: b.estilo, grande: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(proximas.last.map { "Hacia \(Texto.destino($0.p.nombre))" } ?? "Bus \(b.sinoptico)")
+                        .font(.headline).lineLimit(1)
+                    TimelineView(.periodic(from: .now, by: 5)) { _ in
+                        Text(estado).font(.footnote).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 4)
+                Button(action: cerrar) {
+                    Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).frame(width: 34, height: 34)
+                        .background(.quaternary, in: Circle())
+                }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .accessibilityLabel("Cerrar y ver todos los buses")
+            }
+            if proximas.isEmpty {
+                Text(b.trazado == nil ? "Aún no se sabe por qué recorrido va" : b.trazado?.paradas == nil ? "Cargando sus paradas…" : "Llegando al final del recorrido")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(Array(proximas.prefix(12).enumerated()), id: \.element.id) { i, x in
+                            Button { abrir(x.p.id) } label: { fila(x, i: i, ultima: i == min(proximas.count, 12) - 1) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(maxHeight: 230)
+                .scrollBounceBehavior(.basedOnSize)
+            }
+        }
+        .padding(16)
+        .vidrio(RoundedRectangle(cornerRadius: 28, style: .continuous))
+    }
+
+    var estado: String {
+        let hace = max(0, Int(Date().timeIntervalSince(b.fixT)))
+        let v = Int((b.raw.velocidad ?? 0).rounded())
+        return (v >= 3 ? "\(v) km/h" : "Parado") + " · GPS hace " + (hace < 60 ? "\(hace) s" : "\(hace / 60) min")
+    }
+
+    /// una parada como estación de una línea de metro: el trazo del color de la línea a la izquierda
+    func fila(_ x: ProximaParada, i: Int, ultima: Bool) -> some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Rectangle().fill(b.color).frame(width: 4)
+                    .padding(.top, i == 0 ? 20 : 0).padding(.bottom, ultima ? 20 : 0)
+                Circle().fill(i == 0 ? b.color : .white).stroke(b.color, lineWidth: 3).frame(width: 12, height: 12)
+            }
+            .frame(width: 16)
+            Text(x.p.nombre).font(i == 0 ? .subheadline.weight(.semibold) : .subheadline).lineLimit(1)
+            Spacer(minLength: 8)
+            Text(x.min <= 0 ? "Ya" : "\(x.min) min").font(.subheadline.weight(i == 0 ? .semibold : .regular)).monospacedDigit()
+                .foregroundStyle(x.min <= 1 ? Color.green : (i == 0 ? Color.primary : Color.secondary))
+                .contentTransition(.numericText(value: Double(x.min)))
+            Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+        }
+        .frame(height: 40)
+        .contentShape(Rectangle())
     }
 }
 

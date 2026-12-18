@@ -96,6 +96,7 @@ struct Raiz: View {
         case "lineas": nav.pestana = .lineas
         case "linea": if let l = red.linea("L5") { nav.abrir(.linea(l), en: .lineas) }
         case "avisos": nav.pestana = .avisos
+        case "mapabus": nav.pestana = .mapa
         case "buscar": nav.pestana = .buscar
         case "ajustes": nav.abrir(.ajustes, en: .favoritas)
         case "dondeva": nav.abrir(.dondeVa(parada: 409, linea: 5), en: .favoritas)
