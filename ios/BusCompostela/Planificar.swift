@@ -185,12 +185,16 @@ struct PlanificarView: View {
         List {
             Section {
                 campo(icono: "circle.circle.fill", color: .blue, texto: origenEfectivo?.nombre ?? "Desde…", tenue: origenEfectivo == nil) { eligiendo = 0 }
+                    .overlay(alignment: .trailing) {
+                        if origen != nil || destino != nil {
+                            Button { withAnimation { (origen, destino) = (destino, origen ?? origenEfectivo) } } label: {
+                                Image(systemName: "arrow.up.arrow.down").font(.body.weight(.semibold)).frame(width: 36, height: 36)
+                                    .background(Color(.tertiarySystemFill), in: Circle())
+                            }
+                            .buttonStyle(.plain).foregroundStyle(Color.accentColor).accessibilityLabel("Intercambiar")
+                        }
+                    }
                 campo(icono: "mappin.circle.fill", color: .stela, texto: destino?.nombre ?? "¿A dónde vas?", tenue: destino == nil) { eligiendo = 1 }
-            } footer: {
-                if origen != nil || destino != nil {
-                    Button { withAnimation { (origen, destino) = (destino, origen ?? origenEfectivo) } } label: { Label("Intercambiar", systemImage: "arrow.up.arrow.down") }
-                        .font(.footnote)
-                }
             }
             if destino == nil && !recientes.isEmpty {
                 Section("Recientes") {
@@ -291,11 +295,13 @@ struct FilaOpcion: View {
                 Text("\(op.total) min").font(.headline).monospacedDigit()
             }
             GeometryReader { g in
-                let total = max(1, segs.reduce(0) { $0 + $1.min })
-                let hueco = CGFloat(max(0, segs.count - 1)) * 3
+                // a pie siempre 32 de ancho (así todas las opciones empiezan y acaban igual); los buses se reparten el resto
+                let pie: CGFloat = 32, nPie = CGFloat(segs.filter { $0.bus == nil }.count)
+                let totalBus = max(1, segs.reduce(0) { $0 + ($1.bus == nil ? 0 : $1.min) })
+                let libre = g.size.width - CGFloat(max(0, segs.count - 1)) * 3 - nPie * pie
                 HStack(spacing: 3) {
                     ForEach(segs) { s in
-                        let w = max(s.bus == nil ? 22 : 40, (g.size.width - hueco) * CGFloat(s.min) / CGFloat(total))
+                        let w = s.bus == nil ? (segs.count == 1 ? g.size.width : pie) : max(40, libre * CGFloat(s.min) / CGFloat(totalBus))
                         if let b = s.bus {
                             Text(b.sinoptico).font(.caption.weight(.bold)).foregroundStyle(Color.sobre(b.estilo)).lineLimit(1).minimumScaleFactor(0.7)
                                 .frame(width: w, height: 24).background(Color(hex: b.estilo), in: RoundedRectangle(cornerRadius: 6, style: .continuous))

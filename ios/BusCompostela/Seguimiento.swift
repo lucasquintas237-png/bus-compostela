@@ -219,7 +219,7 @@ struct ComoLlegarView: View {
                         ForEach((p.lineas ?? []).sorted { $0.min < $1.min }) { l in
                             HStack(spacing: 12) {
                                 Chapa(texto: l.sinoptico, estilo: l.estilo)
-                                VStack(alignment: .leading) {
+                                VStack(alignment: .leading, spacing: 2) {
                                     Text(Texto.min(l.min)).font(.subheadline.weight(.semibold))
                                     if let m = minutosAndando { margen(l.min - m) }
                                 }
@@ -249,9 +249,12 @@ struct ComoLlegarView: View {
     }
 
     @ViewBuilder func margen(_ sobra: Int) -> some View {
-        if sobra >= 3 { Label("Te da tiempo: sal en \(sobra - 1) min", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.caption) }
-        else if sobra >= 0 { Label("Justo: sal ya", systemImage: "exclamationmark.circle.fill").foregroundStyle(.orange).font(.caption) }
-        else { Label("No llegas a este", systemImage: "xmark.circle").foregroundStyle(.secondary).font(.caption) }
+        // icono y texto pegados al borde de "N min" de encima (un Label aquí se sangra)
+        let (texto, icono, color): (String, String, Color) =
+            sobra >= 3 ? ("Te da tiempo: sal en \(sobra - 1) min", "checkmark.circle.fill", .green)
+            : sobra >= 0 ? ("Justo: sal ya", "exclamationmark.circle.fill", .orange)
+            : ("No llegas a este", "xmark.circle", .secondary)
+        HStack(spacing: 4) { Image(systemName: icono); Text(texto) }.font(.caption).foregroundStyle(color)
     }
 
     func calcular() async {

@@ -13,6 +13,7 @@ struct MapaView: View {
     /// bus elegido: se queda solo en el mapa con su recorrido y sus próximas paradas; con la X vuelven todos
     @State private var selId: UUID?
     @State private var camaraAntes: MapCameraPosition?
+    @Namespace private var mapa
     @State private var paradaDelBus: Int?      // parada tocada con un bus elegido (su índice en el recorrido): el tiempo de ESE bus
     var sel: BusVivo? { selId.flatMap { id in vivos.buses.first { $0.id == id } } }
     var visibles: [BusVivo] {
@@ -38,7 +39,7 @@ struct MapaView: View {
     var body: some View {
         // la misma navegación que el resto de la app: los botones de las pantallas abiertas desde el mapa funcionan
         NavigationStack(path: nav.ruta(.mapa)) {
-            Map(position: $camara) {
+            Map(position: $camara, scope: mapa) {
                 // el bus elegido: lo que ya recorrió en gris, lo que le queda en su color y sus próximas paradas
                 if let b = sel, let t = b.trazado {
                     MapPolyline(coordinates: t.tramo(0, b.s)).stroke(Color.gray.opacity(0.4), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
@@ -84,9 +85,18 @@ struct MapaView: View {
                 UserAnnotation()
             }
             .mapStyle(.standard(pointsOfInterest: .excludingAll, showsTraffic: false))
-            .mapControls { MapUserLocationButton(); MapCompass(); MapScaleView() }
+            .mapControls { MapScaleView() }
             .onMapCameraChange(frequency: .onEnd) { region = $0.region }
             .overlay(alignment: .topLeading) { if selId == nil { filtroMenu.padding(.leading, 16).padding(.top, 8) } }
+            // ubicación y brújula a la misma altura que el filtro (los del sistema iban más abajo y más pequeños)
+            .overlay(alignment: .topTrailing) {
+                VStack(spacing: 8) {
+                    MapUserLocationButton(scope: mapa).frame(width: 44, height: 44).vidrio(Circle())
+                    MapCompass(scope: mapa)
+                }
+                .buttonBorderShape(.circle).tint(.primary)
+                .padding(.trailing, 16).padding(.top, 8)
+            }
             .overlay(alignment: .bottom) {
                 if let b = sel {
                     TarjetaBus(b: b, proximas: proximas(b), elegida: $paradaDelBus, cerrar: cerrar) { id in nav.rutas[.mapa, default: []].append(.parada(id)) }
@@ -127,6 +137,7 @@ struct MapaView: View {
                 }
             }
         }
+        .mapScope(mapa)
         .onDisappear { vivos.parar() }
         .task(id: filtro) { await dibujarLinea() }
         .task(id: nav.mapaParada) {

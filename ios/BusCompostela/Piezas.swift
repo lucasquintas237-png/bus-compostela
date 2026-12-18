@@ -67,9 +67,11 @@ struct FilaLlegada: View {
 struct FilaParada: View {
     let p: ParadaCorta
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            // icono, nombre y distancia en la misma línea, aunque el nombre ocupe dos
             Image(systemName: "signpost.right.fill").font(.subheadline).foregroundStyle(.secondary)
                 .frame(width: 32, height: 32).background(Color(.tertiarySystemFill), in: Circle())
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
             VStack(alignment: .leading, spacing: 4) {
                 Text(p.nombre).lineLimit(2)
                 Text("Parada \(p.id)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
