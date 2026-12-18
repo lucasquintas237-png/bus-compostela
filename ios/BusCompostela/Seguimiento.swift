@@ -108,7 +108,6 @@ struct DondeVaView: View {
             // el mapa lleva su propia animación del bus: así la lista no se repinta cada medio segundo
             MapaSeguimiento(loc: loc)
                 .tarjetaMapa()
-                .frame(maxHeight: .infinity)
             List {
                 if let l = loc {
                     Section {
@@ -204,7 +203,6 @@ struct ComoLlegarView: View {
                 UserAnnotation()
             }
             .tarjetaMapa()
-            .frame(maxHeight: .infinity)
             List {
                 if let p {
                     Section {
