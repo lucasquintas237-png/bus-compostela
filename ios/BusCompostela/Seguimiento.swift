@@ -143,6 +143,7 @@ struct DondeVaView: View {
                 } else { Cargando() }
             }
             .transaction { $0.animation = nil }
+            .scrollContentBackground(.hidden)
             .frame(height: 320)
         }
         .background(Color(.systemGroupedBackground))
@@ -230,6 +231,7 @@ struct ComoLlegarView: View {
                     }
                 } else { Cargando() }
             }
+            .scrollContentBackground(.hidden)
             .frame(height: 330)
         }
         .background(Color(.systemGroupedBackground))

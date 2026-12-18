@@ -128,7 +128,9 @@ extension View {
     /// mapa de una pantalla con título (Ver dónde va, Cómo llegar): tarjeta redondeada debajo de la barra,
     /// en vez de pegado a las esquinas de la pantalla y metido bajo la hora
     func tarjetaMapa() -> some View {
+        // por encima de la lista de debajo: si no, el fondo de la lista tapa las esquinas de abajo
         self.clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .padding(.horizontal, 16).padding(.top, 8)
+            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 4)
+            .zIndex(1)
     }
 }
