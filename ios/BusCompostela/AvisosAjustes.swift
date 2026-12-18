@@ -95,6 +95,7 @@ struct AjustesView: View {
 
     var body: some View {
         Form {
+            Section { TarjetaResumen() }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             Section("Apariencia") {
                 Toggle(isOn: $ajustes.simple) {
                     Label { VStack(alignment: .leading) { Text("Modo simple"); Text("Letra más grande, sin animaciones y solo lo básico: tus paradas, líneas y avisos").font(.caption).foregroundStyle(.secondary) } }

@@ -12,7 +12,7 @@
 import { vigoApi } from "./vigo.js";
 import { corunaApi } from "./coruna.js";
 import { xuntaApi } from "./xunta.js";
-import { stelaApi } from "./stela.js";
+import { stelaApi, cronPuntualidad } from "./stela.js";
 import { json as cjson } from "./common.js";
 
 const UA = "bus-compostela-worker/1.0 (unofficial client)";
@@ -154,5 +154,9 @@ export default {
       return handleCity(m[1], m[2] || "", request, env, ctx);
     }
     return env.ASSETS.fetch(request);
+  },
+  // cada 2 min: puntualidad real de STELA
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(cronPuntualidad(env, ctx).then(r => console.log("puntualidad", JSON.stringify(r))).catch(e => console.log("puntualidad error", String(e))));
   },
 };

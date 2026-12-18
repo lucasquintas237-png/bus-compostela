@@ -15,6 +15,9 @@ struct FavoritasView: View {
     var body: some View {
         List {
             Group {
+                if TarjetaResumen.temporada && !ajustes.simple {
+                    Section { TarjetaResumen() }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                }
                 if favs.lista.isEmpty {
                     Vacio(titulo: "Sin favoritas", icono: "star", texto: "Abre una parada y pulsa la estrella para tener aquí sus próximos buses")
                     Section { Button { nav.pestana = .buscar } label: { Label("Paradas cerca de mí", systemImage: "location") } }

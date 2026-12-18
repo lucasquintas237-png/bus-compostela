@@ -11,6 +11,7 @@ struct ParadaView: View {
     @State private var p: Parada?
     @State private var error: String?
     @State private var sinConexion = false
+    @State private var punt: [PuntParada] = []
 
     var body: some View {
         List {
@@ -32,7 +33,7 @@ struct ParadaView: View {
                 if let first = ls.first {
                     Section {
                         // el próximo bus, como un widget de iOS: línea, destino y los minutos en grande
-                        ProximoBus(l: first)
+                        ProximoBus(l: first, nota: Puntualidad.nota(punt.first { $0.lineaId == first.id }))
                         Button { nav.ir(.dondeVa(parada: id, linea: first.id)) } label: { Label(first.min <= 0 ? "Verlo llegar" : "Ver dónde va", systemImage: "location.viewfinder") }
                         FilaAviso(parada: p, linea: first)
                     }
@@ -60,6 +61,7 @@ struct ParadaView: View {
                 } else {
                     Vacio(titulo: "Sin buses", icono: "moon.zzz", texto: "Ahora mismo no hay buses previstos en esta parada")
                 }
+                PuntualidadSeccion(lista: punt.filter { x in lineaFiltro == nil || x.lineaId == lineaFiltro })
                 Section {
                     if !ajustes.simple { Button { nav.verEnMapa(parada: id) } label: { Label("Ver en el mapa", systemImage: "map") } }
                     Button { nav.ir(.comoLlegar(id)) } label: { Label("Cómo llegar andando", systemImage: "figure.walk") }
@@ -89,6 +91,7 @@ struct ParadaView: View {
             }
         }
         .refreshable { await cargar() }
+        .task(id: id) { punt = (try? await API.get("puntualidad/\(id)", as: [PuntParada].self)) ?? [] }
         .task(id: id) {
             await cargar()
             while !Task.isCancelled {
@@ -135,6 +138,7 @@ struct FilaAviso: View {
 /// El próximo bus, como un widget de iOS: la línea, su destino y los minutos en grande
 struct ProximoBus: View {
     let l: Llegada
+    var nota: String? = nil
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
@@ -144,6 +148,10 @@ struct ProximoBus: View {
                 }
                 Text("Hacia " + Texto.destino(l.nombre)).font(.headline).lineLimit(2)
                 if !l.hora.isEmpty { Text("Pasa a las \(l.hora)").font(.subheadline).foregroundStyle(.secondary) }
+                if let nota {
+                    HStack(spacing: 4) { Image(systemName: "clock.badge.exclamationmark"); Text(nota) }
+                        .font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                }
             }
             Spacer(minLength: 8)
             Minutos(m: l.min, grande: true)

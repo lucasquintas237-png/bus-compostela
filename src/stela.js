@@ -11,6 +11,7 @@
  * Los números de parada son los mismos que tenía TUSSA ("000661" = parada 661), así que las favoritas siguen valiendo.
  */
 import { PARADAS_CORREGIDAS } from "./paradas-corregidas.js";
+import { registrar as registrarPuntualidad, api as puntualidadApi } from "./puntualidad.js";
 import { UA, TTL, json, localTime, cached, commonStopRoutes, store, doFetch } from "./common.js";
 
 const WEB = "https://bus.stela.gal";
@@ -375,7 +376,32 @@ export async function stelaApi(p, q, env, ctx) {
     }
     return json(out, 200, 10);
   }
+  // puntualidad real (se mide en el Worker; dentro de la app Android no hay base de datos: se le pregunta al Worker)
+  if (p[0] === "puntualidad" && p.length <= 2) {
+    if (env && env.PUNT) return puntualidadApi(p, env, R);
+    const r = await doFetch("https://bus-compostela.lucasquintas237.workers.dev/api/" + p.join("/"), { headers: { Accept: "application/json" } });
+    return json(r.ok ? await r.json() : [], r.ok ? 200 : 502, 600);
+  }
   if (p[0] === "incidencias" && p.length === 1) return json(await incidents(ctx, lang), 200, TTL.short);
   if (p[0] === "lugares-interes") return json([], 200, TTL.day);
   return null;
+}
+
+/** Cron (cada 2 min): mide lo que STELA promete frente a cuándo llega de verdad (ver puntualidad.js). */
+export async function cronPuntualidad(env, ctx) {
+  const R = await red(ctx);
+  return registrarPuntualidad(env, R, async ids => {
+    const out = [];
+    for (let i = 0; i < ids.length; i += 50) {
+      const ft = Date.now();
+      const j = await getJson(RT + "paradas", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ codigosParada: ids.slice(i, i + 50).map(pad), tipoLinea: "U" }) });
+      for (const x of (j && j.data && j.data.tiempos) || []) {
+        if (x.esEmpresaPropia === false) continue;
+        const l = R.byCode[x.codigoLinea];
+        out.push({ parada: Number(x.codigoParada), lineaId: l ? l.id : Number(x.codigoLinea), ll: llegadaMs(x, ft) });
+      }
+    }
+    return out;
+  });
 }

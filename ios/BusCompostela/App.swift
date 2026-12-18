@@ -14,7 +14,11 @@ struct BusCompostelaApp: App {
 
     var body: some Scene {
         WindowGroup {
-            Group { if Demo.pantalla == "isla" { IslaDemo() } else { Raiz() } }
+            Group {
+                if Demo.pantalla == "isla" { IslaDemo() }
+                else if let p = Demo.pantalla, p.hasPrefix("resumen") { ResumenView(r: .ejemplo, demo: Int(p.dropFirst(7)) ?? 0) }
+                else { Raiz() }
+            }
                 .environmentObject(ajustes).environmentObject(favs).environmentObject(ubi)
                 .environmentObject(nav).environmentObject(red).environmentObject(alertas)
                 .preferredColorScheme(ajustes.tema.esquema)
@@ -66,6 +70,7 @@ struct Raiz: View {
         // color de acento del sistema: el rojo de STELA solo donde importa (en directo, avisos, tu destino)
         // Ajustes › Animaciones (y el modo simple): sin animaciones de verdad, no solo en el texto del ajuste
         .transaction { if ajustes.reducirMovimiento(rmSistema) { $0.disablesAnimations = true; $0.animation = nil } }
+        .task { Diario.shared.apuntar("abre") }
         .task {
             // número de incidencias en la pestaña Avisos
             if let i = try? await API.get("incidencias?lang=\(ajustes.idioma.rawValue)", as: [Incidencia].self) { avisosActivos = i.count }

@@ -8,5 +8,7 @@
     "binding": "ASSETS",
     "run_worker_first": ["/api", "/api/*"]
   },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  "triggers": { "crons": ["*/2 * * * *"] },
+  "d1_databases": [{ "binding": "PUNT", "database_name": "bus-compostela-puntualidad", "database_id": "36192fdc-ee63-4612-9ea9-e61295a592f5" }]
 }
