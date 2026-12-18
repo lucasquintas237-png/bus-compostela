@@ -1,76 +1,132 @@
 import SwiftUI
+import AVFoundation
 
-// MARK: - El bus de STELA en 3D
-// 72 fotos de una vuelta completa (Giro/giro_00…71.jpg, una cada 5°), sacadas del vídeo del bus girando.
-// Foto 11: de lado, con las puertas, morro a la derecha (va hacia el este); 29: por detrás (norte); 47: el otro lado
-// (oeste); 65: de frente (sur). Así, el rumbo del GPS dice qué foto toca: el bus mira hacia donde va de verdad.
+// MARK: - El bus de STELA en 3D, con el vídeo de una vuelta completa (Giro/giro.mp4, 20 s a 60 fps)
+// Gira solo reproduciendo el vídeo; con el dedo o con el rumbo del GPS se va al fotograma de ese ángulo
+// (1200 fotogramas: 0,3° cada uno). El vídeo lleva un fotograma clave cada 6 para que saltar sea instantáneo.
+// En el segundo 0,6 se ve de lado con las puertas y el morro a la derecha (va hacia el este); en el 8, por detrás
+// (norte); en el 13, el otro lado (oeste); en el 18, de frente (sur). 18° por segundo.
+
+@MainActor final class GiroVideo: ObservableObject {
+    let player: AVPlayer
+    private var buscando = false
+    private var pendiente: CMTime?
+    private var fin: NSObjectProtocol?
+    static let duracion = 20.0
+
+    init() {
+        let url = Bundle.main.url(forResource: "giro", withExtension: "mp4")
+        player = AVPlayer(playerItem: url.map { AVPlayerItem(url: $0) })
+        player.isMuted = true
+        player.preventsDisplaySleepDuringVideoPlayback = false
+        player.actionAtItemEnd = .none
+        // vuelta infinita
+        fin = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: player.currentItem, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.player.seek(to: .zero); if (self?.player.rate ?? 0) == 0 { self?.player.play() } }
+        }
+    }
+    deinit { if let fin { NotificationCenter.default.removeObserver(fin) } }
+
+    /// segundo del vídeo en el que el bus mira hacia ese rumbo
+    static func segundo(_ rumbo: Double) -> Double {
+        let t = ((145 - rumbo) / 18).truncatingRemainder(dividingBy: duracion)
+        return min(duracion - 0.02, t < 0 ? t + duracion : t)
+    }
+    var rumboActual: Double { 145 - player.currentTime().seconds * 18 }
+
+    func girar(velocidad: Float = 0.8) { player.rate = velocidad }
+    func parar() { player.pause() }
+
+    /// salta al fotograma exacto; si ya hay un salto en marcha, se queda solo con el último (así no se atasca)
+    func ir(_ rumbo: Double) {
+        if player.rate != 0 { player.pause() }
+        let t = CMTime(seconds: Self.segundo(rumbo), preferredTimescale: 600)
+        if buscando { pendiente = t; return }
+        buscando = true
+        player.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.buscando = false
+                if let p = self.pendiente { self.pendiente = nil; self.player.seek(to: p, toleranceBefore: .zero, toleranceAfter: .zero) }
+            }
+        }
+    }
+}
 
 struct BusGiro: View {
     /// rumbo en grados (0 norte, 90 este); nil y giraSolo = da vueltas despacio
     var rumbo: Double? = nil
     var giraSolo = false
-    @State private var angulo: Double = 0          // rumbo que se enseña (sin dar la vuelta larga al pasar de 359 a 0)
-    @State private var dedo: Double = 0            // grados que se ha girado con el dedo
-    @State private var arrastrando = false
-    @State private var origen = Date()             // para girar solo desde donde lo dejaste
-    @State private var volver: Task<Void, Never>?
+    @StateObject private var v = GiroVideo()
+    @State private var angulo: Double = 0
+    @State private var inicio: Double?          // ángulo al empezar a arrastrar
+    @State private var mover: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var rm
 
-    static let proporcion: CGFloat = 840.0 / 270.0
-    static func indice(_ rumbo: Double) -> Int { ((Int(((145 - rumbo) / 5).rounded()) % 72) + 72) % 72 }
-    static func foto(_ i: Int) -> UIImage { UIImage(named: String(format: "giro_%02d.jpg", i)) ?? UIImage() }
+    static let proporcion: CGFloat = 1800.0 / 580.0
     static func rumboCorto(_ desde: Double, _ hasta: Double) -> Double { desde + ((hasta - desde).truncatingRemainder(dividingBy: 360) + 540).truncatingRemainder(dividingBy: 360) - 180 }
 
     var body: some View {
-        Group {
-            if giraSolo && !rm && !arrastrando {
-                TimelineView(.animation(minimumInterval: 1.0 / 30)) { ctx in
-                    Fotograma(angulo: angulo - ctx.date.timeIntervalSince(origen) * 22)
-                }
-            } else {
-                Fotograma(angulo: angulo + dedo)
-            }
-        }
-        .aspectRatio(Self.proporcion, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 4)
-                .onChanged { v in
-                    if !arrastrando {
-                        // empezar desde la foto que se ve ahora mismo
-                        if giraSolo && !rm { angulo -= Date().timeIntervalSince(origen) * 22 }
-                        volver?.cancel()
-                        arrastrando = true
+        CapaVideo(player: v.player)
+            .aspectRatio(Self.proporcion, contentMode: .fit)
+            .background(Color(white: 0.925))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 4)
+                    .onChanged { g in
+                        if inicio == nil { mover?.cancel(); inicio = v.player.rate != 0 ? v.rumboActual : angulo }
+                        angulo = (inicio ?? 0) - g.translation.width * 0.6
+                        v.ir(angulo)
                     }
-                    dedo = -v.translation.width * 0.6
-                }
-                .onEnded { v in
-                    // un poco de inercia al soltar
-                    let extra = -v.predictedEndTranslation.width * 0.6 - dedo
-                    angulo += dedo; dedo = 0
-                    withAnimation(.easeOut(duration: 0.8)) { angulo += max(-120, min(120, extra * 0.5)) }
-                    origen = Date().addingTimeInterval(0.8)
-                    arrastrando = false
-                    // con rumbo de verdad, al rato vuelve a mirar hacia donde va el bus
-                    if let r = rumbo {
-                        volver = Task {
-                            try? await Task.sleep(for: .seconds(2.5))
-                            if Task.isCancelled { return }
-                            withAnimation(.spring(duration: 1.4, bounce: 0.15)) { angulo = Self.rumboCorto(angulo, r) }
+                    .onEnded { g in
+                        inicio = nil
+                        // inercia al soltar y, con rumbo de verdad, al rato vuelve a mirar hacia donde va el bus
+                        let extra = max(-120, min(120, -(g.predictedEndTranslation.width - g.translation.width) * 0.3))
+                        animar(a: angulo + extra, en: 0.7) {
+                            if let r = rumbo {
+                                try? await Task.sleep(for: .seconds(2.5))
+                                await girarHasta(Self.rumboCorto(angulo, r), en: 1.2)
+                            } else if giraSolo && !rm {
+                                try? await Task.sleep(for: .seconds(1.5))
+                                v.girar()
+                            }
                         }
                     }
-                }
-        )
-        .onAppear { angulo = rumbo ?? 120; origen = Date() }
-        .onChange(of: rumbo) { _, r in
-            guard let r, !arrastrando else { return }
-            withAnimation(.easeInOut(duration: 1.2)) { angulo = Self.rumboCorto(angulo, r) }
+            )
+            .onAppear {
+                if let r = rumbo { angulo = r; v.ir(r) }
+                else if giraSolo && !rm { angulo = 120; v.ir(120); v.girar() }
+                else { angulo = 120; v.ir(120) }
+            }
+            .onDisappear { mover?.cancel(); v.parar() }
+            .onChange(of: rumbo) { _, r in
+                guard let r, inicio == nil else { return }
+                animar(a: Self.rumboCorto(angulo, r), en: 1.2)
+            }
+            .accessibilityElement()
+            .accessibilityLabel("Bus de STELA")
+            .accessibilityHint("Desliza para girarlo")
+    }
+
+    /// gira hasta un ángulo pasando por todos los fotogramas, suave al final
+    func animar(a destino: Double, en s: Double, despues: (@MainActor () async -> Void)? = nil) {
+        mover?.cancel()
+        mover = Task { @MainActor in
+            await girarHasta(destino, en: s)
+            if Task.isCancelled { return }
+            await despues?()
         }
-        .sensoryFeedback(.selection, trigger: arrastrando ? BusGiro.indice(angulo + dedo) / 6 : 0)
-        .accessibilityElement()
-        .accessibilityLabel("Bus de STELA")
-        .accessibilityHint("Desliza para girarlo")
+    }
+    @MainActor func girarHasta(_ destino: Double, en s: Double) async {
+        let desde = angulo, pasos = max(1, Int(s * 60))
+        for k in 1...pasos {
+            if Task.isCancelled { return }
+            let x = Double(k) / Double(pasos), e = 1 - pow(1 - x, 3)     // ease-out
+            angulo = desde + (destino - desde) * e
+            v.ir(angulo)
+            try? await Task.sleep(for: .milliseconds(16))
+        }
     }
 
     /// "hacia el norte", "hacia el sureste"…
@@ -80,13 +136,21 @@ struct BusGiro: View {
     }
 }
 
-/// una foto del giro; animable, para que al cambiar de rumbo pase por las fotos de en medio
-private struct Fotograma: View, Animatable {
-    var angulo: Double
-    var animatableData: Double { get { angulo } set { angulo = newValue } }
-    var body: some View {
-        Image(uiImage: BusGiro.foto(BusGiro.indice(angulo))).resizable().interpolation(.high).scaledToFill()
+/// el vídeo en una capa de AVPlayer, sin controles
+private struct CapaVideo: UIViewRepresentable {
+    let player: AVPlayer
+    final class Vista: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        var capa: AVPlayerLayer { layer as! AVPlayerLayer }
     }
+    func makeUIView(context: Context) -> Vista {
+        let v = Vista()
+        v.capa.player = player
+        v.capa.videoGravity = .resizeAspectFill
+        v.backgroundColor = UIColor(white: 0.925, alpha: 1)
+        return v
+    }
+    func updateUIView(_ v: Vista, context: Context) { v.capa.player = player }
 }
 
 /// pantalla vacía con el bus girando despacio (en vez del icono gris)
