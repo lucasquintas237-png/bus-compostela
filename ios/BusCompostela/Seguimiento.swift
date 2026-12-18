@@ -111,6 +111,17 @@ struct DondeVaView: View {
             List {
                 if let l = loc {
                     Section {
+                        // el bus en 3D mirando hacia donde va de verdad (rumbo de la calle en su posición); se gira con el dedo
+                        if let t = l.trazado, l.linea != nil {
+                            let r = t.punto(l.busS).rumbo
+                            VStack(alignment: .leading, spacing: 8) {
+                                BusGiro(rumbo: r)
+                                Text("Va hacia \(BusGiro.haciaDonde(r)) · desliza para girarlo").font(.caption).foregroundStyle(.secondary)
+                            }
+                            .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 10, trailing: 12))
+                        } else if l.linea == nil {
+                            BusGiro(giraSolo: true).listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 10, trailing: 12))
+                        }
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 10) {
                                 if let li = l.linea { Chapa(texto: li.sinoptico, estilo: li.estilo) }
@@ -143,7 +154,7 @@ struct DondeVaView: View {
             }
             .transaction { $0.animation = nil }
             .scrollContentBackground(.hidden)
-            .frame(height: 320)
+            .frame(height: 450)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("Ver dónde va")

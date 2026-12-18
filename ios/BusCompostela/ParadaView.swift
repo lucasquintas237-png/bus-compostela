@@ -59,7 +59,7 @@ struct ParadaView: View {
                         }
                     }
                 } else {
-                    Vacio(titulo: "Sin buses", icono: "moon.zzz", texto: "Ahora mismo no hay buses previstos en esta parada")
+                    VacioBus(titulo: "Sin buses", texto: "Ahora mismo no hay buses previstos en esta parada")
                 }
                 PuntualidadSeccion(lista: punt.filter { x in lineaFiltro == nil || x.lineaId == lineaFiltro })
                 Section {

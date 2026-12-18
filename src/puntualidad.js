@@ -7,11 +7,10 @@
  *
  * En D1 solo se guardan sumas por parada, línea y hora del día (pocas escrituras y lecturas baratas):
  *   punt(parada, linea, hora, n, suma, puntual, tarde, pronto)    suma = segundos de diferencia acumulados
- * Lo que se está siguiendo (buses aún de camino) va en la caché del edge: si se pierde, solo se pierden esas muestras.
+ * Lo que se está siguiendo (buses aún de camino) va en una fila de la tabla estado (la caché del edge no guarda nada en workers.dev).
  */
-import { store, json } from "./common.js";
+import { json } from "./common.js";
 
-const SEGUIR = new Request("https://cache.bus-galicia/puntualidad-seguimiento-v1");
 const MARGEN = 90;              // ±90 s: "a su hora"
 const MIN_N = 5;                // por debajo no se enseña nada
 const HORA = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", hourCycle: "h23" });
@@ -21,7 +20,8 @@ export const ESQUEMA = `CREATE TABLE IF NOT EXISTS punt (
   parada INTEGER NOT NULL, linea INTEGER NOT NULL, hora INTEGER NOT NULL,
   n INTEGER NOT NULL DEFAULT 0, suma INTEGER NOT NULL DEFAULT 0,
   puntual INTEGER NOT NULL DEFAULT 0, tarde INTEGER NOT NULL DEFAULT 0, pronto INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (parada, linea, hora))`;
+  PRIMARY KEY (parada, linea, hora));
+CREATE TABLE IF NOT EXISTS estado (k TEXT PRIMARY KEY, v TEXT NOT NULL)`;
 
 /** Paradas que se vigilan: las que más líneas tienen (cubren casi todos los recorridos). */
 function panel(R) {
@@ -42,14 +42,15 @@ export async function registrar(env, R, tiempos) {
   }
   for (const v of porPar.values()) v.sort((a, b) => a - b);
 
-  const hit = await store().match(SEGUIR);
-  const seg = hit ? await hit.json() : {};
+  const fila = await env.PUNT.prepare("SELECT v FROM estado WHERE k = ?1").bind("seguimiento").first();
+  const seg = fila ? JSON.parse(fila.v) : {};
   const cerradas = [];
   for (const [k, s] of Object.entries(seg)) {
     const lls = porPar.get(k) || [];
     // el mismo bus: la llegada que más se parece a la última que se vio
     let mejor = null;
-    for (const ll of lls) if (Math.abs(ll - s.l) <= 6 * 60e3 && (mejor == null || Math.abs(ll - s.l) < Math.abs(mejor - s.l))) mejor = ll;
+    // (entre dos pasadas, 2 min, la hora prometida casi nunca se mueve más de 3 min: con más margen se cogía el bus anterior)
+    for (const ll of lls) if (Math.abs(ll - s.l) <= 3 * 60e3 && (mejor == null || Math.abs(ll - s.l) < Math.abs(mejor - s.l))) mejor = ll;
     if (mejor != null) {
       s.l = mejor; s.lt = now;
       if (mejor <= now) { cerradas.push([k, s, mejor]); delete seg[k]; }
@@ -65,7 +66,7 @@ export async function registrar(env, R, tiempos) {
     const ll = lls.find(x => x - now >= 8 * 60e3 && x - now <= 15 * 60e3);
     if (ll) seg[k] = { p: ll, l: ll, lt: now };
   }
-  await store().put(SEGUIR, new Response(JSON.stringify(seg), { headers: { "Cache-Control": "s-maxage=3600" } }));
+  await env.PUNT.prepare("INSERT INTO estado (k, v) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET v = ?2").bind("seguimiento", JSON.stringify(seg)).run();
 
   if (cerradas.length) {
     const st = env.PUNT.prepare(`INSERT INTO punt (parada, linea, hora, n, suma, puntual, tarde, pronto) VALUES (?1, ?2, ?3, 1, ?4, ?5, ?6, ?7)
