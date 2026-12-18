@@ -14,6 +14,7 @@ struct MapaView: View {
     @State private var selId: UUID?
     @State private var camaraAntes: MapCameraPosition?
     @Namespace private var mapa
+    @EnvironmentObject var ubi: Ubicacion
     @State private var paradaDelBus: Int?      // parada tocada con un bus elegido (su índice en el recorrido): el tiempo de ESE bus
     var sel: BusVivo? { selId.flatMap { id in vivos.buses.first { $0.id == id } } }
     var visibles: [BusVivo] {
@@ -91,10 +92,16 @@ struct MapaView: View {
             // ubicación y brújula a la misma altura que el filtro (los del sistema iban más abajo y más pequeños)
             .overlay(alignment: .topTrailing) {
                 VStack(spacing: 8) {
-                    MapUserLocationButton(scope: mapa).frame(width: 44, height: 44).vidrio(Circle())
+                    Button {
+                        if ubi.coord == nil { ubi.pedir() }
+                        withAnimation(.smooth) { camara = .userLocation(fallback: camara) }
+                    } label: {
+                        Image(systemName: camara.followsUserLocation ? "location.fill" : "location").font(.body.weight(.semibold))
+                            .foregroundStyle(Color.accentColor).frame(width: 44, height: 44).vidrio(Circle())
+                    }
+                    .buttonStyle(.plain).accessibilityLabel("Mi ubicación")
                     MapCompass(scope: mapa)
                 }
-                .buttonBorderShape(.circle).tint(.primary)
                 .padding(.trailing, 16).padding(.top, 8)
             }
             .overlay(alignment: .bottom) {
