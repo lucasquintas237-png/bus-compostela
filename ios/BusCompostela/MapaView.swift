@@ -13,6 +13,7 @@ struct MapaView: View {
     /// bus elegido: se queda solo en el mapa con su recorrido y sus próximas paradas; con la X vuelven todos
     @State private var selId: UUID?
     @State private var camaraAntes: MapCameraPosition?
+    @State private var paradaDelBus: Int?      // parada tocada con un bus elegido (su índice en el recorrido): el tiempo de ESE bus
     var sel: BusVivo? { selId.flatMap { id in vivos.buses.first { $0.id == id } } }
     var visibles: [BusVivo] {
         if let id = selId { return vivos.buses.filter { $0.id == id } }
@@ -45,11 +46,18 @@ struct MapaView: View {
                     MapPolyline(coordinates: t.tramo(b.s, t.len)).stroke(b.color, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
                     ForEach(proximas(b)) { x in
                         Annotation(x.p.nombre, coordinate: x.p.coord, anchor: .center) {
-                            Circle().fill(.white).stroke(b.color, lineWidth: 3).frame(width: 12, height: 12)
-                                .padding(8).contentShape(Rectangle())
-                                .onTapGesture { nav.rutas[.mapa, default: []].append(.parada(x.p.id)) }
+                            Group {
+                                if paradaDelBus == x.id {
+                                    Image(systemName: "mappin.circle.fill").font(.system(size: 28)).foregroundStyle(.white, Color.stela)
+                                        .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+                                } else {
+                                    Circle().fill(.white).stroke(b.color, lineWidth: 3).frame(width: 12, height: 12)
+                                }
+                            }
+                            .padding(8).contentShape(Rectangle())
+                            .onTapGesture { withAnimation(.smooth) { paradaDelBus = x.id } }
                         }
-                        .annotationTitles(.hidden)
+                        .annotationTitles(paradaDelBus == x.id ? .visible : .hidden)
                     }
                 }
                 ForEach(selId == nil ? Array(rutas.indices) : [], id: \.self) { i in
@@ -90,7 +98,7 @@ struct MapaView: View {
             }
             .overlay(alignment: .bottom) {
                 if let b = sel {
-                    TarjetaBus(b: b, proximas: proximas(b), cerrar: cerrar) { id in nav.rutas[.mapa, default: []].append(.parada(id)) }
+                    TarjetaBus(b: b, proximas: proximas(b), elegida: $paradaDelBus, cerrar: cerrar) { id in nav.rutas[.mapa, default: []].append(.parada(id)) }
                         .padding(.horizontal, 12).padding(.bottom, 8)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 } else {
@@ -116,11 +124,15 @@ struct MapaView: View {
         .task {
             await red.cargar(); vivos.empezar()
             // captura de demostración: un bus elegido
-            if Demo.pantalla == "mapabus" {
+            if Demo.pantalla == "mapabus" || Demo.pantalla == "mapabusparada" {
                 for _ in 0..<20 {
                     try? await Task.sleep(for: .seconds(1))
-                    let conRuta = vivos.buses.filter { $0.trazado != nil && !proximas($0).isEmpty }
-                    if let b = conRuta.first(where: { $0.sinoptico == "L5" }) ?? conRuta.first { seleccionar(b); break }
+                    let conRuta = vivos.buses.filter { $0.trazado != nil && proximas($0).count >= 4 }
+                    if let b = conRuta.first(where: { $0.sinoptico == "L5" }) ?? conRuta.first {
+                        seleccionar(b)
+                        if Demo.pantalla == "mapabusparada" { paradaDelBus = proximas(b)[3].id }
+                        break
+                    }
                 }
             }
         }
@@ -169,16 +181,22 @@ struct MapaView: View {
 
     func seleccionar(_ b: BusVivo) {
         hoja = nil
+        paradaDelBus = nil
         if selId == nil { camaraAntes = camara }
         selId = b.id
-        // encuadre: el bus y sus próximas paradas, dejando sitio abajo para la tarjeta
-        let cs = [b.coord] + proximas(b).prefix(6).map(\.p.coord)
+        // encuadre: el bus y sus próximas paradas enteras, en la mitad de arriba (la de abajo la tapa la tarjeta)
+        let cs = [b.coord] + proximas(b).prefix(10).map(\.p.coord)
         let la = cs.map(\.latitude), lo = cs.map(\.longitude)
-        let dLat = max(0.006, (la.max()! - la.min()!) * 1.5), dLon = max(0.006, (lo.max()! - lo.min()!) * 1.5)
-        let centro = CLLocationCoordinate2D(latitude: (la.min()! + la.max()!) / 2 - dLat * 0.35, longitude: (lo.min()! + lo.max()!) / 2)
-        withAnimation(.smooth(duration: 0.6)) { camara = .region(MKCoordinateRegion(center: centro, span: .init(latitudeDelta: dLat * 1.7, longitudeDelta: dLon))) }
+        let alto = max(0.005, la.max()! - la.min()!), ancho = max(0.005, lo.max()! - lo.min()!)
+        // en pantalla el mapa útil es ~0.5 del alto: se dobla el alto y se baja el centro para que todo quede arriba
+        // (MapKit agranda la otra dimensión lo que haga falta para la forma de la pantalla)
+        // pantalla de móvil: ancho/alto ≈ 0,46; en Santiago un grado de longitud mide 0,73 de uno de latitud
+        let dLon = ancho * 1.4, dLat = max(alto * 1.35 * 2.1, dLon * 0.73 / 0.46)
+        let centro = CLLocationCoordinate2D(latitude: (la.min()! + la.max()!) / 2 - dLat * 0.25, longitude: (lo.min()! + lo.max()!) / 2)
+        withAnimation(.smooth(duration: 0.6)) { camara = .region(MKCoordinateRegion(center: centro, span: .init(latitudeDelta: dLat, longitudeDelta: dLon))) }
     }
     func cerrar() {
+        paradaDelBus = nil
         selId = nil
         if let c = camaraAntes { withAnimation(.smooth(duration: 0.6)) { camara = c } }
         camaraAntes = nil
@@ -217,6 +235,7 @@ struct ProximaParada: Identifiable { let p: ParadaEnTrazado; let min: Int; var i
 struct TarjetaBus: View {
     let b: BusVivo
     let proximas: [ProximaParada]
+    @Binding var elegida: Int?
     let cerrar: () -> Void
     let abrir: (Int) -> Void
 
@@ -239,14 +258,16 @@ struct TarjetaBus: View {
                 .buttonStyle(.plain).foregroundStyle(.secondary)
                 .accessibilityLabel("Cerrar y ver todos los buses")
             }
-            if proximas.isEmpty {
+            if let k = elegida, let n = proximas.firstIndex(where: { $0.id == k }) {
+                detalle(proximas[n], paradas: n + 1)
+            } else if proximas.isEmpty {
                 Text(b.trazado == nil ? "Aún no se sabe por qué recorrido va" : b.trazado?.paradas == nil ? "Cargando sus paradas…" : "Llegando al final del recorrido")
                     .font(.subheadline).foregroundStyle(.secondary)
             } else {
                 ScrollView {
                     VStack(spacing: 0) {
                         ForEach(Array(proximas.prefix(12).enumerated()), id: \.element.id) { i, x in
-                            Button { abrir(x.p.id) } label: { fila(x, i: i, ultima: i == min(proximas.count, 12) - 1) }
+                            Button { withAnimation(.smooth) { elegida = x.id } } label: { fila(x, i: i, ultima: i == min(proximas.count, 12) - 1) }
                                 .buttonStyle(.plain)
                         }
                     }
@@ -263,6 +284,40 @@ struct TarjetaBus: View {
         let hace = max(0, Int(Date().timeIntervalSince(b.fixT)))
         let v = Int((b.raw.velocidad ?? 0).rounded())
         return (v >= 3 ? "\(v) km/h" : "Parado") + " · GPS hace " + (hace < 60 ? "\(hace) s" : "\(hace / 60) min")
+    }
+
+    /// la parada tocada: cuándo llega ESTE bus (no el próximo de la línea, que puede ser otro)
+    func detalle(_ x: ProximaParada, paradas n: Int) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Este \(b.sinoptico) llega a").font(.subheadline).foregroundStyle(.secondary)
+                    Text(x.p.nombre).font(.title3.weight(.semibold)).lineLimit(2)
+                    Text("Parada \(x.p.id) · a \(n) parada\(n == 1 ? "" : "s")" + (x.min > 0 ? " · a las \(Date().addingTimeInterval(Double(x.min) * 60).formatted(date: .omitted, time: .shortened))" : ""))
+                        .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                }
+                Spacer(minLength: 8)
+                if x.min <= 0 {
+                    Text("Ya").font(.system(size: 34, weight: .semibold, design: .rounded)).foregroundStyle(.green)
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 2) {
+                        Text("\(x.min)").font(.system(size: 34, weight: .semibold, design: .rounded)).monospacedDigit()
+                            .contentTransition(.numericText(value: Double(x.min)))
+                        Text("min").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .foregroundStyle(x.min <= 1 ? Color.green : Color.primary)
+                }
+            }
+            HStack(spacing: 8) {
+                Button { withAnimation(.smooth) { elegida = nil } } label: {
+                    Label("Sus paradas", systemImage: "list.bullet").frame(maxWidth: .infinity)
+                }
+                Button { abrir(x.p.id) } label: {
+                    Label("Todos en la parada", systemImage: "signpost.right").frame(maxWidth: .infinity)
+                }
+            }
+            .buttonStyle(.bordered).controlSize(.large).font(.subheadline.weight(.medium))
+        }
     }
 
     /// una parada como estación de una línea de metro: el trazo del color de la línea a la izquierda

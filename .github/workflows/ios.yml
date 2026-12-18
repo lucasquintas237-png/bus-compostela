@@ -56,9 +56,9 @@ jobs:
           xcrun simctl privacy "$UDID" grant location app.buscompostela.ios || true
           xcrun simctl location "$UDID" set 42.8783,-8.5445 || true
           mkdir -p capturas
-          for s in favoritas parada cerca lineas linea mapa dondeva comollegar avisos ajustes interurbano buscar comoir isla mapabus; do
+          for s in favoritas parada cerca lineas linea mapa dondeva comollegar avisos ajustes interurbano buscar comoir isla mapabus mapabusparada; do
             xcrun simctl launch "$UDID" app.buscompostela.ios -pantalla $s
-            if [ "$s" = "mapabus" ]; then sleep 24; else sleep 14; fi
+            case "$s" in mapabus*) sleep 24 ;; *) sleep 14 ;; esac
             xcrun simctl io "$UDID" screenshot "capturas/$s.png"
             xcrun simctl terminate "$UDID" app.buscompostela.ios || true
           done
