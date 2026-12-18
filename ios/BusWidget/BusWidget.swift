@@ -55,17 +55,25 @@ struct VistaParada: View {
     @Environment(\.widgetFamily) var familia
 
     func min(_ d: Date) -> Int { max(0, Int((d.timeIntervalSince(e.date) / 60).rounded())) }
+    /// "ya", "12 min" o, desde una hora, la hora ("mañana 07:32"): de noche STELA ya da el primero de mañana
+    func espera(_ d: Date, ya: String = "ya") -> String {
+        let m = min(d)
+        if m == 0 { return ya }
+        if m < 60 { return "\(m) min" }
+        let h = d.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+        return Calendar.current.isDate(d, inSameDayAs: e.date) ? h : "mañana \(h)"
+    }
     var visibles: [LineaW] { e.lineas.filter { $0.llega > e.date.addingTimeInterval(-60) } }
 
     var body: some View {
         switch familia {
         case .accessoryInline:
-            if let l = visibles.first { Text("\(l.sinoptico) \(min(l.llega) == 0 ? "ya" : "\(min(l.llega)) min") · \(e.nombre)") } else { Text(e.nombre) }
+            if let l = visibles.first { Text("\(l.sinoptico) \(espera(l.llega)) · \(e.nombre)") } else { Text(e.nombre) }
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
                 Text(e.nombre).font(.caption.weight(.semibold)).lineLimit(1)
                 ForEach(visibles.prefix(2), id: \.sinoptico) { l in
-                    Text("\(l.sinoptico)  \(min(l.llega) == 0 ? "ya" : "\(min(l.llega)) min")").font(.caption).monospacedDigit()
+                    Text("\(l.sinoptico)  \(espera(l.llega))").font(.caption).monospacedDigit()
                 }
             }
         default:
@@ -81,7 +89,7 @@ struct VistaParada: View {
                     HStack(spacing: 8) {
                         ChapaW(t: l.sinoptico, estilo: l.estilo)
                         Spacer(minLength: 0)
-                        Text(min(l.llega) == 0 ? "Ya" : "\(min(l.llega)) min").font(.subheadline.weight(.semibold)).monospacedDigit()
+                        Text(espera(l.llega, ya: "Ya")).font(.subheadline.weight(.semibold)).monospacedDigit()
                             .foregroundStyle(min(l.llega) <= 2 ? .green : .primary)
                     }
                 }

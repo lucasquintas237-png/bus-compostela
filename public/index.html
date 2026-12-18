@@ -1449,6 +1449,10 @@ function startRefresh(load) {
 document.addEventListener("click", e => { if (e.target.closest("#refresh") && manualRefresh) manualRefresh(); });
 
 /* números que ruedan */
+// esperas de una hora o más (de noche STELA ya da el primer bus de mañana): la hora, no "1352 min"
+const horaDe = m => new Date(Date.now() + m * 60000).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+const esManana = m => new Date(Date.now() + m * 60000).toDateString() !== new Date().toDateString();
+const unidad = (m, ya = "") => m <= 0 ? ya : m >= 60 ? (esManana(m) ? "mañana" : "") : "min";
 function num(key, value) {
   const changed = prevMins[key] !== undefined && prevMins[key] !== value;
   prevMins[key] = value;
@@ -1471,7 +1475,7 @@ async function vInicio() {
       const next = p ? [...(p.lineas || [])].sort((a, b) => a.minutosProximoPaso - b.minutosProximoPaso) : [];
       return `<a class="favcard" href="#/parada/${f.id}">
         <div class="top"><span class="star"><span class="ms fill">star</span></span><div style="flex:1;min-width:0"><div class="title-m">${esc(f.nombre)}</div><div class="body-m">Parada ${esc(f.id)}</div></div><span class="ms" style="color:var(--on-surface-variant)">chevron_right</span></div>
-        <div class="pills">${p ? (next.length ? next.map((l, j) => `<span class="pill" style="--i:${anim ? j : 0};${anim ? "" : "animation:none"}">${badge(l)}${l.minutosProximoPaso <= 0 ? "Ya" : `<span>${num(f.id + "-" + l.id, l.minutosProximoPaso)} min</span>`}</span>`).join("")
+        <div class="pills">${p ? (next.length ? next.map((l, j) => `<span class="pill" style="--i:${anim ? j : 0};${anim ? "" : "animation:none"}">${badge(l)}${l.minutosProximoPaso <= 0 ? "Ya" : l.minutosProximoPaso >= 60 ? `<span>${esManana(l.minutosProximoPaso) ? "mañana " : ""}${horaDe(l.minutosProximoPaso)}</span>` : `<span>${num(f.id + "-" + l.id, l.minutosProximoPaso)} min</span>`}</span>`).join("")
           : `<span class="body-m">Sin buses próximos</span>`) : `<span class="body-m">Sin datos</span>`}</div></a>`;
     }).join("");
     if (anim) await render(head("Favoritas", cityChip() + "Próximos buses en tus paradas", refreshBtn()) + wavy() + `<div id="favs">${cards}</div>`);
@@ -1530,7 +1534,7 @@ async function vParada(id, lineaFiltro) {
     const ls = [...(p.lineas || [])].filter(l => !lineaFiltro || l.id == lineaFiltro).sort((a, b) => a.minutosProximoPaso - b.minutosProximoPaso);
     const fav = favs.has(p.id);
     const [first, ...rest] = ls;
-    const mins = (l, k) => l.minutosProximoPaso <= 0 ? "Ya" : num(k, l.minutosProximoPaso);
+    const mins = (l, k) => l.minutosProximoPaso <= 0 ? "Ya" : l.minutosProximoPaso >= 60 ? horaDe(l.minutosProximoPaso) : num(k, l.minutosProximoPaso);
     const x = first ? Math.max(0, Math.min(1, 1 - first.minutosProximoPaso / 20)) : 0;
     const hero = first ? `
       <a class="hero" href="#/linea/${first.id}" style="${lineVars(first)}">
@@ -1538,7 +1542,7 @@ async function vParada(id, lineaFiltro) {
         ${badge(first, "l")}
         <div style="min-width:0"><div class="live"><i></i>${first.minutosProximoPaso <= 2 ? "Llegando" : "Próximo bus"}</div>
           <div class="sub">Paso a las ${esc((first.proximoPaso || "").slice(11))}</div></div>
-        <div class="mins"><span class="display">${mins(first, "h" + first.id)}</span><span class="unit">${first.minutosProximoPaso <= 0 ? "" : "min"}</span></div>
+        <div class="mins"><span class="display">${mins(first, "h" + first.id)}</span><span class="unit">${unidad(first.minutosProximoPaso)}</span></div>
         <div class="dest">${esc(first.nombre)}</div>
         <div class="bustrack"><div class="road">${WAVE}</div><span class="bus" style="--x:${x}"><span class="ms fill" style="font-size:22px">directions_bus</span></span><span class="ms fill stop">location_on</span></div>
       </a><div class="herobtns">${first.minutosProximoPaso > 0 ? `<a class="btn tonal" href="#/mapa/bus/${p.id}/${first.id}"><span class="ms">share_location</span>Ver dónde va</a>` : ""}${BusAlerts && first.minutosProximoPaso > 1 ? `<button class="btn tonal alertbtn" data-alert="${first.id}"><span class="ms">notifications</span>Avisarme</button>` : ""}</div>`
@@ -1547,7 +1551,7 @@ async function vParada(id, lineaFiltro) {
         <a class="item" href="#/linea/${l.id}">${badge(l, "m")}
           <div class="txt"><div class="title-m">${esc(l.nombre)}</div><div class="body-m">A las ${esc((l.proximoPaso || "").slice(11))}</div></div>
           ${BusAlerts && l.minutosProximoPaso > 1 ? `<button class="iconbtn bellbtn" data-alert="${l.id}" title="Avisarme" aria-label="Avisarme del ${esc(l.sinoptico)}"><span class="ms">notifications</span></button>` : ""}
-          <div class="trail"><b>${mins(l, "r" + l.id)}</b><span>${l.minutosProximoPaso <= 0 ? "llegando" : "min"}</span></div></a>`)) : "";
+          <div class="trail"><b>${mins(l, "r" + l.id)}</b><span>${unidad(l.minutosProximoPaso, "llegando")}</span></div></a>`)) : "";
     // STELA no respondió: el Worker manda los últimos tiempos buenos, ya descontados
     const stale = p.desfasado ? `<p class="body-m tip"><span class="ms" style="font-size:18px;vertical-align:-4px">cloud_sync</span> STELA va lento: tiempos de las ${esc((p.actualizado || "").slice(11))}, ya descontados. Se actualizan en unos segundos.</p>` : "";
     if (p.desfasado) setTimeout(() => { if (tok === routeToken && manualRefresh) manualRefresh(); }, 10000);   // volver a pedir pronto
