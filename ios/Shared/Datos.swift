@@ -199,7 +199,14 @@ enum Texto {
         if t.contains("("), !t.contains(")") { t = t.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: "  ", with: " ").trimmingCharacters(in: .whitespaces) }
         return t.isEmpty ? nombre : t
     }
-    static func min(_ m: Int) -> String { m <= 0 ? "Ya" : "\(m) min" }
+    static func min(_ m: Int) -> String { m <= 0 ? "Ya" : m >= 60 ? cuando(m) : "\(m) min" }
+    /// esperas de una hora o más, como hora: "a las 07:32", o "mañana a las 07:32" (de madrugada STELA da el primero del día)
+    static func cuando(_ m: Int) -> String {
+        let d = Date().addingTimeInterval(Double(m) * 60)
+        let h = d.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+        return Calendar.current.isDateInToday(d) ? "a las \(h)" : "mañana a las \(h)"
+    }
+    static func esManana(_ m: Int) -> Bool { !Calendar.current.isDateInToday(Date().addingTimeInterval(Double(m) * 60)) }
     static func distancia(_ d: Double) -> String { d < 1000 ? "\(Int(d.rounded())) m" : String(format: "%.1f km", d / 1000) }
     /// "PRAZA DE GALICIA (SANTIAGO)" → "Praza de Galicia"
     static func lugar(_ s: String) -> String {

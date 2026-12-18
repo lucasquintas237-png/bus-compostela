@@ -123,7 +123,7 @@ struct LineaView: View {
                             }
                             Spacer(minLength: 4)
                             if let m = directo[p.id] {
-                                Text(m <= 0 ? "Ya" : "\(m) min").font(.subheadline.weight(.semibold)).monospacedDigit()
+                                Text(Texto.min(m)).font(.subheadline.weight(.semibold)).monospacedDigit()
                                     .foregroundStyle(m <= 2 ? .green : .primary)
                                     .contentTransition(.numericText(value: Double(m)))
                             }

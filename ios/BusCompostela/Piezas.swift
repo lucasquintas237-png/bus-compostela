@@ -24,14 +24,23 @@ struct Minutos: View {
     var grande = false
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 2) {
-            Text(m <= 0 ? "Ya" : "\(m)")
-                .font(grande ? .system(size: 56, weight: .semibold, design: .rounded) : .title2.weight(.semibold))
-                .monospacedDigit()
-                .contentTransition(.numericText(value: Double(m)))
-            if m > 0 { Text("min").font(grande ? .title3 : .footnote).foregroundStyle(.secondary) }
+            if m >= 60 {
+                // una hora o más: la hora a la que pasa ("07:32", con "mañana" si es otro día), no "1352 min"
+                VStack(alignment: .trailing, spacing: 0) {
+                    if Texto.esManana(m) { Text("mañana").font(grande ? .subheadline : .caption2).foregroundStyle(.secondary) }
+                    Text(Date().addingTimeInterval(Double(m) * 60), format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+                        .font(grande ? .system(size: 44, weight: .semibold, design: .rounded) : .title3.weight(.semibold)).monospacedDigit()
+                }
+            } else {
+                Text(m <= 0 ? "Ya" : "\(m)")
+                    .font(grande ? .system(size: 56, weight: .semibold, design: .rounded) : .title2.weight(.semibold))
+                    .monospacedDigit()
+                    .contentTransition(.numericText(value: Double(m)))
+                if m > 0 { Text("min").font(grande ? .title3 : .footnote).foregroundStyle(.secondary) }
+            }
         }
         .foregroundStyle(m <= 2 ? Color.green : Color.primary)
-        .accessibilityLabel(m <= 0 ? "Llegando" : "\(m) minutos")
+        .accessibilityLabel(m <= 0 ? "Llegando" : m >= 60 ? "Pasa " + Texto.cuando(m) : "\(m) minutos")
     }
 }
 

@@ -139,7 +139,7 @@ struct DondeVaView: View {
                     if !l.siguientes.isEmpty {
                         Section("Le quedan hasta tu parada") {
                             ForEach(l.siguientes, id: \.p) { x in
-                                HStack { Text(x.p.nombre).lineLimit(1); Spacer(); Text(x.min <= 0 ? "Ya" : "\(x.min) min").monospacedDigit().foregroundStyle(.secondary) }
+                                HStack { Text(x.p.nombre).lineLimit(1); Spacer(); Text(Texto.min(x.min)).monospacedDigit().foregroundStyle(.secondary) }
                             }
                             HStack {
                                 Image(systemName: "mappin.circle.fill").foregroundStyle(.white, Color.stela)
@@ -175,7 +175,7 @@ struct DondeVaView: View {
         guard let li = l.linea else { return l.acabaDePasar ? "El \(sin) acaba de pasar" : "Ahora no hay más \(sin) previstos" }
         if l.enCabecera { return "El \(li.sinoptico) está en la cabecera" }
         if l.otraVuelta { return "El \(li.sinoptico) está terminando otra vuelta" }
-        if l.trazado == nil { return li.min <= 0 ? "Llegando a tu parada" : "Llega en \(li.min) min" }
+        if l.trazado == nil { return li.min <= 0 ? "Llegando a tu parada" : li.min >= 60 ? "Llega " + Texto.cuando(li.min) : "Llega en \(li.min) min" }
         let n = l.siguientes.count
         return n == 0 ? "Está llegando a tu parada" : "A \(n) parada\(n == 1 ? "" : "s") de la tuya"
     }

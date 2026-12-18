@@ -341,7 +341,7 @@ struct TarjetaBus: View {
             .frame(width: 16)
             Text(x.p.nombre).font(i == 0 ? .subheadline.weight(.semibold) : .subheadline).lineLimit(1)
             Spacer(minLength: 8)
-            Text(x.min <= 0 ? "Ya" : "\(x.min) min").font(.subheadline.weight(i == 0 ? .semibold : .regular)).monospacedDigit()
+            Text(Texto.min(x.min)).font(.subheadline.weight(i == 0 ? .semibold : .regular)).monospacedDigit()
                 .foregroundStyle(x.min <= 1 ? Color.green : (i == 0 ? Color.primary : Color.secondary))
                 .contentTransition(.numericText(value: Double(x.min)))
             Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
