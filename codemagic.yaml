@@ -1,0 +1,70 @@
+# Compilación de la app de iOS en Codemagic (plan gratis), igual que el workflow de GitHub Actions:
+# simulador + IPA sin firmar (para SideStore) + capturas de todas las pantallas.
+workflows:
+  ios:
+    name: iOS
+    instance_type: mac_mini_m2
+    max_build_duration: 40
+    environment:
+      xcode: latest
+    triggering:
+      events: [push]
+      branch_patterns:
+        - pattern: main
+          include: true
+      cancel_previous_builds: true
+    when:
+      changeset:
+        includes: ["ios/**", "codemagic.yaml"]
+    scripts:
+      - name: Generar el proyecto
+        script: |
+          xcodebuild -version
+          cd ios && brew install xcodegen && xcodegen
+
+      - name: Compilar para el simulador
+        script: |
+          cd ios
+          xcodebuild -project BusCompostela.xcodeproj -scheme BusCompostela -configuration Debug \
+            -sdk iphonesimulator -derivedDataPath build/sim -quiet build
+          cd build/sim/Build/Products/Debug-iphonesimulator && zip -qr "$CM_BUILD_DIR/BusCompostela-simulador.zip" BusCompostela.app
+
+      - name: Compilar para iPhone (sin firmar, para SideStore)
+        script: |
+          cd ios
+          xcodebuild -project BusCompostela.xcodeproj -scheme BusCompostela -configuration Release \
+            -sdk iphoneos -derivedDataPath build/dev -quiet build CODE_SIGNING_ALLOWED=NO
+          mkdir -p Payload && cp -R build/dev/Build/Products/Release-iphoneos/BusCompostela.app Payload/
+          zip -qr "$CM_BUILD_DIR/BusCompostela.ipa" Payload
+
+      - name: Capturas en el simulador
+        script: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          d=json.load(sys.stdin)["devices"]
+          ios=sorted([k for k in d if "iOS" in k], key=lambda k:[int(x) for x in k.split("iOS-")[1].split("-")])
+          devs=[x for x in d[ios[-1]] if x["name"].startswith("iPhone")]
+          pro=[x for x in devs if "Pro" in x["name"] and "Max" not in x["name"]]
+          print((pro or devs)[-1]["udid"])')
+          echo "Simulador: $UDID"
+          xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
+          xcrun simctl install "$UDID" ios/build/sim/Build/Products/Debug-iphonesimulator/BusCompostela.app
+          mkdir -p capturas
+          xcrun simctl privacy "$UDID" grant location app.buscompostela.ios || true
+          xcrun simctl location "$UDID" set 42.8783,-8.5445 || true
+          for s in favoritas parada lineas linea mapa dondeva comollegar avisos buscar comoir isla mapabus mapabusparada; do
+            xcrun simctl launch "$UDID" app.buscompostela.ios -pantalla $s
+            case "$s" in mapabus*) sleep 22 ;; *) sleep 12 ;; esac
+            xcrun simctl io "$UDID" screenshot "capturas/$s.png"
+            xcrun simctl terminate "$UDID" app.buscompostela.ios || true
+          done
+          xcrun simctl ui "$UDID" appearance dark
+          xcrun simctl launch "$UDID" app.buscompostela.ios -pantalla parada; sleep 12
+          xcrun simctl io "$UDID" screenshot capturas/parada-oscuro.png
+          cd capturas && zip -q ../capturas.zip *.png
+
+    artifacts:
+      - BusCompostela.ipa
+      - BusCompostela-simulador.zip
+      - capturas.zip

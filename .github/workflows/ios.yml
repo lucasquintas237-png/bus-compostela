@@ -1,9 +1,8 @@
 name: iOS
 
+# solo a mano: los minutos gratis de Mac en un repo privado se acaban; las compilaciones normales van por Codemagic (codemagic.yaml)
 on:
   workflow_dispatch:
-  push:
-    paths: ["ios/**", ".github/workflows/ios.yml"]
 
 jobs:
   build:
