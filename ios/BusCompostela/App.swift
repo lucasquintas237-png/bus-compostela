@@ -14,7 +14,7 @@ struct BusCompostelaApp: App {
 
     var body: some Scene {
         WindowGroup {
-            Raiz()
+            Group { if Demo.pantalla == "isla" { IslaDemo() } else { Raiz() } }
                 .environmentObject(ajustes).environmentObject(favs).environmentObject(ubi)
                 .environmentObject(nav).environmentObject(red).environmentObject(alertas)
                 .preferredColorScheme(ajustes.tema.esquema)

@@ -83,6 +83,11 @@ struct LineaView: View {
     @State private var ruta: [CLLocationCoordinate2D] = []
     @State private var info: DetalleLinea?
     @State private var incid: [Incidencia] = []
+    /// cuándo pasa el próximo bus de esta línea por cada parada, en directo (los mismos datos que la ficha de la parada)
+    @State private var directo: [Int: Int] = [:]
+    @State private var conDirecto = false
+
+    private struct TiempoMulti: Decodable { let lineaId: Int; let min: Int }
 
     var body: some View {
         List {
@@ -115,7 +120,11 @@ struct LineaView: View {
                                 Text("Parada \(p.id)").font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 4)
-                            if let m = p.minuto, m > 0 { Text("\(m) min").font(.footnote).monospacedDigit().foregroundStyle(.secondary) }
+                            if let m = directo[p.id] {
+                                Text(m <= 0 ? "Ya" : "\(m) min").font(.subheadline.weight(.semibold)).monospacedDigit()
+                                    .foregroundStyle(m <= 2 ? .green : .primary)
+                                    .contentTransition(.numericText(value: Double(m)))
+                            }
                         }
                     }
                 }
@@ -124,7 +133,11 @@ struct LineaView: View {
                     Picker("Sentido", selection: $sel) { ForEach(trayectos) { Text($0.nombre).tag(Optional($0.id)) } }
                         .pickerStyle(.menu).textCase(nil).padding(.leading, -12)
                 } else { Text("\(paradas.count) paradas") }
-            } footer: { if !paradas.isEmpty { Text("Minutos desde la salida, según el horario de STELA") } }
+            } footer: {
+                if !paradas.isEmpty {
+                    Text(conDirecto ? "Cuándo pasa el próximo \(linea.sinoptico) por cada parada, en directo" : "Sin tiempos en directo ahora mismo")
+                }
+            }
 
             if let i = info?.informacion, !i.isEmpty {
                 Section("Información") {
@@ -163,6 +176,20 @@ struct LineaView: View {
             paradas = (try? await API.get("trayectos/\(t)/paradas", as: [ParadaCorta].self)) ?? []
             let r = try? await API.get("trayectos/\(t)/recorrido", as: Recorrido.self)
             ruta = r?.coordinates.compactMap { $0.count >= 2 ? CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) : nil } ?? []
+            // tiempos en directo de toda la línea, y se refrescan cada 30 s mientras la miras
+            directo = [:]
+            while !Task.isCancelled {
+                let ids = paradas.map { String($0.id) }.joined(separator: ",")
+                if !ids.isEmpty, let t = try? await API.get("tiempos?paradas=\(ids)", as: [String: [TiempoMulti]].self) {
+                    var d: [Int: Int] = [:]
+                    for (k, v) in t {
+                        if let id = Int(k), let m = v.filter({ $0.lineaId == linea.id }).map(\.min).min() { d[id] = m }
+                    }
+                    withAnimation(.smooth) { directo = d }
+                    conDirecto = !d.isEmpty
+                }
+                try? await Task.sleep(for: .seconds(30))
+            }
         }
     }
 }

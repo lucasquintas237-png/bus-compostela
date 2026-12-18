@@ -238,4 +238,12 @@ extension Color {
     static let stela = Color(hex: "#c8102e")
     /// colores de línea muy claros (C1, C3, C4, C5…): necesitan borde para verse sobre el mapa
     static func claro(_ hex: String?) -> Bool { Color.sobre(hex) != .white }
+    /// el color de la línea aclarado lo justo para leerse sobre negro (la Dynamic Island): los azules y verdes oscuros se pierden
+    static func sobreNegro(_ hex: String?) -> Color {
+        let (r, g, b) = rgb(hex ?? "#607d8b")
+        let lin = { (v: Double) in v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        let L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+        let t = L >= 0.18 ? 0 : min(0.6, (0.18 - L) / 0.18 * 0.6)     // cuánto blanco mezclar
+        return Color(red: r + (1 - r) * t, green: g + (1 - g) * t, blue: b + (1 - b) * t)
+    }
 }

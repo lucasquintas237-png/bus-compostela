@@ -304,6 +304,8 @@ a.item:hover .lead .ms{transform:rotate(-30deg)}
 .metro .txt .title-m{line-height:1.25}
 .metro li.end .title-m{font-weight:800}
 .metro .chips{margin-top:4px}
+.metro .mt{margin-left:auto;flex:none;font-weight:600;font-variant-numeric:tabular-nums;color:var(--on-surface);transition:color .2s}
+.metro .mt.ya{color:var(--live,#1e8e3e)}
 
 /* Favoritas vacía: una acción clara y paradas cercanas para guardar */
 .welcome{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:32px 24px 28px;border-radius:var(--r-xxl);background:var(--sc-low);margin-top:16px}
@@ -1782,10 +1784,31 @@ async function vLinea(id) {
         return `<li class="${end ? "end" : ""}${other.length ? " xfer" : ""}" style="--i:${Math.min(i, 14)}"><a href="#/parada/${p.id}">
           <span class="dot"></span>
           <span class="txt"><span class="title-m">${esc(p.nombre)}</span>
-            <span class="body-m">${i === 0 ? "Sale de aquí · " : i === ps.length - 1 ? "Final · " : ""}Parada ${esc(p.codigo ?? p.id)}${p.minuto && i > 0 ? ` · ${p.minuto} min desde la salida` : ""}</span>
-            ${other.length ? `<span class="chips">${other.map(x => badge(x)).join("")}</span>` : ""}</span></a></li>`;
-      }).join("")}</ol>` : state("route", "Sin paradas.");
+            <span class="body-m">${i === 0 ? "Sale de aquí · " : i === ps.length - 1 ? "Final · " : ""}Parada ${esc(p.codigo ?? p.id)}</span>
+            ${other.length ? `<span class="chips">${other.map(x => badge(x)).join("")}</span>` : ""}</span>
+          <span class="mt" data-p="${p.id}"></span></a></li>`;
+      }).join("")}</ol><p class="body-m" id="trnote" style="margin:8px 4px 0;color:var(--on-surface-variant)"></p>` : state("route", "Sin paradas.");
     box.classList.remove("enter"); void box.offsetWidth; box.classList.add("enter");
+    // cuándo pasa el próximo bus de esta línea por cada parada: los mismos tiempos en directo que la ficha de la parada
+    // (antes se enseñaban los minutos desde la salida según el horario, y parecían otro tiempo de llegada)
+    const live = async () => {
+      if (!box.isConnected || box.dataset.req != tid) return;
+      let r = null;
+      try { r = await api(`/tiempos?paradas=${ps.map(p => p.id).join(",")}`); } catch {}
+      if (!box.isConnected || box.dataset.req != tid) return;
+      let n = 0;
+      box.querySelectorAll(".mt").forEach(el => {
+        const ms = ((r && r[el.dataset.p]) || []).filter(x => x.lineaId == l.id).map(x => x.min);
+        const m = ms.length ? Math.min(...ms) : null;
+        if (m != null) n++;
+        el.textContent = m == null ? "" : m <= 0 ? "Ya" : `${m} min`;
+        el.classList.toggle("ya", m != null && m <= 2);
+      });
+      const note = document.getElementById("trnote");
+      if (note) note.textContent = r ? (n ? `Cuándo pasa el próximo ${l.sinoptico} por cada parada, en directo` : "Sin tiempos en directo ahora mismo") : "";
+      setTimeout(live, 30000);
+    };
+    if (ps.length) live();
   };
   if (tr.length) { document.getElementById("tr").onclick = e => { const b = e.target.closest("[data-t]"); if (b) loadTr(b.dataset.t); }; loadTr(tr[0].id); }
 }

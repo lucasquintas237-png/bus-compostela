@@ -106,89 +106,25 @@ struct WidgetParada: Widget {
 
 // MARK: - Actividad en directo de "Avisarme": cuenta atrás en la pantalla bloqueada y la Dynamic Island
 
-/// El recorrido del bus hasta tu parada, dibujado: la calle en el color de la línea, las paradas que le quedan,
-/// el bus donde va según su GPS y tu parada al final. La fina barra de abajo avanza sola con el tiempo.
-struct RecorridoVivo: View {
-    let a: LlegadaAttributes
-    let s: LlegadaAttributes.ContentState
-    var compacto = false        // en la Dynamic Island hay poca altura: sin barra de tiempo y con el botón de cancelar en la fila de texto
-    var color: Color { Color(hex: a.estilo) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            GeometryReader { g in
-                let w = g.size.width, ini: CGFloat = 14, fin = w - 16
-                let x = ini + (fin - ini) * CGFloat(s.conGPS ? max(0.04, min(0.92, s.avance)) : max(0.04, min(0.92, s.avance)))
-                let n = min(s.quedan, 6)
-                ZStack(alignment: .leading) {
-                    // calle que queda (clara) y la recorrida (llena)
-                    Capsule().fill(color.opacity(0.28)).frame(width: fin - ini, height: 6).offset(x: ini)
-                    Capsule().fill(color).frame(width: max(6, x - ini), height: 6).offset(x: ini)
-                    // paradas que le quedan, repartidas entre el bus y tu parada
-                    ForEach(0..<n, id: \.self) { k in
-                        Circle().fill(.white).stroke(color, lineWidth: 2.5).frame(width: 9, height: 9)
-                            .offset(x: x + (fin - x) * CGFloat(k + 1) / CGFloat(n + 1) - 4.5)
-                    }
-                    // tu parada
-                    Image(systemName: "mappin.circle.fill").font(.system(size: 22)).foregroundStyle(.white, Color.stela)
-                        .offset(x: fin - 11)
-                    // el bus
-                    Image(systemName: "bus.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.sobre(a.estilo))
-                        .frame(width: 28, height: 28).background(color, in: Circle())
-                        .overlay(Circle().stroke(.white, lineWidth: 2))
-                        .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
-                        .offset(x: x - 14)
-                }
-                .frame(height: 30)
-            }
-            .frame(height: 30)
-            if !compacto {
-                ProgressView(timerInterval: s.desde...max(s.desde.addingTimeInterval(1), s.llega), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
-                    .progressViewStyle(.linear).tint(color.opacity(0.7)).scaleEffect(y: 0.6)
-            }
-            HStack(spacing: 4) {
-                if s.retraso >= 2 {
-                    Text("+\(s.retraso) min").font(.caption.weight(.bold)).foregroundStyle(.orange)
-                        .padding(.horizontal, 5).background(Color.orange.opacity(0.2), in: Capsule())
-                }
-                if s.conGPS {
-                    Image(systemName: "dot.radiowaves.left.and.right").font(.caption2)
-                    Text(s.quedan == 0 ? "Llegando a tu parada" : (s.siguientes.first.map { "Hacia \($0)" } ?? "En camino")).lineLimit(1)
-                } else {
-                    Image(systemName: "clock").font(.caption2)
-                    Text("Según los minutos de STELA").lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                if s.conGPS && s.quedan > 0 { Text("\(s.quedan) parada\(s.quedan == 1 ? "" : "s")").monospacedDigit() }
-                if compacto {
-                    Button(intent: CancelarAvisoIntent(avisoId: a.avisoId)) {
-                        Image(systemName: "xmark").font(.caption.weight(.bold)).frame(width: 26, height: 26)
-                    }
-                    .buttonStyle(.plain).foregroundStyle(.white).background(Color.red.opacity(0.85), in: Circle())
-                    .accessibilityLabel("Cancelar aviso")
-                }
-            }
-            .font(.caption).foregroundStyle(.secondary)
-        }
-    }
-}
-
 struct ActividadLlegada: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: LlegadaAttributes.self) { ctx in
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
-                    ChapaW(t: ctx.attributes.sinoptico, estilo: ctx.attributes.estilo)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("Llega a \(ctx.attributes.parada)").font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Text("Hacia \(ctx.attributes.destino)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top, spacing: 12) {
+                    AnilloLlegada(a: ctx.attributes, s: ctx.state, tam: 44)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("\(ctx.attributes.sinoptico) · Hacia \(ctx.attributes.destino)").font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text(ctx.attributes.parada).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
+                    .padding(.top, 4)
                     Spacer(minLength: 4)
-                    Text(timerInterval: Date.now...max(Date.now, ctx.state.llega), countsDown: true)
-                        .font(.title2.weight(.semibold)).monospacedDigit().multilineTextAlignment(.trailing).frame(width: 78)
+                    CuentaLlegada(a: ctx.attributes, s: ctx.state, fuente: .system(size: 28, weight: .semibold, design: .rounded), color: .primary)
                 }
                 RecorridoVivo(a: ctx.attributes, s: ctx.state)
                 HStack {
+                    if ctx.state.conGPS {
+                        Text("GPS hace \(Text(ctx.state.actualizado, style: .relative))").font(.caption2).foregroundStyle(.tertiary).monospacedDigit()
+                    }
                     Spacer()
                     Button(intent: CancelarAvisoIntent(avisoId: ctx.attributes.avisoId)) {
                         Label("Cancelar aviso", systemImage: "bell.slash.fill").font(.caption.weight(.semibold))
@@ -201,34 +137,33 @@ struct ActividadLlegada: Widget {
             .widgetURL(URL(string: "buscompostela://dondeva/\(ctx.attributes.paradaId)/\(ctx.attributes.lineaId)"))
         } dynamicIsland: { ctx in
             DynamicIsland {
+                // arriba: el bus en su anillo que se cierra solo, la línea y la cuenta atrás grande
                 DynamicIslandExpandedRegion(.leading) {
-                    HStack(spacing: 6) {
-                        ChapaW(t: ctx.attributes.sinoptico, estilo: ctx.attributes.estilo)
-                        Text(ctx.attributes.parada).font(.caption.weight(.semibold)).lineLimit(1)
-                    }
-                    .padding(.leading, 4)
+                    AnilloLlegada(a: ctx.attributes, s: ctx.state).padding(.leading, 4).padding(.top, 2)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(timerInterval: Date.now...max(Date.now, ctx.state.llega), countsDown: true)
-                        .font(.title3.weight(.semibold)).monospacedDigit().multilineTextAlignment(.trailing).frame(width: 70)
-                        .foregroundStyle(Color(hex: ctx.attributes.estilo))
+                    CuentaLlegada(a: ctx.attributes, s: ctx.state).padding(.trailing, 4)
                 }
+                DynamicIslandExpandedRegion(.center) {
+                    CabeceraIsla(a: ctx.attributes).padding(.top, 4)
+                }
+                // abajo: el recorrido que le queda con el bus deslizándose y el botón de cancelar
                 DynamicIslandExpandedRegion(.bottom) {
-                    // tocar la isla abre "Ver dónde va"; aquí solo el dibujo y el botón de cancelar, que caben en su altura
-                    RecorridoVivo(a: ctx.attributes, s: ctx.state, compacto: true)
-                        .padding(.horizontal, 6).padding(.top, 2)
+                    RecorridoVivo(a: ctx.attributes, s: ctx.state, enIsla: true)
+                        .padding(.horizontal, 6).padding(.top, 4)
                 }
             } compactLeading: {
-                HStack(spacing: 3) {
+                HStack(spacing: 4) {
                     Image(systemName: "bus.fill").font(.caption2)
                     Text(ctx.attributes.sinoptico).font(.caption.weight(.bold))
                 }
-                .foregroundStyle(Color(hex: ctx.attributes.estilo))
+                .foregroundStyle(Color.sobreNegro(ctx.attributes.estilo))
             } compactTrailing: {
-                Text(timerInterval: Date.now...max(Date.now, ctx.state.llega), countsDown: true)
-                    .monospacedDigit().multilineTextAlignment(.trailing).frame(width: 42)
+                Text(timerInterval: Date.now...max(Date.now.addingTimeInterval(1), ctx.state.llega), countsDown: true)
+                    .monospacedDigit().multilineTextAlignment(.trailing).frame(width: 44)
+                    .foregroundStyle(Color.sobreNegro(ctx.attributes.estilo))
             } minimal: {
-                Image(systemName: "bus.fill").foregroundStyle(Color(hex: ctx.attributes.estilo))
+                AnilloLlegada(a: ctx.attributes, s: ctx.state, tam: 22)
             }
             .keylineTint(Color(hex: ctx.attributes.estilo))
             .widgetURL(URL(string: "buscompostela://dondeva/\(ctx.attributes.paradaId)/\(ctx.attributes.lineaId)"))
