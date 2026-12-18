@@ -158,7 +158,9 @@ async function liveStop(ctx, id) {
   const s = R.stopById[Number(id)];
   if (!s) return null;
   const { data: raw, stale, t } = await arrivals(ctx, Number(id));
-  const now = Date.now(), groups = new Map();
+  // la hora de paso se cuenta desde cuándo dio STELA los minutos (más los minutos ya descontados), no desde esta petición:
+  // así dos pantallas con los mismos datos dan la misma hora (antes una decía 15:35 y otra 15:36 según el segundo)
+  const now = t + Math.floor((Date.now() - t) / 60000) * 60000, groups = new Map();
   for (const e of raw) {
     const m = Math.max(0, Math.round(Number(e.minutos) || 0)), g = groups.get(e.codigoLinea);
     if (!g) groups.set(e.codigoLinea, { e, m, more: [] });

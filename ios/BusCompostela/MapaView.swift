@@ -45,7 +45,8 @@ struct MapaView: View {
                 }
                 ForEach(vivos.buses.filter { filtro == nil || $0.lineaId == filtro }) { b in
                     Annotation(b.sinoptico, coordinate: b.coord, anchor: .center) {
-                        IconoBus(sinoptico: b.sinoptico, estilo: b.estilo, rumbo: b.rumbo, conRumbo: b.trazado != nil)
+                        IconoBus(sinoptico: b.sinoptico, estilo: b.estilo, rumbo: b.rumbo, conRumbo: b.trazado != nil,
+                                 pequeno: (region?.span.latitudeDelta ?? 0.08) > 0.035)
                             .onTapGesture { bus = b }
                     }
                     .annotationTitles(.hidden)
@@ -142,19 +143,22 @@ struct IconoBus: View {
     let estilo: String?
     let rumbo: Double
     var conRumbo = true
+    var pequeno = false          // con el mapa alejado: más pequeños para que no se monten unos encima de otros en el centro
     var body: some View {
+        let d: CGFloat = pequeno ? 22 : 30
         ZStack {
             if conRumbo {
-                Image(systemName: "triangle.fill").font(.system(size: 9)).foregroundStyle(Color(hex: estilo ?? "#607d8b"))
-                    .offset(y: -19).rotationEffect(.degrees(rumbo))
+                Image(systemName: "triangle.fill").font(.system(size: pequeno ? 7 : 9)).foregroundStyle(Color(hex: estilo ?? "#607d8b"))
+                    .offset(y: -(d / 2 + 4)).rotationEffect(.degrees(rumbo))
             }
-            Text(sinoptico).font(.system(size: 11, weight: .bold)).foregroundStyle(Color.sobre(estilo))
+            Text(sinoptico).font(.system(size: pequeno ? 9 : 11, weight: .bold)).foregroundStyle(Color.sobre(estilo))
                 .lineLimit(1).minimumScaleFactor(0.6)
-                .frame(width: 30, height: 30).background(Color(hex: estilo ?? "#607d8b"), in: Circle())
-                .overlay(Circle().stroke(.white, lineWidth: 2))
+                .frame(width: d, height: d).background(Color(hex: estilo ?? "#607d8b"), in: Circle())
+                .overlay(Circle().stroke(.white, lineWidth: pequeno ? 1.5 : 2))
                 .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
         }
         .frame(width: 44, height: 44)
+        .animation(.smooth(duration: 0.25), value: pequeno)
         .accessibilityLabel("Bus \(sinoptico)")
     }
 }

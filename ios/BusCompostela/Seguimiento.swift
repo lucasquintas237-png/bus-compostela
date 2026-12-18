@@ -128,9 +128,13 @@ struct DondeVaView: View {
                     if !l.siguientes.isEmpty {
                         Section("Le quedan hasta tu parada") {
                             ForEach(l.siguientes, id: \.p) { x in
-                                HStack { Text(x.p.nombre).lineLimit(1); Spacer(); Text(x.min <= 0 ? "ya" : "\(x.min)′").monospacedDigit().foregroundStyle(.secondary) }
+                                HStack { Text(x.p.nombre).lineLimit(1); Spacer(); Text(x.min <= 0 ? "Ya" : "\(x.min) min").monospacedDigit().foregroundStyle(.secondary) }
                             }
-                            HStack { Text(l.parada.nombre).fontWeight(.semibold).lineLimit(1); Spacer(); Text("\(l.eta ?? 0)′").fontWeight(.semibold).monospacedDigit() }
+                            HStack {
+                                Image(systemName: "mappin.circle.fill").foregroundStyle(.white, Color.stela)
+                                Text(l.parada.nombre).fontWeight(.semibold).lineLimit(1); Spacer()
+                                Text((l.eta ?? 0) <= 0 ? "Ya" : "\(l.eta ?? 0) min").fontWeight(.semibold).monospacedDigit()
+                            }
                         }
                     }
                 } else if let error {

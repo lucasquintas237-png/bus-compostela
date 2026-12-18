@@ -17,10 +17,8 @@ struct ParadaView: View {
             if let p {
                 let ls = (p.lineas ?? []).filter { lineaFiltro == nil || $0.id == lineaFiltro }.sorted { $0.min < $1.min }
                 Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(p.nombre).font(.title2.weight(.bold)).fixedSize(horizontal: false, vertical: true)
-                        Text("Parada \(p.id)").font(.subheadline).foregroundStyle(.secondary)
-                    }
+                    // el número ya está en la barra de arriba ("Parada 661"): aquí solo el nombre
+                    Text(p.nombre).font(.title2.weight(.bold)).fixedSize(horizontal: false, vertical: true)
                     .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
                 }
                 if sinConexion {

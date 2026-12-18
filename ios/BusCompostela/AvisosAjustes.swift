@@ -38,7 +38,7 @@ struct AvisosView: View {
             }
             Section {
                 if alertas.semanales.isEmpty {
-                    Label { Text("En una parada, pulsa la campana de una línea y elige **Cada semana**: te recordará tu bus los días y a la hora que digas") } icon: { Image(systemName: "lightbulb") }
+                    Label { Text("En una parada, desliza una línea a la izquierda (o mantenla pulsada) › **Avisarme** › **Cada semana**: te recordará tu bus los días y a la hora que digas") } icon: { Image(systemName: "lightbulb") }
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 ForEach(alertas.semanales) { s in
