@@ -31,6 +31,7 @@ const ENDPOINTS = [
   ["GET /api/lineas/{id}/parada/{idParada}", "Próximo paso de una línea en una parada", "live"],
   ["GET /api/trayectos/{id}/paradas", "Paradas de un trayecto, en orden y con su minuto de paso", "day"],
   ["GET /api/trayectos/{id}/recorrido", "Trazado del trayecto por las calles", "day"],
+  ["GET /api/ir?desde=lat,lon&hasta=lat,lon", "Cómo ir de un sitio a otro ahora: bus directo o con un transbordo, con el tiempo real", "live"],
   ["GET /api/lugares?q=texto", "Buscar sitios de Santiago (calles, plazas, hospitales…) con su posición", "day"],
   ["GET /api/vehiculos", "Posición GPS de los buses (se actualiza cada 30–60 s)", "live"],
   ["GET /api/incidencias?lang=es|gl|en", "Avisos e incidencias del servicio", "short"],

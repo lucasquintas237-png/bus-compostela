@@ -50,6 +50,8 @@ final class Delegado: NSObject, UIApplicationDelegate {
 
 struct Raiz: View {
     @EnvironmentObject var nav: Navegacion
+    @EnvironmentObject var ubi: Ubicacion
+    @ObservedObject private var enBus = EnBus.shared
     @EnvironmentObject var ajustes: Ajustes
     @EnvironmentObject var alertas: Alertas
     @Environment(\.accessibilityReduceMotion) private var rmSistema
@@ -80,6 +82,10 @@ struct Raiz: View {
             if let i = try? await API.get("incidencias?lang=\(ajustes.idioma.rawValue)", as: [Incidencia].self) { avisosActivos = i.count }
         }
         .sheet(item: $alertas.pidiendo) { p in AvisarmeView(pedido: p) }
+        // ¿vas montado en un bus? tarjeta encima de las pestañas, como el reproductor de Música
+        .overlay(alignment: .bottom) { TarjetaEnBus().padding(.bottom, 74) }
+        .animation(.spring(duration: 0.4), value: enBus.viaje?.lineaId)
+        .task { await EnBus.shared.vigilar(ubi) }
         .task {
             // con un aviso activo y la app abierta, la actividad en directo se actualiza con el GPS del bus cada 20 s
             while !Task.isCancelled {

@@ -182,6 +182,7 @@ struct ActividadLlegada: Widget {
 struct BusWidgets: WidgetBundle {
     var body: some Widget {
         WidgetParada()
+        WidgetIr()
         ActividadLlegada()
     }
 }

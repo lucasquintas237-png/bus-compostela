@@ -54,6 +54,9 @@ targets:
         CFBundleDisplayName: Bus Compostela
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # el widget "Casa y Trabajo" calcula la ruta desde donde estás (con el permiso de ubicación de la app)
+        NSWidgetWantsLocation: true
+        NSLocationWhenInUseUsageDescription: Para calcular el mejor bus desde donde estás hasta tu casa o tu trabajo.
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:

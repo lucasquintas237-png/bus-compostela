@@ -359,6 +359,97 @@ function lineInfo(l) {
   });
   return parts.join("") + `<p>Los horarios completos están en la web oficial de STELA (bus.stela.gal), en la página de la línea ${esc(l.sinoptico)}.</p>`;
 }
+/* ---------- cómo ir de A a B (lo mismo que «Cómo ir» de la app de iPhone, para el widget de Casa y Trabajo) ----------
+   Directas o con un transbordo (en la misma parada o a menos de 150 m), andando a 75 m/min en línea recta × 1,3,
+   y con el tiempo real de STELA: en cada parada, el primer bus al que te da tiempo a llegar. */
+const andarMin = m => Math.max(1, Math.ceil(m * 1.3 / 75));
+async function planIr(ctx, o, d) {
+  const R = await red(ctx);
+  const dist = (a, b) => haversine(a[0], a[1], b[0], b[1]);
+  const pos = s => [s.coordenadas.latitud, s.coordenadas.longitud];
+  const total = dist(o, d);
+  const andando = { total: andarMin(total), salirEn: 0, conTiempoReal: false, tramos: [{ tipo: "pie", min: andarMin(total), metros: Math.round(total) }] };
+  if (total < 350) return [andando];
+  const cerca = c => new Map(R.stops.map(s => [s.id, dist(c, pos(s))]).filter(([, m]) => m < 800).sort((a, b) => a[1] - b[1]).slice(0, 14));
+  const O = cerca(o), D = cerca(d);
+  if (!O.size || !D.size) return [];
+  const trs = [];
+  for (const l of R.lineas) for (const t of l.trayectos) {
+    const ps = t.paradas.map(x => [Number(x.codigo), Number(x.minuto) || 0]).filter(([id]) => R.stopById[id]);
+    if (ps.length > 1) trs.push({ l, t, ps, ids: ps.map(x => x[0]) });
+  }
+  const viaje = (tr, i, j) => Math.max(j - i, tr.ps[j][1] - tr.ps[i][1]);
+  const bus = (tr, i, j) => ({ tipo: "bus", linea: tr.l.id, sinoptico: tr.l.sinoptico, estilo: tr.l.estilo, trayecto: tr.t.id,
+    sube: { id: tr.ids[i], nombre: R.stopById[tr.ids[i]].nombre }, baja: { id: tr.ids[j], nombre: R.stopById[tr.ids[j]].nombre }, paradas: j - i, viaje: viaje(tr, i, j) });
+  const cands = [];
+  // 1) directas
+  for (const tr of trs) tr.ids.forEach((so, i) => {
+    if (!O.has(so)) return;
+    for (let j = i + 1; j < tr.ids.length; j++) {
+      if (!D.has(tr.ids[j])) continue;
+      const a1 = andarMin(O.get(so)), a2 = andarMin(D.get(tr.ids[j])), v = viaje(tr, i, j);
+      cands.push({ coste: a1 + v + a2 + 5, clave: String(tr.l.id), tramos: [{ tipo: "pie", min: a1, metros: Math.round(O.get(so)) }, bus(tr, i, j), { tipo: "pie", min: a2, metros: Math.round(D.get(tr.ids[j])) }] });
+    }
+  });
+  // 2) con un transbordo
+  const llegan = new Map();   // parada → [trayecto, índice] que desde ella llegan al destino
+  for (const tr of trs) {
+    let ultima = -1; tr.ids.forEach((id, k) => { if (D.has(id)) ultima = k; });
+    for (let k = 0; k < ultima; k++) { if (!llegan.has(tr.ids[k])) llegan.set(tr.ids[k], []); llegan.get(tr.ids[k]).push([tr, k]); }
+  }
+  const vecinos = new Map();
+  const cercanas = id => {
+    if (vecinos.has(id)) return vecinos.get(id);
+    const p = R.stopById[id]; const v = [id, ...R.stops.filter(s => s.id !== id && dist(pos(s), pos(p)) < 150).map(s => s.id)];
+    vecinos.set(id, v); return v;
+  };
+  for (const t1 of trs) t1.ids.forEach((so, i) => {
+    if (!O.has(so)) return;
+    for (let x = i + 1; x < t1.ids.length; x++) {
+      const px = t1.ids[x];
+      for (const y of cercanas(px)) for (const [t2, k] of llegan.get(y) || []) {
+        if (t2.l.id === t1.l.id) continue;
+        let j = -1; for (let z = t2.ids.length - 1; z > k; z--) if (D.has(t2.ids[z])) { j = z; break; }
+        if (j < 0) continue;
+        const a1 = andarMin(O.get(so)), a2 = andarMin(D.get(t2.ids[j])), v1 = viaje(t1, i, x), v2 = viaje(t2, k, j);
+        const mm = y === px ? 0 : dist(pos(R.stopById[px]), pos(R.stopById[y])), mt = y === px ? 0 : andarMin(mm);
+        const tramos = [{ tipo: "pie", min: a1, metros: Math.round(O.get(so)) }, bus(t1, i, x)];
+        if (mt) tramos.push({ tipo: "pie", min: mt, metros: Math.round(mm) });
+        tramos.push(bus(t2, k, j), { tipo: "pie", min: a2, metros: Math.round(D.get(t2.ids[j])) });
+        cands.push({ coste: a1 + v1 + mt + v2 + a2 + 12, clave: t1.l.id + "-" + t2.l.id, tramos });
+      }
+    }
+  });
+  // la mejor de cada combinación de líneas
+  const mejor = new Map();
+  for (const c of cands) if (!mejor.has(c.clave) || mejor.get(c.clave).coste > c.coste) mejor.set(c.clave, c);
+  let elegidas = [...mejor.values()].sort((a, b) => a.coste - b.coste);
+  if (elegidas.length) { const b = elegidas[0].coste; elegidas = elegidas.filter(c => c.coste <= b * 1.8 + 10); }
+  // 3) tiempo real: el primer bus al que te da tiempo a llegar andando
+  const out = await Promise.all(elegidas.slice(0, 6).map(async c => {
+    let t = 0, real = true, primera = null;
+    const tramos = [];
+    for (const tr of c.tramos) {
+      if (tr.tipo === "pie") { t += tr.min; tramos.push(tr); continue; }
+      let pasa = null;
+      try {
+        const st = await liveStop(ctx, tr.sube.id);
+        const ln = st && st.lineas.find(x => x.id === tr.linea);
+        if (ln) pasa = [ln.minutosProximoPaso, ...(ln.siguientes || [])].sort((a, b) => a - b).find(m => m >= t) ?? null;
+      } catch {}
+      if (pasa == null) real = false;
+      const espera = Math.max(0, (pasa ?? t + 7) - t);
+      if (primera == null) primera = espera;
+      t += espera + tr.viaje;
+      tramos.push({ ...tr, espera, pasaEn: pasa });
+    }
+    return { total: t, salirEn: primera ?? 0, conTiempoReal: real, tramos };
+  }));
+  out.sort((a, b) => a.total - b.total || b.conTiempoReal - a.conTiempoReal);
+  if (total < 1500) out.push(andando);
+  return out.slice(0, 4);
+}
+
 /* ---------- sitios: el buscador de direcciones de bus.stela.gal ([{nombre, detalle, posicion: [lon, lat]}]) ---------- */
 async function lugares(ctx, texto) {
   const key = texto.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -434,6 +525,13 @@ export async function stelaApi(p, q, env, ctx) {
     // trazado del recorrido por las calles ([lat, lon])
     if (p[2] === "recorrido") return json({ linea: t.linea.sinoptico, estilo: t.linea.estilo, coordinates: t.recorrido.map(([lon, lat]) => [lat, lon]) }, 200, TTL.day);
     return null;
+  }
+  // cómo ir de A a B ahora mismo: /api/ir?desde=lat,lon&hasta=lat,lon (el widget de Casa y Trabajo)
+  if (p[0] === "ir" && p.length === 1) {
+    const pt = v => { const m = /^(-?\d{1,3}\.\d+),(-?\d{1,3}\.\d+)$/.exec(v || ""); return m && inSantiago(+m[1], +m[2]) ? [+m[1], +m[2]] : null; };
+    const o = pt(q.get("desde")), d = pt(q.get("hasta"));
+    if (!o || !d) return json({ error: "desde/hasta deben ser lat,lon dentro de Santiago" }, 400);
+    return json(await planIr(ctx, o, d), 200, 30);
   }
   // buscar sitios (calles, plazas, hospitales…) con el buscador de direcciones de la web de STELA
   if (p[0] === "lugares" && p.length === 1) {

@@ -1,6 +1,7 @@
 import SwiftUI
 import AppIntents
 import CoreLocation
+import UserNotifications
 
 // MARK: - Casa y Trabajo: dos sitios guardados para ir con un toque, con la mejor opción en directo
 
@@ -52,6 +53,7 @@ struct MisSitiosFila: View {
     @State private var eligiendo: MiSitio?
     @State private var mejor: [MiSitio: Opcion] = [:]
     @State private var sinBus: Set<MiSitio> = []
+    @State private var ultimo: [MiSitio: (linea: String, hora: String, min: Int)] = [:]
 
     /// se recalcula al moverte unos 100 m o al cambiar los sitios
     var clave: String {
@@ -123,6 +125,10 @@ struct MisSitiosFila: View {
                     Text("Mejor andando").fontWeight(.semibold)
                 }
                 Text("Llegas a las \(op.llegada.formatted(date: .omitted, time: .shortened))").foregroundStyle(.secondary).monospacedDigit()
+                if let u = ultimo[s] {
+                    Label("Último \(u.linea): \(u.hora)", systemImage: "moon.fill").font(.caption.weight(.semibold))
+                        .foregroundStyle(.orange).labelStyle(.titleAndIcon)
+                }
             }
         } else if sinBus.contains(s) {
             Text("Ahora no hay bus").foregroundStyle(.secondary)
@@ -138,7 +144,40 @@ struct MisSitiosFila: View {
             guard let ops = try? await Planificador.planificar(desde: aqui, hasta: l) else { continue }
             if Task.isCancelled { return }
             if let op = ops.first { mejor[s] = op; sinBus.remove(s) } else { mejor[s] = nil; sinBus.insert(s) }
+            await ultimoBus(s, ops.first)
         }
+    }
+
+    /// ¿Es de los últimos buses del día? Con el horario de STELA de la parada donde lo coges: si el último de hoy pasa en
+    /// menos de hora y media, se enseña y se programa un aviso para salir a tiempo (aunque cierres la app)
+    func ultimoBus(_ s: MiSitio, _ op: Opcion?) async {
+        let id = "ultimo-\(s.rawValue)"
+        guard let op, let primero = op.tramos.first(where: { t in if case .bus = t { return true }; return false }),
+              case .bus(let tray, let sube, _, _, _, _, _) = primero,
+              let h = try? await API.get("horarios/\(sube.id)", as: HorarioParada.self),
+              let l = h.lineas.first(where: { $0.id == tray.linea }) else { ultimo[s] = nil; return }
+        let hoy = String(l.pasos.first?.hora.prefix(10) ?? "")
+        let deHoy = l.pasos.filter { $0.hora.hasPrefix(hoy) }
+        // solo se sabe que es el último si ya sale alguno de mañana (o no hay más)
+        guard let u = deHoy.last, deHoy.count < l.pasos.count || l.pasos.count < 3, u.min <= 90 else {
+            ultimo[s] = nil
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
+            return
+        }
+        ultimo[s] = (l.sinoptico, u.hhmm, u.min)
+        // aviso: cuando toca salir andando hacia la parada, con 10 min de margen
+        var andar = 0
+        if case .pie(_, _, let m, _) = op.tramos.first { andar = m }
+        let enMin = u.min - andar - 10
+        guard enMin > 0, await Alertas.shared.permiso() else { return }
+        let c = UNMutableNotificationContent()
+        c.title = "Último \(l.sinoptico) a \(s.titulo.lowercased())"
+        c.body = "Pasa por \(sube.nombre) a las \(u.hhmm). Sal en 10 min (\(andar) min andando hasta la parada)"
+        c.sound = .default
+        c.interruptionLevel = .timeSensitive
+        let centro = UNUserNotificationCenter.current()
+        centro.removePendingNotificationRequests(withIdentifiers: [id])
+        try? await centro.add(UNNotificationRequest(identifier: id, content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: Double(enMin) * 60, repeats: false)))
     }
 }
 
