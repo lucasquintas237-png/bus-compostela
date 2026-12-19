@@ -210,6 +210,7 @@ public class GlassNavPlugin extends Plugin {
     private final ImageView[] iconViews = new ImageView[4];
     private final TextView[] labelViews = new TextView[4];
     private String active = "inicio";
+    private boolean hidden = false;   // escondida un rato (p. ej. en «Ver dónde va», a pantalla completa)
     private boolean dark = false, dragging = false;
     private int badgeCount = 0, bottomInset = 0, hoverIdx = -1;
     private RuntimeShader shader;
@@ -262,6 +263,20 @@ public class GlassNavPlugin extends Plugin {
             WebView wv = getBridge().getWebView();
             wv.setRenderEffect(null);
             if (overlay != null) { ((ViewGroup) overlay.getParent()).removeView(overlay); overlay = null; }
+            call.resolve();
+        });
+    }
+
+    /** Esconde la barra (y su cristal) sin desmontarla: {hidden: true|false} */
+    @PluginMethod
+    public void setHidden(PluginCall call) {
+        hidden = Boolean.TRUE.equals(call.getBoolean("hidden", false));
+        getActivity().runOnUiThread(() -> {
+            if (overlay != null) {
+                overlay.setVisibility(hidden ? View.GONE : View.VISIBLE);
+                if (hidden) getBridge().getWebView().setRenderEffect(null);
+                else if (bar != null) bar.post(this::applyShader);
+            }
             call.resolve();
         });
     }
@@ -542,6 +557,7 @@ public class GlassNavPlugin extends Plugin {
     private void applyShader() {
         if (overlay == null || bar == null || bar.getWidth() == 0) return;
         WebView wv = getBridge().getWebView();
+        if (hidden) { wv.setRenderEffect(null); return; }
         int[] wl = new int[2], bl = new int[2];
         wv.getLocationInWindow(wl);
         bar.getLocationInWindow(bl);

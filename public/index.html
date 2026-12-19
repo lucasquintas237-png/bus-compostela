@@ -798,11 +798,11 @@ body.navmode .mapfabs{bottom:calc(var(--navpanel-h,180px) + 24px)}
 .nav-recenter.show{opacity:1;transform:none;pointer-events:auto}
 
 /* ¿dónde va el bus? a pantalla completa: sin buscador ni barra de pestañas (se sale con «Salir» o atrás) */
-body.trackmode .appbar,body.trackmode:not(.glassnav) .navbar{display:none}
+body.trackmode .appbar,body.trackmode .navbar{display:none}
 body.trackmode .mapwrap{top:0;bottom:0}
 body.trackmode .navcard{top:calc(10px + env(safe-area-inset-top))}
-body.trackmode:not(.glassnav) .navpanel{bottom:calc(12px + env(safe-area-inset-bottom))}
-body.trackmode:not(.glassnav) .leaflet-bottom{bottom:0}
+body.trackmode .mapwrap .navpanel{bottom:calc(12px + env(safe-area-inset-bottom))}
+body.trackmode .mapwrap .leaflet-bottom{bottom:0}
 body.trackmode .mapwrap .mapfabs{bottom:calc(var(--navpanel-h,180px) + 24px + env(safe-area-inset-bottom))}
 body.trackmode .nav-recenter{top:calc(var(--navcard-h,150px) + 24px + env(safe-area-inset-top))}
 /* la lista, recogida: solo la próxima parada del bus y la tuya */
@@ -2525,6 +2525,7 @@ async function estimateBus(stopId, lineId) {
 
 function startBusTrack(L, stop, lineId, tok, C, lineas) {
   document.body.classList.add("navmode", "trackmode");
+  glassHidden(true);   // la barra nativa de Android (cristal) también se esconde
   closeSheet();
   const ln = lineas.find(x => x.id == lineId) || { sinoptico: "Bus", estilo: C.primary };
   const lc = color(ln.estilo), loc = onColor(lc);
@@ -2670,7 +2671,11 @@ let navWatch = null, navTimer = null;
 function stopNav() {
   if (navWatch != null && navigator.geolocation) navigator.geolocation.clearWatch(navWatch);
   navWatch = null; clearInterval(navTimer); navTimer = null;
+  if (document.body.classList.contains("trackmode")) glassHidden(false);
   document.body.classList.remove("navmode", "trackmode");
+}
+function glassHidden(h) {
+  if (GlassNav && document.body.classList.contains("glassnav") && GlassNav.setHidden) GlassNav.setHidden({ hidden: h }).catch(() => {});
 }
 const haversine = (a, b) => {
   const R = 6371000, toR = Math.PI / 180;
