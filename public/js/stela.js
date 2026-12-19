@@ -6,13 +6,14 @@
  *   Tiempo real por parada:  POST /wp-json/timebus/v1/proxy/buskbus/TiempoRealParadas  {codigoEmpresa, codigoParada}
  *   Posición de los buses:    GET  /wp-json/timebus/v1/proxy/buskbus/TiempoRealVehiculosLineas
  *   Incidencias:              GET  /wp-json/timebus/v1/incidencias?lang=es|gl|en
+ *   Buscador de sitios:      GET  /wp-json/timebus/v1/direcciones?texto=…
  *   Token del proxy público:  GET  /wp-json/timebus/v1/token  (lo genera la propia web para cualquier visitante)
  *
  * Los números de parada son los mismos que tenía TUSSA ("000661" = parada 661), así que las favoritas siguen valiendo.
  */
 import { PARADAS_CORREGIDAS } from "./paradas-corregidas.js";
 import { registrar as registrarPuntualidad, api as puntualidadApi } from "./puntualidad.js";
-import { UA, TTL, json, localTime, cached, commonStopRoutes, store, doFetch } from "./common.js";
+import { UA, TTL, json, localTime, cached, commonStopRoutes, store, doFetch, haversine } from "./common.js";
 
 const WEB = "https://bus.stela.gal";
 const RED_URL = WEB + "/wp-content/uploads/timebus-web/red/red.json";
@@ -358,6 +359,28 @@ function lineInfo(l) {
   });
   return parts.join("") + `<p>Los horarios completos están en la web oficial de STELA (bus.stela.gal), en la página de la línea ${esc(l.sinoptico)}.</p>`;
 }
+/* ---------- sitios: el buscador de direcciones de bus.stela.gal ([{nombre, detalle, posicion: [lon, lat]}]) ---------- */
+async function lugares(ctx, texto) {
+  const key = texto.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return cached("stela-lugares-" + key, TTL.day, ctx, async () => {
+    const raw = await getJson(`${API}/direcciones?texto=${encodeURIComponent(texto)}`, {}, 10000);
+    const out = [], vistos = new Set();
+    for (const r of Array.isArray(raw) ? raw : []) {
+      const [lon, lat] = (r && r.posicion) || [];
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || !inSantiago(lat, lon)) continue;
+      // los cruces vienen como "Rúa A;Rúa B 1"
+      const nombre = String(r.nombre || "").split(";").map(x => x.trim()).filter(Boolean).join(" / ");
+      const detalle = String(r.detalle || "").replace(/,?\s*Santiago de Compostela$/i, "").trim();
+      const k = (nombre + "|" + detalle).toLowerCase();
+      // el mismo sitio repetido (p. ej. "Praza de Galicia" y "Plaza de Galicia", a 25 m)
+      if (!nombre || vistos.has(k) || out.some(o => haversine(o.lat, o.lon, lat, lon) < 40)) continue;
+      vistos.add(k);
+      out.push({ nombre, detalle, lat: Number(lat.toFixed(5)), lon: Number(lon.toFixed(5)) });
+    }
+    return out.slice(0, 8);
+  });
+}
+
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const lineOut = l => ({ id: l.id, sinoptico: l.sinoptico, nombre: l.nombre, estilo: l.estilo, empresa: "STELA · Monbus" });
 
@@ -411,6 +434,12 @@ export async function stelaApi(p, q, env, ctx) {
     // trazado del recorrido por las calles ([lat, lon])
     if (p[2] === "recorrido") return json({ linea: t.linea.sinoptico, estilo: t.linea.estilo, coordinates: t.recorrido.map(([lon, lat]) => [lat, lon]) }, 200, TTL.day);
     return null;
+  }
+  // buscar sitios (calles, plazas, hospitales…) con el buscador de direcciones de la web de STELA
+  if (p[0] === "lugares" && p.length === 1) {
+    const t = String(q.get("q") || "").replace(/\s+/g, " ").trim();
+    if (t.length < 2 || t.length > 60) return json({ error: "q no válido" }, 400);
+    return json(await lugares(ctx, t), 200, TTL.day);
   }
   if (p[0] === "vehiculos" && p.length === 1) return json(await vehicles(ctx), 200, 4);
   // tiempos de muchas paradas a la vez (la web de STELA acepta hasta 50 por petición): {parada: [{lineaId, min}]}

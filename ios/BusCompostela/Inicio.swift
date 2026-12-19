@@ -167,6 +167,7 @@ struct Buscador: View {
     @EnvironmentObject var red: Red
     @EnvironmentObject var nav: Navegacion
     @State private var paradas: [ParadaCorta] = []
+    @State private var sitios: [Lugar] = []
 
     var body: some View {
         let t = texto.trimmingCharacters(in: .whitespaces)
@@ -185,10 +186,10 @@ struct Buscador: View {
         }
         Section("Paradas") {
             ForEach(paradas) { p in Button { elegida(p); nav.ir(.parada(p.id)) } label: { FilaParada(p: p).foregroundStyle(Color.primary) } }
-            if paradas.isEmpty && t.count >= 2 { Text("Sin paradas con «\(t)»").foregroundStyle(.secondary) }
+            if paradas.isEmpty && t.count >= 2 && sitios.isEmpty { Text("Sin paradas con «\(t)»").foregroundStyle(.secondary) }
         }
         .task(id: t) {
-            guard t.count >= 2 else { paradas = []; return }
+            guard t.count >= 2 else { paradas = []; sitios = []; return }
             try? await Task.sleep(for: .milliseconds(250))
             // primero las que ya tenemos guardadas (al momento), luego el Worker
             // por nombre: todas las palabras, sin tildes ni mayúsculas ("praza galicia", "rosalia"); o por número
@@ -203,6 +204,19 @@ struct Buscador: View {
             }
             paradas = Array(local.prefix(60))
             if local.isEmpty, let r = try? await API.get("paradas/buscar?q=\(API.q(t))", as: [ParadaCorta].self) { paradas = r }
+            // calles, plazas y sitios de Santiago (buscador de STELA)
+            let r = await SitioSTELA.buscar(t)
+            if !Task.isCancelled { sitios = r }
+        }
+        if !sitios.isEmpty {
+            Section {
+                ForEach(sitios, id: \.self) { l in
+                    Button { nav.ir(.planificar(l)) } label: {
+                        Label { VStack(alignment: .leading) { Text(l.nombre).foregroundStyle(Color.primary); Text(l.detalle).font(.caption).foregroundStyle(.secondary) } }
+                              icon: { Image(systemName: "mappin.circle.fill").foregroundStyle(Color.stela) }
+                    }
+                }
+            } header: { Text("Sitios") } footer: { Text("Toca un sitio para ver cómo ir en bus") }
         }
     }
 }

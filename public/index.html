@@ -147,6 +147,7 @@ html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after,ht
 .searchwrap.open .suggest{display:block;animation:sheetin var(--d-b) var(--ease-b) both}
 @keyframes sheetin{from{opacity:0;transform:scaleY(.7) translateY(-8px)}}
 .sug{display:flex;align-items:center;gap:14px;padding:10px 16px;min-height:56px}
+.sug-sec{padding:10px 16px 4px;font-size:12px;line-height:16px;font-weight:500;letter-spacing:.5px;text-transform:uppercase;color:var(--on-surface-variant)}
 .sug:hover,.sug.act{background:color-mix(in srgb,var(--on-surface) 7%,transparent)}
 .sug .ms{color:var(--on-surface-variant)}
 .sug mark{background:none;color:var(--primary);font-weight:800}
@@ -963,7 +964,7 @@ body.webglass .sheet{bottom:0;padding-bottom:calc(var(--navbar-h) + 16px);max-he
   <div class="searchwrap" id="searchwrap">
     <form class="searchbar" id="search" role="search" autocomplete="off">
       <span class="ms">search</span>
-      <input id="q" type="search" placeholder="Buscar parada o número" enterkeyhint="search" aria-label="Buscar parada">
+      <input id="q" type="search" placeholder="Parada, calle o sitio" enterkeyhint="search" aria-label="Buscar parada, calle o sitio">
       <button type="button" class="iconbtn rip" id="locate" title="Paradas cerca de mí"><span class="ms">my_location</span></button>
       <a class="iconbtn rip" id="gear" href="#/ajustes" title="Ajustes" aria-label="Ajustes"><span class="ms">settings</span></a>
     </form>
@@ -1111,7 +1112,7 @@ const absBase = () => `${WORKER_URL}/${cityId()}`;                     // para e
 function applyCity() {
   WORKER = ORIGIN + "/" + cityId();
   const f = document.getElementById("footer"); if (f) f.innerHTML = IN_APP ? cityCfg().footer.replace(/^Web no oficial/, "App no oficial") : cityCfg().footer;
-  const q = document.getElementById("q"); if (q) q.placeholder = SOLO_SANTIAGO ? "Buscar parada o número" : `Buscar en ${cityCfg().name}`;
+  const q = document.getElementById("q"); if (q) q.placeholder = SOLO_SANTIAGO || cityId() === "santiago" ? "Parada, calle o sitio" : `Buscar en ${cityCfg().name}`;
 }
 function setCity(c, fromSettings) {
   if (!CITIES[c]) return;
@@ -1650,8 +1651,8 @@ async function vTarifas() {
       ext("https://bus.stela.gal/es/tarifas-bus/", "link", "Ver en bus.stela.gal", "Precios de la web de STELA en diciembre de 2026")])}`);
 }
 
-function vCerca(lat, lon) {
-  if (lat != null) return vCercaList(+lat, +lon, false);
+function vCerca(lat, lon, nombre) {
+  if (lat != null) return vCercaList(+lat, +lon, false, nombre);
   render(head("Cerca de ti", "Buscando tu ubicación…") + loader(), false);
   if (!navigator.geolocation) return showError(new Error("Tu navegador no permite la geolocalización."));
   const tok = routeToken;
@@ -1660,12 +1661,12 @@ function vCerca(lat, lon) {
     () => { if (tok === routeToken) render(head("Cerca de ti") + state("location_off", "No se pudo obtener tu ubicación. Permite el acceso o busca la parada por nombre.", true)); },
     { enableHighAccuracy: true, timeout: 12000 });
 }
-async function vCercaList(lat, lon, mine) {
+async function vCercaList(lat, lon, mine, nombre) {
   const tok = routeToken;
   showLoading();
   const ps = (await api(`/paradas/${lat}/${lon}`, {})).slice(0, 15);
   if (tok !== routeToken) return;
-  render(head("Cerca", mine ? "Las paradas más próximas a ti" : "Alrededor de la parada seleccionada") +
+  render(head(nombre ? `Cerca de ${esc(nombre)}` : "Cerca", mine ? "Las paradas más próximas a ti" : nombre ? "Las paradas más próximas a este sitio" : "Alrededor de la parada seleccionada") +
     `<div class="btngroup"><a class="btn tonal" href="#/mapa/@${lat}/${lon}"><span class="ms">map</span>Ver en el mapa</a></div>` +
     group(ps.map(paradaItem), "explore_off", "No hay paradas cerca."));
 }
@@ -1678,8 +1679,14 @@ async function vBuscar(q) {
   let ps;
   try { const all = await getAllStops(); const n = norm(q); ps = all.filter(p => norm(p.nombre).includes(n) || norm(p.zona).includes(n)); }
   catch { ps = await api("/paradas", { nombre: q }); }
+  const sitios = puedeSitios(q) ? await buscarSitios(q) : [];
   if (tok !== routeToken) return;
-  render(head(`“${esc(q)}”`, `${ps.length} parada${ps.length === 1 ? "" : "s"}`) + group(ps.slice(0, 80).map(paradaItem), "search_off", "No hay ninguna parada con ese nombre. Prueba con otra palabra."));
+  const sitiosHtml = sitios.length ? `<div class="overline"><span class="ms" style="font-size:20px">location_on</span>Sitios</div>` +
+    group(sitios.slice(0, 5).map(s => `<a class="item" href="${sitioHref(s)}"><span class="lead"><span class="ms">location_on</span></span><div class="txt"><div class="title-m">${esc(s.nombre)}</div>
+      <div class="body-m">${esc(s.detalle || "Santiago de Compostela")}</div></div><span class="ms trail">chevron_right</span></a>`)) +
+    `<div class="overline"><span class="ms" style="font-size:20px">signpost</span>Paradas</div>` : "";
+  render(head(`“${esc(q)}”`, `${ps.length} parada${ps.length === 1 ? "" : "s"}${sitios.length ? ` · ${sitios.length} sitio${sitios.length === 1 ? "" : "s"}` : ""}`) + sitiosHtml +
+    group(ps.slice(0, 80).map(paradaItem), "search_off", sitios.length ? "Ninguna parada se llama así; mira los sitios de arriba." : "No hay ninguna parada con ese nombre. Prueba con otra palabra."));
 }
 
 /* =====================================================================
@@ -3296,11 +3303,37 @@ async function suggest() {
   const res = /^\d+$/.test(q) ? all.filter(p => String(p.id).startsWith(q)).slice(0, 6)
     : all.filter(p => norm(p.nombre).includes(q)).sort((a, b) => norm(a.nombre).indexOf(q) - norm(b.nombre).indexOf(q)).slice(0, 6);
   sugIdx = -1;
-  $sug.innerHTML = res.length ? res.map(p => `<a class="sug" href="#/parada/${p.id}"><span class="ms">signpost</span><div style="flex:1;min-width:0"><div class="title-m" style="font-weight:500">${highlight(p.nombre, q)}</div>
-      <div class="body-m">Parada ${p.id}${p.zona ? " · " + esc(p.zona) : ""}</div></div><div class="chips" style="margin:0;flex-wrap:nowrap">${p.lineas.slice(0, 3).map(l => badge(l)).join("")}</div></a>`).join("")
-    : `<div class="sug"><span class="ms">search_off</span><span class="body-m">Sin coincidencias</span></div>`;
-  $sw.classList.add("open");
+  const paradasHtml = res.map(p => `<a class="sug" href="#/parada/${p.id}"><span class="ms">signpost</span><div style="flex:1;min-width:0"><div class="title-m" style="font-weight:500">${highlight(p.nombre, q)}</div>
+      <div class="body-m">Parada ${p.id}${p.zona ? " · " + esc(p.zona) : ""}</div></div><div class="chips" style="margin:0;flex-wrap:nowrap">${p.lineas.slice(0, 3).map(l => badge(l)).join("")}</div></a>`).join("");
+  const pinta = sitios => {
+    const html = paradasHtml + (sitios.length ? `<div class="sug-sec">Sitios</div>` + sitios.slice(0, res.length ? 3 : 5).map(sitioSug).join("") : "");
+    $sug.innerHTML = html || `<div class="sug"><span class="ms">search_off</span><span class="body-m">Sin coincidencias</span></div>`;
+    $sw.classList.add("open");
+  };
+  const val = $q.value.trim();
+  if (!puedeSitios(val)) return pinta([]);
+  if (paradasHtml) pinta(sitiosCache.get(norm(val)) || []);   // las paradas salen ya; los sitios llegan después
+  clearTimeout(sitT);
+  sitT = setTimeout(async () => {
+    const sitios = await buscarSitios(val);
+    if ($q.value.trim() === val) pinta(sitios);
+  }, sitiosCache.has(norm(val)) ? 0 : 250);
 }
+/* sitios de Santiago (calles, plazas, hospitales…) del buscador de STELA; tocar uno lleva a las paradas de alrededor */
+let sitT;
+const sitiosCache = new Map();
+const puedeSitios = t => cityId() === "santiago" && t.length >= 3 && !/^\d+$/.test(t);
+async function buscarSitios(t) {
+  const k = norm(t);
+  if (sitiosCache.has(k)) return sitiosCache.get(k);
+  let r = [];
+  try { r = await api("/lugares?q=" + encodeURIComponent(t)); if (!Array.isArray(r)) r = []; } catch { return []; }
+  sitiosCache.set(k, r);
+  return r;
+}
+const sitioHref = s => `#/cerca/${s.lat}/${s.lon}/${encodeURIComponent(s.nombre)}`;
+const sitioSug = s => `<a class="sug" href="${sitioHref(s)}"><span class="ms">location_on</span><div style="flex:1;min-width:0"><div class="title-m" style="font-weight:500">${esc(s.nombre)}</div>
+      <div class="body-m">${esc(s.detalle || "Santiago de Compostela")}</div></div></a>`;
 let sugT;
 $q.addEventListener("input", () => { clearTimeout(sugT); sugT = setTimeout(suggest, 90); });
 $q.addEventListener("focus", () => { getAllStops().catch(() => {}); if ($q.value.trim()) suggest(); });
@@ -3643,7 +3676,7 @@ async function route() {
   window.scrollTo(0, 0);
   try {
     if (r === "parada" && a) await vParada(a, b);
-    else if (r === "cerca") await vCerca(a, b);
+    else if (r === "cerca") await vCerca(a, b, c);
     else if (r === "buscar" && a) await vBuscar(a);
     else if (r === "mapa") {
       if (a === "linea" || a === "parada" || a === "ir") await vMapa(a, b);

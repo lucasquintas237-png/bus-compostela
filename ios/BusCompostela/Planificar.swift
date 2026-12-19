@@ -15,6 +15,17 @@ struct Lugar: Hashable, Codable {
     var coord: CLLocationCoordinate2D { .init(latitude: lat, longitude: lon) }
 }
 
+/// Un sitio de Santiago del buscador de direcciones de STELA (calles, plazas, hospitales…), vía /api/lugares
+struct SitioSTELA: Decodable, Hashable {
+    let nombre: String; let detalle: String; let lat: Double; let lon: Double
+    var lugar: Lugar { Lugar(nombre: nombre, detalle: detalle.isEmpty ? "Santiago de Compostela" : detalle, lat: lat, lon: lon) }
+    static func buscar(_ t: String) async -> [Lugar] {
+        let t = t.trimmingCharacters(in: .whitespaces)
+        guard t.count >= 3, Int(t) == nil else { return [] }
+        return ((try? await API.get("lugares?q=\(API.q(t))", as: [SitioSTELA].self)) ?? []).map(\.lugar)
+    }
+}
+
 enum Tramo: Hashable {
     case pie(desde: Lugar, hasta: Lugar, min: Int, metros: Int)
     case bus(tray: TrayectoRed, sube: ParadaCorta, baja: ParadaCorta, paradas: Int, viaje: Int, espera: Int?, pasaEn: Int?)
@@ -470,6 +481,12 @@ struct ElegirLugar: View {
     @Environment(\.dismiss) var cerrar
     @StateObject private var auto = Autocompletar()
     @State private var texto = ""
+    @State private var sitios: [Lugar] = []
+    /// las sugerencias de Apple que no repiten un sitio de STELA
+    var otros: [MKLocalSearchCompletion] {
+        let ya = Set(sitios.map { $0.nombre.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil) })
+        return auto.resultados.filter { !ya.contains($0.title.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)) }
+    }
 
     var paradas: [ParadaCorta] {
         let t = texto.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
@@ -486,11 +503,12 @@ struct ElegirLugar: View {
                         Label("Mi ubicación", systemImage: "location.fill")
                     }
                 }
-                if !auto.resultados.isEmpty {
-                    Section("Lugares y direcciones") {
-                        ForEach(auto.resultados, id: \.self) { r in
-                            Button { Task { await elegir(r) } } label: {
-                                VStack(alignment: .leading) { Text(r.title).foregroundStyle(Color.primary); if !r.subtitle.isEmpty { Text(r.subtitle).font(.caption).foregroundStyle(.secondary) } }
+                if !sitios.isEmpty {
+                    Section("Sitios de Santiago") {
+                        ForEach(sitios, id: \.self) { l in
+                            Button { elegido(l) } label: {
+                                Label { VStack(alignment: .leading) { Text(l.nombre).foregroundStyle(Color.primary); Text(l.detalle).font(.caption).foregroundStyle(.secondary) } }
+                                      icon: { Image(systemName: "mappin.circle.fill").foregroundStyle(Color.stela) }
                             }
                         }
                     }
@@ -502,9 +520,24 @@ struct ElegirLugar: View {
                         }
                     }
                 }
+                if !otros.isEmpty {
+                    Section(sitios.isEmpty ? "Lugares y direcciones" : "Más lugares") {
+                        ForEach(otros, id: \.self) { r in
+                            Button { Task { await elegir(r) } } label: {
+                                VStack(alignment: .leading) { Text(r.title).foregroundStyle(Color.primary); if !r.subtitle.isEmpty { Text(r.subtitle).font(.caption).foregroundStyle(.secondary) } }
+                            }
+                        }
+                    }
+                }
             }
             .searchable(text: $texto, placement: .navigationBarDrawer(displayMode: .always), prompt: "Dirección, lugar o parada")
             .onChange(of: texto) { _, t in auto.buscar(t) }
+            .task(id: texto) {
+                try? await Task.sleep(for: .milliseconds(250))
+                if Task.isCancelled { return }
+                let r = await SitioSTELA.buscar(texto)
+                if !Task.isCancelled { sitios = r }
+            }
             .navigationTitle(titulo).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { cerrar() } } }
         }
