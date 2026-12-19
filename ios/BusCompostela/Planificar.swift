@@ -138,14 +138,14 @@ enum Planificador {
         if let b = elegidas.first?.coste { elegidas = elegidas.filter { $0.coste <= b * 1.8 + 10 } }
         // 3) tiempo real de STELA para las mejores: el primer bus al que te da tiempo a llegar andando
         var out: [Opcion] = []
-        for c in elegidas.prefix(7) { out.append(await conTiempoReal(c.tramos)) }
+        for c in elegidas.prefix(8) { if let op = await conTiempoReal(c.tramos) { out.append(op) } }
         out.sort { $0.total < $1.total }
         if total < 1500 { out.append(Opcion(tramos: [.pie(desde: o, hasta: d, min: andar(total), metros: Int(total))], salirEn: 0, total: andar(total), conTiempoReal: false)) }
         return Array(out.prefix(6))
     }
 
     /// tiempo real de STELA: en cada parada, el primer bus al que te da tiempo a llegar
-    static func conTiempoReal(_ tramos: [Tramo]) async -> Opcion {
+    static func conTiempoReal(_ tramos: [Tramo]) async -> Opcion? {
         var t = 0, real = true, primeraEspera: Int?
         var out: [Tramo] = []
         for tr in tramos {
@@ -158,8 +158,17 @@ enum Planificador {
                    let l = p.lineas?.first(where: { $0.id == tray.linea }) {
                     pasa = ([l.min] + (l.siguientes ?? [])).sorted().first { $0 >= t }
                 }
-                if pasa == nil { real = false }
-                let espera = max(0, (pasa ?? (t + 7)) - t)      // sin tiempo real: una espera media de 7 min
+                if pasa == nil {
+                    // sin tiempo real (de noche, o líneas que STELA no da): el horario oficial de esa parada;
+                    // si ya no pasa ninguno en dos horas, esta opción no vale
+                    real = false
+                    if let h = try? await API.get("horarios/\(sube.id)", as: HorarioParada.self),
+                       let l = h.lineas.first(where: { $0.id == tray.linea }) {
+                        pasa = l.pasos.map(\.min).first { $0 >= t }
+                    }
+                    guard let p = pasa, p <= t + 120 else { return nil }
+                }
+                let espera = max(0, (pasa ?? t) - t)
                 if primeraEspera == nil { primeraEspera = espera }
                 t += espera + v
                 out.append(.bus(tray: tray, sube: sube, baja: baja, paradas: n, viaje: v, espera: espera, pasaEn: pasa))
@@ -214,14 +223,14 @@ struct PlanificarView: View {
                 Section("Recientes") {
                     ForEach(recientes, id: \.self) { l in
                         Button { destino = l } label: {
-                            Label { VStack(alignment: .leading) { Text(l.nombre).foregroundStyle(Color.primary); if !l.detalle.isEmpty { Text(l.detalle).font(.caption).foregroundStyle(.secondary) } } }
+                            Label { VStack(alignment: .leading) { Text(l.nombre).foregroundStyle(Color.primary); if !l.detalle.isEmpty { Text(l.detalle).font(.caption).foregroundStyle(Color.secondary) } } }
                                   icon: { Image(systemName: "clock.arrow.circlepath") }
                         }
                     }
                 }
             }
-            if cargando { Section { HStack { ProgressView(); Text("Buscando la mejor forma de ir…").foregroundStyle(.secondary) } } }
-            else if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary) } }
+            if cargando { Section { HStack { ProgressView(); Text("Buscando la mejor forma de ir…").foregroundStyle(Color.secondary) } } }
+            else if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Color.secondary) } }
             else if let opciones {
                 Section {
                     ForEach(opciones) { op in NavigationLink(value: Destino.opcion(op, origenEfectivo!, destino!)) { FilaOpcion(op: op) } }
@@ -320,7 +329,7 @@ struct FilaOpcion: View {
                             Text(b.sinoptico).font(.caption.weight(.bold)).foregroundStyle(Color.sobre(b.estilo)).lineLimit(1).minimumScaleFactor(0.7)
                                 .frame(width: w, height: 24).background(Color(hex: b.estilo), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                         } else {
-                            Image(systemName: "figure.walk").font(.caption2).foregroundStyle(.secondary)
+                            Image(systemName: "figure.walk").font(.caption2).foregroundStyle(Color.secondary)
                                 .frame(width: w, height: 24).background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                         }
                     }
@@ -336,7 +345,7 @@ struct FilaOpcion: View {
                 Spacer()
                 if !op.conTiempoReal && !op.buses.isEmpty { Label("Horario", systemImage: "clock").labelStyle(.iconOnly).foregroundStyle(.tertiary).accessibilityLabel("Sin tiempo real, según horario") }
             }
-            .font(.subheadline).foregroundStyle(.secondary)
+            .font(.subheadline).foregroundStyle(Color.secondary)
         }
         .padding(.vertical, 6)
         .accessibilityElement(children: .combine)
@@ -378,7 +387,7 @@ struct OpcionView: View {
                 HStack {
                     VStack(alignment: .leading) {
                         Text("\(op.total) min").font(.title2.weight(.bold)).monospacedDigit()
-                        Text("Llegas a las \(op.llegada.formatted(date: .omitted, time: .shortened)) · \(op.andando) min andando").font(.subheadline).foregroundStyle(.secondary)
+                        Text("Llegas a las \(op.llegada.formatted(date: .omitted, time: .shortened)) · \(op.andando) min andando").font(.subheadline).foregroundStyle(Color.secondary)
                     }
                     Spacer()
                     if !op.buses.isEmpty { Text(op.salirEn <= 0 ? "Sal ya" : "Sal en \(op.salirEn) min").font(.headline).foregroundStyle(op.salirEn <= 2 ? .orange : .primary) }
@@ -404,16 +413,16 @@ struct OpcionView: View {
     @ViewBuilder func paso(_ t: Tramo, ultimo: Bool) -> some View {
         switch t {
         case .pie(_, let b, let m, let metros):
-            Label { VStack(alignment: .leading) { Text("Anda \(m) min hasta \(b.nombre)"); Text(Texto.distancia(Double(metros))).font(.caption).foregroundStyle(.secondary) } }
-                  icon: { Image(systemName: "figure.walk").foregroundStyle(.secondary) }
+            Label { VStack(alignment: .leading) { Text("Anda \(m) min hasta \(b.nombre)"); Text(Texto.distancia(Double(metros))).font(.caption).foregroundStyle(Color.secondary) } }
+                  icon: { Image(systemName: "figure.walk").foregroundStyle(Color.secondary) }
         case .bus(let tray, let s, let b, let n, let v, let espera, let pasa):
             Label {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Coge el \(tray.sinoptico) en \(s.nombre)").fontWeight(.semibold)
-                    Text("Hacia \(tray.nombre.components(separatedBy: " - ").last ?? tray.nombre)").font(.caption).foregroundStyle(.secondary)
+                    Text("Hacia \(tray.nombre.components(separatedBy: " - ").last ?? tray.nombre)").font(.caption).foregroundStyle(Color.secondary)
                     if let pasa { Text(pasa <= 0 ? "Está llegando" : "Pasa en \(pasa) min" + ((espera ?? 0) > 0 ? " · esperas \(espera!) min" : "")).font(.caption).foregroundStyle(pasa <= 2 ? .green : .secondary) }
                     else { Text("Sin tiempo real ahora mismo").font(.caption).foregroundStyle(.orange) }
-                    Text("Bájate en \(b.nombre) · \(n) parada\(n == 1 ? "" : "s"), unos \(v) min").font(.caption).foregroundStyle(.secondary)
+                    Text("Bájate en \(b.nombre) · \(n) parada\(n == 1 ? "" : "s"), unos \(v) min").font(.caption).foregroundStyle(Color.secondary)
                 }
             } icon: { Chapa(texto: tray.sinoptico, estilo: tray.estilo).scaleEffect(0.8) }
         }
@@ -513,7 +522,7 @@ struct ElegirLugar: View {
                     Section("Sitios de Santiago") {
                         ForEach(sitios, id: \.self) { l in
                             Button { elegido(l) } label: {
-                                Label { VStack(alignment: .leading) { Text(l.nombre).foregroundStyle(Color.primary); Text(l.detalle).font(.caption).foregroundStyle(.secondary) } }
+                                Label { VStack(alignment: .leading) { Text(l.nombre).foregroundStyle(Color.primary); Text(l.detalle).font(.caption).foregroundStyle(Color.secondary) } }
                                       icon: { Image(systemName: "mappin.circle.fill").foregroundStyle(Color.stela) }
                             }
                         }
@@ -530,7 +539,7 @@ struct ElegirLugar: View {
                     Section(sitios.isEmpty ? "Lugares y direcciones" : "Más lugares") {
                         ForEach(otros, id: \.self) { r in
                             Button { Task { await elegir(r) } } label: {
-                                VStack(alignment: .leading) { Text(r.title).foregroundStyle(Color.primary); if !r.subtitle.isEmpty { Text(r.subtitle).font(.caption).foregroundStyle(.secondary) } }
+                                VStack(alignment: .leading) { Text(r.title).foregroundStyle(Color.primary); if !r.subtitle.isEmpty { Text(r.subtitle).font(.caption).foregroundStyle(Color.secondary) } }
                             }
                         }
                     }

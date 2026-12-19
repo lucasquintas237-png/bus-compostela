@@ -213,7 +213,7 @@ struct Buscador: View {
             Section {
                 ForEach(sitios, id: \.self) { l in
                     Button { nav.ir(.planificar(l)) } label: {
-                        Label { VStack(alignment: .leading) { Text(l.nombre).foregroundStyle(Color.primary); Text(l.detalle).font(.caption).foregroundStyle(.secondary) } }
+                        Label { VStack(alignment: .leading) { Text(l.nombre).foregroundStyle(Color.primary); Text(l.detalle).font(.caption).foregroundStyle(Color.secondary) } }
                               icon: { Image(systemName: "mappin.circle.fill").foregroundStyle(Color.stela) }
                     }
                 }

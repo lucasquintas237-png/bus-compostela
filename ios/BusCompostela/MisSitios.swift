@@ -71,6 +71,7 @@ struct MisSitiosFila: View {
             ElegirLugar(titulo: s.titulo, conUbicacion: true) { l in sitios.guardar(l, en: s); eligiendo = nil }
         }
         .task(id: clave) {
+            if ubi.coord == nil && !sitios.guardados.isEmpty { ubi.pedir() }
             while !Task.isCancelled {
                 await calcular()
                 try? await Task.sleep(for: .seconds(60))
@@ -110,9 +111,9 @@ struct MisSitiosFila: View {
         if l == nil {
             Label("Añadir", systemImage: "plus.circle.fill").foregroundStyle(Color.accentColor)
         } else if let l, let c = ubi.coord, Planificador.metros(c, l.coord) < 200 {
-            Text("Ya estás aquí").foregroundStyle(.secondary)
+            Text("Ya estás aquí").foregroundStyle(Color.secondary)
         } else if ubi.coord == nil {
-            Text(l?.detalle ?? "").foregroundStyle(.secondary)
+            Text(l?.detalle ?? "").foregroundStyle(Color.secondary)
         } else if let op = mejor[s] {
             VStack(alignment: .leading, spacing: 2) {
                 if let b = op.buses.first {
@@ -124,14 +125,14 @@ struct MisSitiosFila: View {
                 } else {
                     Text("Mejor andando").fontWeight(.semibold)
                 }
-                Text("Llegas a las \(op.llegada.formatted(date: .omitted, time: .shortened))").foregroundStyle(.secondary).monospacedDigit()
+                Text("Llegas a las \(op.llegada.formatted(date: .omitted, time: .shortened))").foregroundStyle(Color.secondary).monospacedDigit()
                 if let u = ultimo[s] {
                     Label("Último \(u.linea): \(u.hora)", systemImage: "moon.fill").font(.caption.weight(.semibold))
                         .foregroundStyle(.orange).labelStyle(.titleAndIcon)
                 }
             }
         } else if sinBus.contains(s) {
-            Text("Ahora no hay bus").foregroundStyle(.secondary)
+            Text("Ahora no hay bus").foregroundStyle(Color.secondary)
         } else {
             ProgressView().controlSize(.small)
         }
@@ -189,7 +190,7 @@ struct FilasMisSitios: View {
         ForEach(MiSitio.allCases) { s in
             if let l = sitios[s] {
                 Button { elegir(l) } label: {
-                    Label { VStack(alignment: .leading) { Text(l.nombre).foregroundStyle(Color.primary); Text(l.detalle).font(.caption).foregroundStyle(.secondary) } }
+                    Label { VStack(alignment: .leading) { Text(l.nombre).foregroundStyle(Color.primary); Text(l.detalle).font(.caption).foregroundStyle(Color.secondary) } }
                           icon: { Image(systemName: s.icono).foregroundStyle(Color.stela) }
                 }
             }
