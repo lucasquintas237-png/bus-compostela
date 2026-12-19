@@ -97,11 +97,11 @@ struct SeccionAlcanzar: View {
             Image(systemName: justo ? "figure.run" : "figure.walk")
                 .font(.title3).foregroundStyle(justo ? Color.orange : Color.green).frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
-                Text(a.p.nombre).foregroundStyle(Color.primary).fontWeight(mejor ? .semibold : .regular).lineLimit(1)
-                Text("\(a.andar) min andando · el bus pasa en \(a.bus) min").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                Text(a.p.nombre).foregroundStyle(Color.primary).fontWeight(mejor ? .semibold : .regular).lineLimit(2)
+                Text("\(a.andar) min andando · el bus pasa en \(a.bus) min").font(.caption).foregroundStyle(Color.secondary).monospacedDigit()
             }
             Spacer(minLength: 4)
-            Text(justo ? "Corre" : "Te sobran \(a.sobra - 1) min").font(.caption.weight(.semibold))
+            Text(justo ? "Corre" : "Sobran \(a.sobra - 1) min").font(.caption.weight(.semibold)).fixedSize()
                 .foregroundStyle(justo ? Color.orange : Color.green).multilineTextAlignment(.trailing)
         }
         .accessibilityElement(children: .combine)
