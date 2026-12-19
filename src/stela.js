@@ -290,6 +290,65 @@ async function incidents(ctx, lang) {
   }).sort((a, b) => (b.stamp || 0) - (a.stamp || 0));
 }
 
+/* ---------- horario programado ----------
+   /horarios da las salidas del día de cada trayecto (hora de cabecera, en minutos desde las 00:00) y la red trae los
+   minutos de cada parada desde la salida: la hora de paso es la suma (comprobado con /horas-paso: coinciden). Algunas
+   variantes (el L1 por Sionlla los laborables) no vienen en la red: para esas se piden las horas de paso de un viaje. */
+const HOR = new Map();
+async function memo(key, ttlMs, ctx, fn) {
+  const h = HOR.get(key);
+  if (h && Date.now() - h.t < ttlMs) return h.v;
+  const v = await cached(key, ttlMs / 1000, ctx, fn);
+  HOR.set(key, { t: Date.now(), v });
+  if (HOR.size > 400) HOR.delete(HOR.keys().next().value);
+  return v;
+}
+const madridFecha = ms => { const p = Object.fromEntries(MAD.formatToParts(ms).map(x => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}`; };
+async function offsetsTrayecto(ctx, R, l, tr, fecha) {
+  const t = R.trayById[tr.idTrayecto];
+  if (t && t.linea.codigo === l.codigo && t.paradas.length) return t.paradas.map(p => [Number(p.codigo), Number(p.minuto) || 0]);
+  const s = (tr.servicios || [])[0];
+  if (!s) return [];
+  const j = await memo(`stela-hp-${l.codigo}-${tr.idTrayecto}`, 24 * 3600e3, ctx,
+    () => getJson(`${API}/horas-paso?linea=${l.codigo}&fecha=${fecha}&servicio=${s.id}`));
+  return ((j && j.paradas) || []).map(p => {
+    const [h, mi] = String(p.hora).split(":").map(Number);
+    let m = h * 60 + mi - (Number(s.minutos) || 0);
+    if (m < -720) m += 1440;   // viaje que cruza la medianoche
+    return [Number(p.codigo), m];
+  });
+}
+async function pasosDelDia(ctx, R, l, id, fecha) {
+  const j = await memo(`stela-hor-${l.codigo}-${fecha}`, 6 * 3600e3, ctx, () => getJson(`${API}/horarios?linea=${l.codigo}&fecha=${fecha}`));
+  const base = madridMs(fecha + "T00:00:00"), out = [];
+  for (const tr of (j && j.trayectos) || []) {
+    const offs = (await offsetsTrayecto(ctx, R, l, tr, fecha).catch(() => [])).filter(([c]) => c === id);
+    if (!offs.length) continue;
+    const destino = String(tr.nombre || "").split(" - ").pop().trim();
+    for (const s of tr.servicios || []) for (const [, off] of offs) out.push({ ms: base + ((Number(s.minutos) || 0) + off) * 60000, destino });
+  }
+  return out;
+}
+async function horarioParada(ctx, id) {
+  const R = await red(ctx);
+  const s = R.stopById[Number(id)];
+  if (!s) return null;
+  const now = Date.now(), hoy = madridFecha(now), manana = madridFecha(now + 86400e3);
+  const lineas = R.lineas.filter(l => s.lineas.some(x => x.sinoptico === l.sinoptico));
+  const res = await Promise.all(lineas.map(async l => {
+    let ps = [];
+    for (const f of [hoy, manana]) {
+      ps = ps.concat((await pasosDelDia(ctx, R, l, s.id, f).catch(() => [])).filter(p => p.ms >= now - 60e3));
+      if (ps.length >= 3) break;
+    }
+    ps.sort((a, b) => a.ms - b.ms);
+    const prox = ps.filter(p => p.ms <= now + 20 * 3600e3).slice(0, 3);
+    return prox.length ? { id: l.id, sinoptico: l.sinoptico, estilo: l.estilo, destino: prox[0].destino,
+      pasos: prox.map(p => ({ hora: localTime(p.ms), min: Math.max(0, Math.round((p.ms - now) / 60000)) })) } : null;
+  }));
+  return { parada: s.id, lineas: res.filter(Boolean).sort((a, b) => a.pasos[0].min - b.pasos[0].min) };
+}
+
 /* ---------- ficha de línea ---------- */
 function lineInfo(l) {
   const ts = l.trayectos.filter(t => t.paradas.length);
@@ -312,6 +371,11 @@ export async function stelaApi(p, q, env, ctx) {
   if (p[0] === "paradas" && p.length === 2 && ID.test(p[1])) {
     const s = await liveStop(ctx, p[1]);
     return s ? json(s, 200, TTL.live) : json({ error: "No existe" }, 404);
+  }
+  // horario programado de la parada: los 3 próximos pasos de cada línea (de hoy o, si ya no quedan, de mañana)
+  if (p[0] === "horarios" && p.length === 2 && ID.test(p[1])) {
+    const h = await horarioParada(ctx, p[1]);
+    return h ? json(h, 200, 60) : json({ error: "No existe" }, 404);
   }
   if (p[0] === "lineas") {
     if (p.length === 1) {

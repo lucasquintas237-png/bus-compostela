@@ -12,6 +12,12 @@ struct ParadaView: View {
     @State private var error: String?
     @State private var sinConexion = false
     @State private var punt: [PuntParada] = []
+    @State private var hor: [HorLinea] = []
+
+    /// líneas del horario que ahora no tienen tiempo real (las que sí lo tienen ya salen arriba)
+    func horSin(_ ls: [Llegada]) -> [HorLinea] {
+        hor.filter { h in (lineaFiltro == nil || h.id == lineaFiltro) && !ls.contains { $0.id == h.id } }
+    }
 
     var body: some View {
         List {
@@ -59,8 +65,10 @@ struct ParadaView: View {
                         }
                     }
                 } else {
-                    VacioBus(titulo: "Sin buses", texto: "Ahora mismo no hay buses previstos en esta parada")
+                    VacioBus(titulo: horSin(ls).isEmpty ? "Sin buses" : "Sin tiempo real", texto: horSin(ls).isEmpty ? "Ahora mismo no hay buses previstos en esta parada"
+                             : "STELA no da tiempos ahora. Abajo tienes las próximas horas del horario")
                 }
+                HorarioSeccion(lineas: horSin(ls))
                 PuntualidadSeccion(lista: punt.filter { x in lineaFiltro == nil || x.lineaId == lineaFiltro })
                 Section {
                     if !ajustes.simple { Button { nav.verEnMapa(parada: id) } label: { Label("Ver en el mapa", systemImage: "map") } }
@@ -92,6 +100,13 @@ struct ParadaView: View {
         }
         .refreshable { await cargar() }
         .task(id: id) { punt = (try? await API.get("puntualidad/\(id)", as: [PuntParada].self)) ?? [] }
+        .task(id: id) {
+            // el horario cambia poco: se pide al entrar y cada 5 min
+            while !Task.isCancelled {
+                if let h = try? await API.get("horarios/\(id)", as: HorarioParada.self) { withAnimation { hor = h.lineas } }
+                try? await Task.sleep(for: .seconds(300))
+            }
+        }
         .task(id: id) {
             await cargar()
             while !Task.isCancelled {

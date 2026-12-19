@@ -57,7 +57,7 @@ workflows:
           mkdir -p capturas
           xcrun simctl privacy "$UDID" grant location app.buscompostela.ios || true
           xcrun simctl location "$UDID" set 42.8783,-8.5445 || true
-          for s in favoritas parada lineas linea mapa dondeva comollegar avisos buscar comoir isla mapabus mapabusparada resumen resumen1 resumen2 resumen3 resumen4 resumen5 resumen6 resumen7 resumen8; do
+          for s in favoritas parada lineas linea mapa dondeva comollegar avisos buscar comoir isla mapabus mapabusparada tarifas; do
             xcrun simctl launch "$UDID" app.buscompostela.ios -pantalla $s
             case "$s" in mapabus*) sleep 22 ;; *) sleep 12 ;; esac
             xcrun simctl io "$UDID" screenshot "capturas/$s.png"

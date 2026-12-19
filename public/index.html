@@ -1525,13 +1525,31 @@ async function vInicioVacio() {
   });
 }
 
+// horario programado de STELA: para las líneas que ahora no tienen tiempo real (de noche, o si STELA no da su bus)
+const HOR_CACHE = {};
+async function horarioDe(id) {
+  const c = HOR_CACHE[id];
+  if (c && Date.now() - c.t < 300e3) return c.v;
+  try { const v = (await api("/horarios/" + id)).lineas || []; HOR_CACHE[id] = { t: Date.now(), v }; return v; }
+  catch { return c ? c.v : []; }
+}
+const horSec = hs => !hs.length ? "" : `<div class="overline"><span class="ms" style="font-size:20px">departure_board</span>Según el horario</div>` +
+  group(hs.map(h => {
+    const pasos = h.pasos.filter(x => !x.hora || new Date(x.hora.replace(" ", "T")).getTime() > Date.now() - 60e3);
+    if (!pasos.length) return "";
+    const manana = pasos[0].hora.slice(0, 10) !== ymd(new Date());
+    return `<a class="item" href="#/linea/${h.id}">${badge(h, "m")}
+      <div class="txt"><div class="title-m">Hacia ${esc(h.destino)}</div><div class="body-m">${manana ? "Mañana · " : ""}${pasos.map(x => esc(x.hora.slice(11))).join(" · ")}</div></div></a>`;
+  }).filter(Boolean)) + `<p class="body-m tip">Horas programadas por STELA. Pueden variar con el tráfico.</p>`;
+
 async function vParada(id, lineaFiltro) {
   showLoading("stop");
   const tok = routeToken;
   const load = async (anim = true) => {
-    const p = await api("/paradas/" + id);
+    const [p, hor] = await Promise.all([api("/paradas/" + id), horarioDe(id)]);
     if (tok !== routeToken) return;
     const ls = [...(p.lineas || [])].filter(l => !lineaFiltro || l.id == lineaFiltro).sort((a, b) => a.minutosProximoPaso - b.minutosProximoPaso);
+    const hs = hor.filter(h => (!lineaFiltro || h.id == lineaFiltro) && !ls.some(l => l.id === h.id));
     const fav = favs.has(p.id);
     const [first, ...rest] = ls;
     const mins = (l, k) => l.minutosProximoPaso <= 0 ? "Ya" : l.minutosProximoPaso >= 60 ? horaDe(l.minutosProximoPaso) : num(k, l.minutosProximoPaso);
@@ -1546,7 +1564,7 @@ async function vParada(id, lineaFiltro) {
         <div class="dest">${esc(first.nombre)}</div>
         <div class="bustrack"><div class="road">${WAVE}</div><span class="bus" style="--x:${x}"><span class="ms fill" style="font-size:22px">directions_bus</span></span><span class="ms fill stop">location_on</span></div>
       </a><div class="herobtns">${first.minutosProximoPaso > 0 ? `<a class="btn tonal" href="#/mapa/bus/${p.id}/${first.id}"><span class="ms">share_location</span>Ver dónde va</a>` : ""}${BusAlerts && first.minutosProximoPaso > 1 ? `<button class="btn tonal alertbtn" data-alert="${first.id}"><span class="ms">notifications</span>Avisarme</button>` : ""}</div>`
-      : state("bedtime", "Ahora mismo no hay buses previstos en esta parada.");
+      : state("bedtime", hs.length ? "STELA no da tiempos ahora mismo. Abajo tienes las próximas horas del horario." : "Ahora mismo no hay buses previstos en esta parada.");
     const after = rest.length ? `<div class="overline"><span class="ms" style="font-size:20px">schedule</span>Después</div>` + group(rest.map(l => `
         <a class="item" href="#/linea/${l.id}">${badge(l, "m")}
           <div class="txt"><div class="title-m">${esc(l.nombre)}</div><div class="body-m">A las ${esc((l.proximoPaso || "").slice(11))}</div></div>
@@ -1558,7 +1576,7 @@ async function vParada(id, lineaFiltro) {
     currentStop = p;
     if (!anim) {
       // refresco: solo actualizar la zona de tiempos, sin animar toda la vista
-      const box = document.getElementById("times"); if (box) box.innerHTML = stale + hero + after;
+      const box = document.getElementById("times"); if (box) box.innerHTML = stale + hero + after + horSec(hs);
       refreshAlertsSlot();
       return;
     }
@@ -1571,7 +1589,7 @@ async function vParada(id, lineaFiltro) {
         ${p.coordenadas ? `<a class="btn tonal" href="#/mapa/ir/${p.id}"><span class="ms">directions_walk</span>Cómo llegar</a>` : ""}
       </div>
       <div id="alertslot"></div>
-      <div id="times">${stale}${hero}${after}</div>`);
+      <div id="times">${stale}${hero}${after}${horSec(hs)}</div>`);
     refreshAlertsSlot();
     document.getElementById("fav").onclick = e => {
       const on = favs.toggle(p); const b = e.currentTarget;
@@ -1581,6 +1599,36 @@ async function vParada(id, lineaFiltro) {
   };
   try { await load(); startRefresh(load); }
   catch (e) { showError(new Error(`Parada ${id}: ${e.message}`)); }
+}
+
+/* Billetes, bonos y dónde recargar (de bus.stela.gal/es/tarifas-bus, diciembre de 2026).
+   La recarga online es la web oficial de STELA: aquí solo se abre, la app no cobra ni guarda nada. */
+const TARIFAS = [["Billete ordinario", "1,00 €", ""], ["Billete escolar", "0,55 €", "Menores de 18 años"], ["Bono ordinario", "0,36 €", "Por viaje, con la tarjeta monedero"],
+  ["Bono juvenil", "0,20 €", "De 15 a 17 años, por viaje"], ["Bono infantil", "Gratis", "De 4 a 14 años"], ["Bono mensual", "15,60 €", "Viajes ilimitados durante 30 días"]];
+const PUNTOS_VENTA = [["Oficina de Stela Mobilidade", "Rúa do Hórreo, 71-73"], ["Kiosko Evangelina", "Rúa de Santiago de Chile, 3"], ["Estanco 25", "Rúa da República de El Salvador, 9"],
+  ["Estanco Loterías Camiño Francés", "Av. do Camiño Francés, 4"], ["Cafetería Veggie Sue", "Rúa das Casas Reais, 24"], ["Estanco Paz Nogueira", "Rúa do Castiñeiriño, 20"],
+  ["Cinderella Bazar", "Rúa da Choupana"], ["Lambonadas", "Rúa da Fonte de Santo Antonio, 1"], ["Estanco Doña Inés", "Rúa de Sánchez Freire, 90"],
+  ["Estanco Pombo Seoane", "Rúa do Cruceiro da Coruña, 102"], ["Tienda Monbus Obradoiro", "Rúa de Diego Bernal, s/n"], ["Oficinas Tralusa / TUSSA", "Rúa da Pena Corveira, 14"],
+  ["Taquilla Monbus", "Estación Intermodal, Rúa de Clara Campoamor"], ["Taquilla Monbus", "Aeropuerto Rosalía de Castro"], ["Oficina del Peregrino", "Rúa das Carretas, 29"]];
+async function vTarifas() {
+  const ext = (href, icon, title, sub) => `<a class="item" href="${href}" target="_blank" rel="noopener"><span class="lead"><span class="ms">${icon}</span></span>
+    <div class="txt"><div class="title-m">${title}</div>${sub ? `<div class="body-m">${sub}</div>` : ""}</div><span class="ms" style="color:var(--on-surface-variant)">chevron_right</span></a>`;
+  await render(`
+    ${head("Billetes y bonos", "Precios de STELA y dónde recargar")}
+    ${group([ext("https://bonobus.stela.gal/es/acceder", "badge", "Recargar el bono online", "En la web oficial de STELA. De 5 € a 50 € por recarga")])}
+    <p class="body-m tip">También se recarga en el propio bus (ordinario, juvenil y mensual) y en los puntos de venta de abajo.</p>
+    <div class="overline"><span class="ms" style="font-size:20px">list</span>Precios</div>
+    ${group(TARIFAS.map(([n, pr, nota]) => `<div class="item"><div class="txt"><div class="title-m">${n}</div>${nota ? `<div class="body-m">${nota}</div>` : ""}</div>
+      <div class="trail"><b>${pr}</b></div></div>`))}
+    <div class="overline"><span class="ms" style="font-size:20px">lightbulb</span>Bueno saber</div>
+    ${group([["repeat", "Transbordo gratis durante 60 min con el bono ordinario y el juvenil"], ["event", "El mensual cuenta 30 días desde que lo validas por primera vez"],
+      ["kid_star", "El bono infantil se pide en la oficina de Rúa do Hórreo o en los puntos de venta"]].map(([i, t]) =>
+      `<div class="item"><span class="lead"><span class="ms">${i}</span></span><div class="txt"><div class="body-m" style="color:var(--on-surface)">${t}</div></div></div>`))}
+    <div class="overline"><span class="ms" style="font-size:20px">location_on</span>Dónde comprar o recargar</div>
+    ${group(PUNTOS_VENTA.map(([n, d]) => ext("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(`${n}, ${d}, Santiago de Compostela`), "location_on", esc(n), esc(d))))}
+    <div class="overline"><span class="ms" style="font-size:20px">info</span>Atención de STELA</div>
+    ${group([ext("tel:900100209", "notifications", "900 100 209", "Lunes a viernes de 8:00 a 20:00 y sábados de 10:00 a 14:00"),
+      ext("https://bus.stela.gal/es/tarifas-bus/", "link", "Ver en bus.stela.gal", "Precios de la web de STELA en diciembre de 2026")])}`);
 }
 
 function vCerca(lat, lon) {
@@ -3230,6 +3278,9 @@ async function vAjustes() {
 
   await render(`
     ${head("Ajustes", "Personaliza Bus Compostela")}
+    ${settings.city === "santiago" ? `<div class="setgroup"><a class="setrow act" href="#/tarifas"><span class="lead"><span class="ms">badge</span></span>
+      <div class="txt"><div class="title-m">Billetes, bonos y recargas</div><div class="body-m">Precios de STELA y dónde recargar la tarjeta</div></div>
+      <span class="ms" style="color:var(--on-surface-variant)">chevron_right</span></a></div>` : ""}
     <div class="overline"><span class="ms" style="font-size:20px">palette</span>Apariencia</div>
     <div class="setgroup">
       ${row("accessibility_new", "Modo simple", "Letra más grande, sin animaciones y solo lo básico: tus paradas, líneas y avisos", sw("simple", settings.simple))}
@@ -3498,7 +3549,7 @@ async function route() {
   // modo simple: sin mapa (se cambia por la lista de paradas cercanas)
   if (settings.simple && r === "mapa") { history.replaceState(null, "", "#/cerca"); return route(); }
   const myTok = routeToken;
-  let tab = { parada: "inicio", buscar: "inicio", cerca: "mapa", mapa: "mapa", lineas: "lineas", linea: "lineas", interurbano: "lineas", avisos: "avisos" }[r] || (r === "ajustes" && currentTab) || "inicio";   // Ajustes no es una pestaña: se queda la que estaba
+  let tab = { parada: "inicio", buscar: "inicio", cerca: "mapa", mapa: "mapa", lineas: "lineas", linea: "lineas", interurbano: "lineas", avisos: "avisos" }[r] || ((r === "ajustes" || r === "tarifas") && currentTab) || "inicio";   // Ajustes no es una pestaña: se queda la que estaba
   if (settings.simple && tab === "mapa") tab = "inicio";   // en modo simple no hay pestaña de mapa
   document.querySelectorAll(".navbar a").forEach(x => x.classList.toggle("on", x.dataset.tab === tab));
   moveNavPill();
@@ -3521,6 +3572,7 @@ async function route() {
     else if (r === "linea" && a) await vLinea(a);
     else if (r === "avisos") await vAvisos();
     else if (r === "ajustes") await vAjustes();
+    else if (r === "tarifas") await vTarifas();
     else await vInicio();
   } catch (e) { if (myTok === routeToken) showError(e); }
 }

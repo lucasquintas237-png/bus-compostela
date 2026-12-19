@@ -16,7 +16,7 @@ struct BusCompostelaApp: App {
         WindowGroup {
             Group {
                 if Demo.pantalla == "isla" { IslaDemo() }
-                else if let p = Demo.pantalla, p.hasPrefix("resumen") { ResumenView(r: .ejemplo, demo: Int(p.dropFirst(7)) ?? 0) }
+                else if Demo.pantalla == "tarifas" { NavigationStack { TarifasView() } }
                 else { Raiz() }
             }
                 .environmentObject(ajustes).environmentObject(favs).environmentObject(ubi)
@@ -70,7 +70,11 @@ struct Raiz: View {
         // color de acento del sistema: el rojo de STELA solo donde importa (en directo, avisos, tu destino)
         // Ajustes › Animaciones (y el modo simple): sin animaciones de verdad, no solo en el texto del ajuste
         .transaction { if ajustes.reducirMovimiento(rmSistema) { $0.disablesAnimations = true; $0.animation = nil } }
-        .task { Diario.shared.apuntar("abre") }
+        .task {
+            // el antiguo diario de "Tu año en bus" (solo estaba en este iPhone): ya no se usa, se borra
+            let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            try? FileManager.default.removeItem(at: d.appendingPathComponent("diario.json"))
+        }
         .task {
             // número de incidencias en la pestaña Avisos
             if let i = try? await API.get("incidencias?lang=\(ajustes.idioma.rawValue)", as: [Incidencia].self) { avisosActivos = i.count }

@@ -93,7 +93,6 @@ struct AvisoSemanal: Codable, Identifiable, Hashable {
         activos.append(b)
         programar(b)
         empezarActividad(b, estado: st)
-        Diario.shared.apuntar("aviso", parada: p.parada.id, linea: p.linea.id)
         return true
     }
 

@@ -92,10 +92,13 @@ struct AjustesView: View {
     @EnvironmentObject var favs: Favoritas
     @State private var borrado = false
     @State private var confirmar = false
+    @State private var verTarifas = false
 
     var body: some View {
         Form {
-            Section { TarjetaResumen() }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+            Section {
+                Button { verTarifas = true } label: { Label("Billetes, bonos y recargas", systemImage: "creditcard") }
+            }
             Section("Apariencia") {
                 Toggle(isOn: $ajustes.simple) {
                     Label { VStack(alignment: .leading) { Text("Modo simple"); Text("Letra más grande, sin animaciones y solo lo básico: tus paradas, líneas y avisos").font(.caption).foregroundStyle(.secondary) } }
@@ -137,5 +140,6 @@ struct AjustesView: View {
             } header: { Text("Acerca de") }
         }
         .navigationTitle("Ajustes")
+        .sheet(isPresented: $verTarifas) { NavigationStack { TarifasView() }.presentationDragIndicator(.visible) }
     }
 }

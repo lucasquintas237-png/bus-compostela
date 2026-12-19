@@ -156,10 +156,7 @@ enum Destino: Hashable {
 
 @MainActor final class Navegacion: ObservableObject {
     @Published var pestana: Pestana = .favoritas
-    @Published var rutas: [Pestana: [Destino]] = [:] {
-        // "Tu año en bus": se apunta cada pantalla nueva que se abre (solo en este iPhone)
-        didSet { for (p, r) in rutas { let o = oldValue[p] ?? []; if let d = r.last, r.count > o.count || d != o.last { Diario.shared.registrar(d) } } }
-    }
+    @Published var rutas: [Pestana: [Destino]] = [:]
     /// filtro del mapa (una línea) o parada que enseñar en el mapa
     @Published var mapaLinea: Int?
     @Published var mapaParada: Int?
