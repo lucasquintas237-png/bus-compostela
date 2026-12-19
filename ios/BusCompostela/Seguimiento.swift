@@ -17,6 +17,7 @@ struct Localizado {
     var otraVuelta = false       // el bus aún está acabando un recorrido que no pasa por tu parada
     var acabaDePasar = false     // la línea ya no sale en la parada porque su bus acaba de pasar
     var siguientes: [Siguiente] = []
+    var escapado: (t: Trazado, s: Double, fixT: Date)?   // el bus que acaba de pasar por tu parada, para alcanzarlo más adelante
 }
 
 enum Localizar {
@@ -35,6 +36,7 @@ enum Localizar {
             let vs = (try? await API.get("vehiculos", as: [Vehiculo].self)) ?? []
             let c = p0.coordenadas.cl
             r.acabaDePasar = vs.contains { $0.lineaId == linea && hypot(($0.lat - c.latitude) * M_LAT, ($0.lon - c.longitude) * M_LON) < 300 }
+            r.escapado = await Alcanzar.escapado(parada: parada, linea: linea, vehiculos: vs)
             return r
         }
         r.linea = l0; r.eta = l0.min
@@ -136,6 +138,7 @@ struct DondeVaView: View {
                         // "hace 32 s": se actualiza cada 5 s, sin animación (antes se montaban los textos)
                         TimelineView(.periodic(from: .now, by: 5)) { _ in Text(pie(l)) }
                     }
+                    SeccionAlcanzar(loc: l)
                     if !l.siguientes.isEmpty {
                         Section("Le quedan hasta tu parada") {
                             ForEach(l.siguientes, id: \.p) { x in
@@ -172,7 +175,7 @@ struct DondeVaView: View {
     }
     func titulo(_ l: Localizado) -> String {
         let sin = Red.shared.linea(id: lineaId)?.sinoptico ?? "bus"
-        guard let li = l.linea else { return l.acabaDePasar ? "El \(sin) acaba de pasar" : "Ahora no hay más \(sin) previstos" }
+        guard let li = l.linea else { return l.acabaDePasar || l.escapado != nil ? "El \(sin) acaba de pasar" : "Ahora no hay más \(sin) previstos" }
         if l.enCabecera { return "El \(li.sinoptico) está en la cabecera" }
         if l.otraVuelta { return "El \(li.sinoptico) está terminando otra vuelta" }
         if l.trazado == nil { return li.min <= 0 ? "Llegando a tu parada" : li.min >= 60 ? "Llega " + Texto.cuando(li.min) : "Llega en \(li.min) min" }
@@ -180,7 +183,10 @@ struct DondeVaView: View {
         return n == 0 ? "Está llegando a tu parada" : "A \(n) parada\(n == 1 ? "" : "s") de la tuya"
     }
     func subtitulo(_ l: Localizado) -> String {
-        guard let li = l.linea else { return l.acabaDePasar ? "STELA aún no da la hora del siguiente" : "STELA no da ningún otro bus de esta línea en esta parada por ahora" }
+        guard let li = l.linea else {
+            if l.escapado != nil { return "Aún puedes alcanzarlo en una de sus próximas paradas" }
+            return l.acabaDePasar ? "STELA aún no da la hora del siguiente" : "STELA no da ningún otro bus de esta línea en esta parada por ahora"
+        }
         if l.enCabecera { return "Saldrá para llegar a \(l.parada.nombre) en unos \(li.min) min" }
         if l.otraVuelta { return "Llega a tu parada en \(li.min) min · al acabar esta vuelta empieza la que pasa por aquí" }
         if l.trazado != nil { return "\(Texto.distancia(max(0, l.paradaS - l.busS))) · llega a las \(li.hora)" + (l.siguientes.first.map { " · ahora hacia \($0.p.nombre)" } ?? "") }
