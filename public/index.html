@@ -176,7 +176,7 @@ main{max-width:720px;margin:0 auto;padding:4px 16px 16px}
 /* =====================================================================
    botones · grupos con morph al pulsar
    ===================================================================== */
-.btngroup{display:flex;gap:6px;margin:16px 0 4px}
+.btngroup{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 4px}   /* si no caben en una fila (móviles estrechos), bajan a la siguiente en vez de salirse */
 .btngroup .btn{flex:1 1 0;justify-content:center;transition:flex-grow var(--d-f) var(--ease-f),border-radius var(--d-f) var(--ease-f),background .2s}
 .btngroup .btn:active{flex-grow:1.5;border-radius:var(--r-m)}
 .btn{display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 18px 0 14px;border-radius:var(--r-full);font-size:15px;font-weight:650;
@@ -253,6 +253,11 @@ a.item:hover .lead .ms{transform:rotate(-30deg)}
 .item .trail{text-align:right;flex:none;font-variant-numeric:tabular-nums;min-width:44px}
 .item .trail b{display:block;font-size:28px;line-height:1;font-weight:650;font-variation-settings:"wdth" 40}
 .item .trail > span{font-size:12px;color:var(--on-surface-variant);font-weight:500}
+/* móviles estrechos (360): menos hueco entre columnas para que los nombres largos no se corten tan pronto */
+@media (max-width:400px){
+  .item{gap:12px;padding:12px 14px}
+  .item .bellbtn{margin:0 -6px}
+}
 .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 .dist{font-size:14px;font-weight:750;color:var(--primary);font-variation-settings:"wdth" 80;white-space:nowrap}
 
@@ -330,7 +335,9 @@ a.item:hover .lead .ms{transform:rotate(-30deg)}
 .linehead .blob{position:absolute;z-index:-1;width:220px;height:220px;right:-60px;top:-60px;background:var(--c);opacity:.25;
   }
 .linehead .badge.l{animation:pop var(--d-b) var(--ease-b) both .1s}
-.seg{display:flex;gap:2px;margin-top:8px;overflow-x:auto;scrollbar-width:none}
+/* el selector se desplaza hasta el borde de la pantalla (no se corta en seco contra el margen) */
+.seg{display:flex;gap:2px;margin:8px -16px 0;padding:0 16px;scroll-padding:0 16px;overflow-x:auto;scrollbar-width:none}
+.seg::after{content:"";flex:0 0 14px}
 .seg button{height:40px;padding:0 16px;background:var(--sc-high);font-size:14px;font-weight:650;white-space:nowrap;border-radius:var(--r-s);
   transition:border-radius var(--d-b) var(--ease-b),background .2s}
 .seg button:first-child{border-radius:var(--r-full) var(--r-s) var(--r-s) var(--r-full)}
@@ -502,6 +509,17 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
 .sheet .arr .row .n{flex:1;min-width:0;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sheet .arr .row b{font-size:22px;font-weight:850;font-variation-settings:"wdth" 40;font-variant-numeric:tabular-nums}
 .sheet .arr .row small{font-size:12px;font-weight:650;opacity:.8}
+/* ficha de un bus elegido en el mapa: su próxima parada */
+.sheet .busnext{display:flex;align-items:center;gap:12px;margin-top:14px;padding:12px 16px;border-radius:var(--r-l);
+  background:var(--primary-container);color:var(--on-primary-container);text-decoration:none}
+.sheet .busnext>.ms{flex:none}
+.sheet .busnext .txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.sheet .busnext .body-m{color:inherit;opacity:.8}
+.sheet .busnext .title-m{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet .busnext b{font-size:22px;font-weight:850;font-variation-settings:"wdth" 40;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sheet .busnext small{font-size:12px;font-weight:650;opacity:.8}
+/* con un bus elegido, las paradas del mapa se apagan para que se vea su recorrido */
+.bus-sel .leaflet-overlay-pane{opacity:.25;transition:opacity .3s}
 .sheet .sloader{display:grid;place-items:center;padding:20px}
 .sheet .sloader .loader{width:44px;height:44px}.sheet .sloader .loader i{width:30px;height:30px}
 
@@ -562,7 +580,7 @@ body.sheet-open .mapcount{opacity:0;transform:scale(.6)}
 /* avisos programados */
 .schrow{display:flex;align-items:center;gap:14px}
 .schrow .txt{flex:1;min-width:0}
-.tip{margin:4px 6px 0;padding:12px 14px;border-radius:var(--r-l);background:var(--sc);color:var(--on-surface-variant)}
+.tip{margin:4px 0 0;padding:12px 14px;border-radius:var(--r-l);background:var(--sc);color:var(--on-surface-variant)}
 /* ajustes de la lente */
 .lensctl{display:flex;flex-direction:column;gap:10px;width:100%}
 .lensrow{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 10px;font-size:14px;font-weight:600}
@@ -1616,7 +1634,7 @@ async function vTarifas() {
     <div class="txt"><div class="title-m">${title}</div>${sub ? `<div class="body-m">${sub}</div>` : ""}</div><span class="ms" style="color:var(--on-surface-variant)">chevron_right</span></a>`;
   await render(`
     ${head("Billetes y bonos", "Precios de STELA y dónde recargar")}
-    ${group([ext("https://bonobus.stela.gal/es/acceder", "badge", "Recargar el bono online", "En la web oficial de STELA. De 5 € a 50 € por recarga")])}
+    ${group([ext("https://bonobus.stela.gal/es/acceder", "badge", "Recargar el bono online", "En la web oficial de STELA. De 5&nbsp;€ a 50&nbsp;€ por recarga")])}
     <p class="body-m tip">También se recarga en el propio bus (ordinario, juvenil y mensual) y en los puntos de venta de abajo.</p>
     <div class="overline"><span class="ms" style="font-size:20px">list</span>Precios</div>
     ${group(TARIFAS.map(([n, pr, nota]) => `<div class="item"><div class="txt"><div class="title-m">${n}</div>${nota ? `<div class="body-m">${nota}</div>` : ""}</div>
@@ -2067,11 +2085,11 @@ const shapeCache = {};   // id de línea → trazados de sus trayectos (en metro
 const M_LAT = 110540, M_LON = 111320 * Math.cos(42.88 * Math.PI / 180);
 function lineShapes(lineId) {
   return shapeCache[lineId] ||= api(`/lineas/${lineId}/trayectos`)
-    .then(ts => Promise.all(ts.map(t => api(`/trayectos/${t.id}/recorrido`).then(r => ({ tid: t.id, c: r.coordinates })).catch(() => null))))
-    .then(all => all.filter(x => x && x.c && x.c.length > 1).map(({ tid, c }) => {
+    .then(ts => Promise.all(ts.map(t => api(`/trayectos/${t.id}/recorrido`).then(r => ({ tid: t.id, nombre: t.nombre, c: r.coordinates })).catch(() => null))))
+    .then(all => all.filter(x => x && x.c && x.c.length > 1).map(({ tid, nombre, c }) => {
       const xy = c.map(([la, lo]) => [lo * M_LON, la * M_LAT]), cum = [0];
       for (let i = 1; i < xy.length; i++) cum.push(cum[i - 1] + Math.hypot(xy[i][0] - xy[i - 1][0], xy[i][1] - xy[i - 1][1]));
-      return { tid, xy, cum, len: cum[cum.length - 1] };
+      return { tid, nombre, xy, cum, len: cum[cum.length - 1] };
     }))
     .catch(() => []);
 }
@@ -2192,15 +2210,12 @@ function liveBuses(L, tok, getFilter) {
       if (!alive()) return;
       if (b.shape) { const p = pointAt(b.shape, b.s); b.lat = p.lat; b.lon = p.lon; }
       b.marker = L.marker([b.lat, b.lon], { icon: icon(v), zIndexOffset: 500, keyboard: false }).addTo(map);
-      b.marker.on("click", () => {
-        const ago = Math.max(0, Math.round((Date.now() - b.fixT) / 1000));
-        snack(`${b.sinoptico} · ${Math.round(b.speed * 3.6)} km/h · su GPS llegó hace ${ago < 90 ? ago + " s" : Math.round(ago / 60) + " min"}`, "directions_bus");
-      });
+      b.marker.on("click", () => selectBus(b));
       b.el = b.marker.getElement();
       buses.push(b);
     }
     // los que dejan de aparecer (fin de servicio) se quitan tras seis consultas (~30 s)
-    for (const b of free) if (++b.miss >= 6) { b.marker.remove(); buses.splice(buses.indexOf(b), 1); }
+    for (const b of free) if (++b.miss >= 6) { if (b === sel) closeSheet(); b.marker.remove(); buses.splice(buses.indexOf(b), 1); }
     if (Date.now() - lastEtas > 15000) { lastEtas = Date.now(); etas(); }
     setTimeout(poll, 5000);
   }
@@ -2219,9 +2234,76 @@ function liveBuses(L, tok, getFilter) {
     }
   }
 
+  /* Tocar un bus (como en iOS): se dibuja todo su recorrido con sus paradas, los demás buses desaparecen y abajo
+     sale su ficha. Al cerrarla (✕, tocar el mapa o arrastrarla) vuelve todo como estaba. */
+  let sel = null, selLayer = null;
+  function deselect() {
+    if (!sel) return;
+    sel.marker.setZIndexOffset(500);
+    sel = null;
+    if (selLayer) { selLayer.remove(); selLayer = null; }
+    if (map) map.getContainer().classList.remove("bus-sel");
+  }
+  function busSheet(b) {
+    const ago = Math.max(0, Math.round((Date.now() - b.fixT) / 1000));
+    const next = b.ss && b.ss.find(p => p.s > b.s + 15);
+    const eta = next && b.eta && b.eta.stop == next.id ? Math.max(0, Math.round(b.eta.min - (Date.now() - b.eta.t) / 60000)) : null;
+    const dest = b.shape && b.shape.nombre ? String(b.shape.nombre).split(" - ").pop().trim() : "";
+    const vel = Math.round(b.speed * 3.6);
+    return `
+      <div class="shead">${badge({ sinoptico: b.sinoptico, estilo: b.v && b.v.estilo }, "m")}
+        <div style="flex:1;min-width:0"><div class="title-l">${dest ? "Hacia " + esc(dest) : "Línea " + esc(b.sinoptico)}</div>
+          <div class="body-m">${vel ? vel + " km/h" : "Parado"} · GPS de hace ${ago < 90 ? ago + " s" : Math.round(ago / 60) + " min"}</div></div>
+        <button class="iconbtn" id="sclose" title="Cerrar" aria-label="Cerrar"><span class="ms">close</span></button></div>
+      ${next ? `<a class="busnext" href="#/parada/${next.id}"><span class="ms">signpost</span>
+        <span class="txt"><span class="body-m">Próxima parada</span><span class="title-m">${esc(next.nombre)}</span></span>
+        <b>${eta == null ? "" : eta <= 0 ? "Ya" : eta + " <small>min</small>"}</b></a>` : ""}
+      <div class="btngroup"><a class="btn tonal sm" href="#/linea/${b.lineaId}"><span class="ms">route</span>Ver la línea ${esc(b.sinoptico)}</a></div>`;
+  }
+  async function selectBus(b) {
+    closeSheet();   // quita la parada seleccionada (o el bus anterior)
+    sel = b;
+    b.marker.setZIndexOffset(2000);
+    selLayer = L.layerGroup().addTo(map);
+    // capa propia por encima de las paradas (que se apagan con .bus-sel), con su propio dibujante SVG
+    if (!map.getPane("busSel")) { map.createPane("busSel").style.zIndex = 450; map.__busSelR = L.svg({ pane: "busSel" }); }
+    const R = map.__busSelR;
+    map.getContainer().classList.add("bus-sel");
+    const c = color(b.v && b.v.estilo);
+    const show = () => {
+      if (sel !== b) return;
+      $sb.innerHTML = busSheet(b);
+      document.getElementById("sclose").onclick = closeSheet;
+      document.documentElement.style.setProperty("--sheet-h", $sheet.offsetHeight + "px");
+    };
+    show();
+    $sheet.style.setProperty("--drag", "0px");
+    $sheet.classList.add("open"); document.body.classList.add("sheet-open");
+    clearInterval(sheetTimer); sheetTimer = setInterval(show, 5000);
+    const prevHook = sheetCloseHook;
+    sheetCloseHook = () => { sheetCloseHook = prevHook; deselect(); if (prevHook) prevHook(); };
+    if (!b.ss && b.shape) b.ss = await shapeStops(b.shape).catch(() => null);
+    if (sel !== b) return;
+    const sh = b.shape;
+    if (!sh) { map.flyTo([b.lat, b.lon], Math.max(map.getZoom(), 16), { duration: .7 }); return; }
+    // lo que ya ha hecho, apagado; lo que le queda, con el color de la línea
+    const ll = sh.xy.map(([x, y]) => [y / M_LAT, x / M_LON]);
+    let i = sh.cum.findIndex(v => v >= b.s); if (i < 0) i = ll.length - 1;
+    const here = [b.lat, b.lon];
+    L.polyline([...ll.slice(0, i), here], { pane: "busSel", renderer: R, color: c, weight: 5, opacity: .3, interactive: false, lineCap: "round", lineJoin: "round" }).addTo(selLayer);
+    L.polyline([here, ...ll.slice(i)], { pane: "busSel", renderer: R, color: c, weight: 6, opacity: .95, interactive: false, lineCap: "round", lineJoin: "round" }).addTo(selLayer);
+    for (const p of b.ss || []) {
+      const hecho = p.s < b.s - 15;
+      L.circleMarker([p.lat, p.lon], { pane: "busSel", renderer: R, radius: 4.5, weight: 2.5, color: c, fillColor: "#fff", fillOpacity: hecho ? .35 : 1, opacity: hecho ? .35 : 1, interactive: false }).addTo(selLayer);
+    }
+    const h = $sheet.offsetHeight || 0;
+    map.flyToBounds(ll, { paddingTopLeft: [32, 110], paddingBottomRight: [32, h + 24], duration: .8, maxZoom: 16 });
+    show();
+  }
+
   let last = performance.now();
   function frame(now) {
-    if (!alive()) { buses.forEach(b => b.marker.remove()); return; }
+    if (!alive()) { buses.forEach(b => b.marker.remove()); if (selLayer) selLayer.remove(); return; }
     const dt = Math.min(.5, (now - last) / 1000); last = now;
     const f = getFilter();
     for (const b of buses) {
@@ -2241,8 +2323,9 @@ function liveBuses(L, tok, getFilter) {
       b.marker.setLatLng([b.lat, b.lon]);
       const el = b.el || (b.el = b.marker.getElement());
       if (el) {
-        el.style.opacity = !f || f === b.sinoptico ? "" : "0";
-        el.style.pointerEvents = !f || f === b.sinoptico ? "" : "none";
+        const vis = sel ? b === sel : !f || f === b.sinoptico;   // con un bus elegido, solo ese
+        el.style.opacity = vis ? "" : "0";
+        el.style.pointerEvents = vis ? "" : "none";
         const a = el.querySelector(".arr"); if (a) a.style.transform = `rotate(${b.rumbo}deg)`;
       }
     }
