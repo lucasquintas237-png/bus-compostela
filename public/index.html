@@ -797,6 +797,21 @@ body.navmode .mapfabs{bottom:calc(var(--navpanel-h,180px) + 24px)}
   transition:opacity .2s,transform var(--d-b) var(--ease-b);animation:none}
 .nav-recenter.show{opacity:1;transform:none;pointer-events:auto}
 
+/* ¿dónde va el bus? a pantalla completa: sin buscador ni barra de pestañas (se sale con «Salir» o atrás) */
+body.trackmode .appbar,body.trackmode:not(.glassnav) .navbar{display:none}
+body.trackmode .mapwrap{top:0;bottom:0}
+body.trackmode .navcard{top:calc(10px + env(safe-area-inset-top))}
+body.trackmode:not(.glassnav) .navpanel{bottom:calc(12px + env(safe-area-inset-bottom))}
+body.trackmode:not(.glassnav) .leaflet-bottom{bottom:0}
+body.trackmode .mapwrap .mapfabs{bottom:calc(var(--navpanel-h,180px) + 24px + env(safe-area-inset-bottom))}
+body.trackmode .nav-recenter{top:calc(var(--navcard-h,150px) + 24px + env(safe-area-inset-top))}
+/* la lista, recogida: solo la próxima parada del bus y la tuya */
+body.trackmode .navpanel:not(.open) .tp-row:not(.next):not(.mine){display:none}
+.tp-more{display:flex;align-items:center;justify-content:center;gap:4px;width:100%;margin-top:4px;padding:8px;border-radius:12px;
+  font-size:14px;font-weight:600;color:var(--primary)}
+.tp-more .ms{font-size:20px;transition:transform var(--d-f) var(--ease-f)}
+.navpanel.open .tp-more .ms{transform:rotate(180deg)}
+
 /* ¿dónde va el bus? */
 .trackcard{background:var(--c);color:var(--oc)}
 .bus-wrap{background:none!important;border:0!important}
@@ -2077,6 +2092,7 @@ async function vMapa(mode, a, b) {
   }
   else if (mode === "bus") {
     const s = stops.find(x => x.id == a);
+    markers.forEach(m => m.remove());   // solo su recorrido: los puntos de todas las paradas tapaban el bus
     if (s) startBusTrack(L, s, +b, tok, C, lineas); else snack("No encuentro esa parada", "error");
   }
   if (mode !== "ir" && mode !== "bus" && cityId() === "santiago") liveBuses(L, tok, () => filter);
@@ -2537,11 +2553,19 @@ function startBusTrack(L, stop, lineId, tok, C, lineas) {
   let busMarker = null, first = true, gps = null, gpsS = 0;
   const etaTxt = e => e == null ? "" : e <= 0 ? "ya" : e + "′";
 
+  const panel = document.getElementById("navpanel");
   function drawList(chain, n) {
-    document.getElementById("tp-list").innerHTML = chain.map((s, i) => `<div class="np-row tp-row${i === n ? " mine" : ""}" style="--i:${i}">
-        <span class="tp-dot"></span><span class="n">${esc(s.nombre)}</span><b>${etaTxt(s.eta)}</b></div>`).join("");
-    document.documentElement.style.setProperty("--navpanel-h", document.getElementById("navpanel").offsetHeight + "px");
+    const ocultas = Math.max(0, chain.length - (n === 0 ? 1 : 2));
+    document.getElementById("tp-list").innerHTML = chain.map((s, i) => `<div class="np-row tp-row${i === n ? " mine" : ""}${i === 0 ? " next" : ""}" style="--i:${i}">
+        <span class="tp-dot"></span><span class="n">${esc(s.nombre)}</span><b>${etaTxt(s.eta)}</b></div>`).join("") +
+      (ocultas ? `<button class="tp-more" id="tp-more">${panel.classList.contains("open") ? "Ver menos" : `Ver las ${chain.length} paradas`}<span class="ms">expand_more</span></button>` : "");
+    const more = document.getElementById("tp-more");
+    if (more) more.onclick = () => { panel.classList.toggle("open"); drawList(chain, n); };
+    document.documentElement.style.setProperty("--navpanel-h", panel.offsetHeight + "px");
   }
+  // encuadre en el hueco libre entre la tarjeta de arriba y la lista de abajo
+  const fitTrack = lls => map.fitBounds(L.latLngBounds(lls).pad(.12), { maxZoom: 16,
+    paddingTopLeft: [24, document.getElementById("navcard").offsetHeight + 34], paddingBottomRight: [24, panel.offsetHeight + 34] });
   function busAt(ll) {
     if (busMarker) busMarker.setLatLng(ll);
     else busMarker = L.marker(ll, { icon: L.divIcon({ className: "bus-wrap", html: `<div class="busmk" style="--c:${lc};--oc:${loc}"><span class="ms fill">directions_bus</span></div>`, iconSize: [46, 46], iconAnchor: [23, 23] }), zIndexOffset: 1100 }).addTo(map);
@@ -2584,7 +2608,7 @@ function startBusTrack(L, stop, lineId, tok, C, lineas) {
       document.getElementById("tc-ficon").textContent = "satellite_alt";
       document.getElementById("tc-foot").textContent = `GPS real del bus · última posición hace ${ago < 90 ? ago + " s" : Math.round(ago / 60) + " min"}`;
       drawList(chain, n);
-      if (first) { first = false; const lls = sliceShape(bus.sh, bus.busS, bus.stopS); map.fitBounds(L.latLngBounds(lls.length > 1 ? lls : [[bus.lat, bus.lon], dest]).pad(.35), { maxZoom: 16 }); }
+      if (first) { first = false; const lls = sliceShape(bus.sh, bus.busS, bus.stopS); fitTrack(lls.length > 1 ? [...lls, dest] : [[bus.lat, bus.lon], dest]); }
       return;
     }
 
@@ -2612,7 +2636,7 @@ function startBusTrack(L, stop, lineId, tok, C, lineas) {
     document.getElementById("tc-ficon").textContent = "info";
     document.getElementById("tc-foot").textContent = "Posición estimada · ahora no llega el GPS de este bus";
     drawList(chain, n);
-    if (first) { first = false; map.fitBounds(L.latLngBounds(lls.length > 1 ? lls : [[est.lat, est.lon], dest]).pad(.35), { maxZoom: 16 }); }
+    if (first) { first = false; fitTrack(lls.length > 1 ? lls : [[est.lat, est.lon], dest]); }
   }
 
   // animación: el bus avanza por la calle a su velocidad desde su último GPS, sin pasarse de tu parada
