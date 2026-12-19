@@ -157,10 +157,20 @@ struct MisSitiosFila: View {
               case .bus(let tray, let sube, _, _, _, _, _) = primero,
               let h = try? await API.get("horarios/\(sube.id)", as: HorarioParada.self),
               let l = h.lineas.first(where: { $0.id == tray.linea }) else { ultimo[s] = nil; return }
-        let hoy = String(l.pasos.first?.hora.prefix(10) ?? "")
-        let deHoy = l.pasos.filter { $0.hora.hasPrefix(hoy) }
-        // solo se sabe que es el último si ya sale alguno de mañana (o no hay más)
-        guard let u = deHoy.last, deHoy.count < l.pasos.count || l.pasos.count < 3, u.min <= 90 else {
+        // pasos conocidos: el de tiempo real (si lo hay) y los del horario, en minutos desde ahora
+        var pasos: [(min: Int, hhmm: String)] = []
+        if case .bus(_, _, _, _, _, _, let p?) = primero {
+            let f = DateFormatter(); f.dateFormat = "HH:mm"; f.timeZone = TimeZone(identifier: "Europe/Madrid")
+            pasos.append((p, f.string(from: Date().addingTimeInterval(Double(p) * 60))))
+        }
+        for x in l.pasos where !pasos.contains(where: { abs($0.min - x.min) <= 3 }) { pasos.append((x.min, x.hhmm)) }
+        pasos.sort { $0.min < $1.min }
+        // es el último si tras él hay un hueco de 2 h o más (o no hay más y el horario no viene lleno)
+        var u: (min: Int, hhmm: String)? = nil
+        for (i, x) in pasos.enumerated() where x.min >= 0 && x.min <= 90 {
+            if i + 1 < pasos.count ? pasos[i + 1].min - x.min >= 120 : l.pasos.count < 3 { u = x; break }
+        }
+        guard let u else {
             ultimo[s] = nil
             UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
             return
