@@ -240,7 +240,7 @@ public class BusAlertService extends Service {
         arrival.enableVibration(true);
         arrival.setVibrationPattern(new long[] { 0, 400, 200, 400, 200, 700 });
         arrival.enableLights(true);
-        arrival.setLightColor(Color.parseColor("#006b5a"));
+        arrival.setLightColor(Color.parseColor("#C8102E"));
         nm.createNotificationChannel(live);
         nm.createNotificationChannel(arrival);
     }
@@ -274,7 +274,7 @@ public class BusAlertService extends Service {
     private Notification buildOngoing(JSONArray alerts) {
         NotificationCompat.Builder b = new NotificationCompat.Builder(this, CH_LIVE)
             .setSmallIcon(R.drawable.ic_stat_bus)
-            .setColor(Color.parseColor("#006b5a"))
+            .setColor(Color.parseColor("#C8102E"))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -329,7 +329,7 @@ public class BusAlertService extends Service {
             : "a " + a.optString("stopName") + (a.optString("lineName").isEmpty() ? "" : " · " + a.optString("lineName"));
         Notification n = new NotificationCompat.Builder(this, CH_ARRIVAL)
             .setSmallIcon(R.drawable.ic_stat_bus)
-            .setColor(Color.parseColor("#006b5a"))
+            .setColor(Color.parseColor("#C8102E"))
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(text + (walk ? "\nSi sales ahora, llegas a tiempo." : "\nEs hora de salir hacia la parada.")))
@@ -346,7 +346,7 @@ public class BusAlertService extends Service {
     private void notifyEnd(JSONObject a, String title, String text) {
         Notification n = new NotificationCompat.Builder(this, CH_LIVE)
             .setSmallIcon(R.drawable.ic_stat_bus)
-            .setColor(Color.parseColor("#006b5a"))
+            .setColor(Color.parseColor("#C8102E"))
             .setContentTitle(title)
             .setContentText(text)
             .setAutoCancel(true)

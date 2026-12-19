@@ -92,7 +92,7 @@ public class BusAlertsPlugin extends Plugin {
             a.put("line", call.getString("line", "Bus"));
             a.put("lineName", call.getString("lineName", ""));
             a.put("stopName", call.getString("stopName", "tu parada"));
-            a.put("color", call.getString("color", "#006b5a"));
+            a.put("color", call.getString("color", "#C8102E"));
             a.put("minutes", minutes);
             a.put("created", System.currentTimeMillis());
             a.put("last", call.getInt("current", -1));
@@ -331,7 +331,7 @@ public class BusAlertsPlugin extends Plugin {
             s.put("line", call.getString("line", "Bus"));
             s.put("lineName", call.getString("lineName", ""));
             s.put("stopName", call.getString("stopName", "tu parada"));
-            s.put("color", call.getString("color", "#006b5a"));
+            s.put("color", call.getString("color", "#C8102E"));
             s.put("minutes", minutes);
             Integer walk = call.getInt("walk");
             if (walk != null && walk >= 0) s.put("walk", walk);

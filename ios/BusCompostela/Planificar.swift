@@ -354,7 +354,7 @@ struct OpcionView: View {
                             Annotation(s.nombre, coordinate: s.coordenadas.cl) { Chapa(texto: tray.sinoptico, estilo: tray.estilo) }
                         }
                     }
-                    Marker(origen.nombre, systemImage: "circle.fill", coordinate: origen.coord).tint(Color.accentColor)
+                    Marker(origen.nombre, systemImage: "circle.fill", coordinate: origen.coord).tint(.blue)
                     Marker(destino.nombre, systemImage: "mappin", coordinate: destino.coord).tint(Color.stela)
                 }
                 .frame(height: 260)

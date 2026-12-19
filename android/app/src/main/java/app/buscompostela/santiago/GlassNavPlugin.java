@@ -226,7 +226,7 @@ public class GlassNavPlugin extends Plugin {
     }
     private int accentColor() {
         if (accentColor != null) return accentColor;
-        return dark ? Color.parseColor("#82D5BF") : Color.parseColor("#00574A");
+        return dark ? Color.parseColor("#F8485E") : Color.parseColor("#C8102E");
     }
 
     private int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getContext().getResources().getDisplayMetrics())); }

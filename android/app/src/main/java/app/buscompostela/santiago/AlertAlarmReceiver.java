@@ -236,7 +236,7 @@ public class AlertAlarmReceiver extends BroadcastReceiver {
         PendingIntent pi = PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder b = new NotificationCompat.Builder(c, CH_INCIDENTS)
             .setSmallIcon(R.drawable.ic_stat_bus)
-            .setColor(Color.parseColor("#006b5a"))
+            .setColor(Color.parseColor("#C8102E"))
             .setContentTitle(title)
             .setContentText(text)
             .setAutoCancel(true)

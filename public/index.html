@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" id="metatheme" content="#f5fbf7">
+<meta name="theme-color" id="metatheme" content="#FCF9F8">
 <script>
 /* Tema y movimiento según los ajustes guardados, antes de pintar nada (evita el parpadeo) */
 (function () {
@@ -14,7 +14,7 @@
   r.dataset.theme = dark ? "dark" : "light";
   r.style.colorScheme = dark ? "dark" : "light";
   if (s.motion === "reduced") r.classList.add("reduce-motion");
-  document.getElementById("metatheme").content = dark ? "#0f1513" : "#f5fbf7";
+  document.getElementById("metatheme").content = dark ? "#141212" : "#FCF9F8";
   // App Android: el splash se queda hasta que la primera pantalla está pintada (seguro: 4 s como máximo)
   try {
     var C = window.Capacitor;
@@ -44,13 +44,14 @@
    Material 3 Expressive · tokens
    ===================================================================== */
 :root{
-  --primary:#006b5a; --on-primary:#fff; --primary-container:#9ef2da; --on-primary-container:#00201a;
-  --secondary:#4a635c; --secondary-container:#cde8df; --on-secondary-container:#06201a;
+  --primary:#C8102E; --on-primary:#fff; --primary-container:#FFDAD9; --on-primary-container:#410007;
+  /* acento: el rojo de STELA (PANTONE 186 C); neutros cálidos casi grises para que el rojo sea lo único con color */
+  --secondary:#6f5a59; --secondary-container:#f3e7e6; --on-secondary-container:#2a1a1a;
   --tertiary:#3e6377; --tertiary-container:#c4e7ff; --on-tertiary-container:#001e2c;
   --error:#ba1a1a; --error-container:#ffdad6; --on-error-container:#410002;
-  --surface:#f5fbf7; --sc-lowest:#fff; --sc-low:#eff5f1; --sc:#e9efeb; --sc-high:#e3eae6; --sc-highest:#dde4e0;
-  --on-surface:#171d1b; --on-surface-variant:#3f4946; --outline:#6f7975; --outline-variant:#bfc9c4;
-  --inverse-surface:#2c3230; --inverse-on-surface:#ecf2ee; --inverse-primary:#82d5bf;
+  --surface:#fcf9f8; --sc-lowest:#fff; --sc-low:#f7f2f1; --sc:#f1eceb; --sc-high:#ebe6e5; --sc-highest:#e5e0df;
+  --on-surface:#1d1b1b; --on-surface-variant:#4a4544; --outline:#7b7473; --outline-variant:#cdc5c4;
+  --inverse-surface:#322f2f; --inverse-on-surface:#f5efee; --inverse-primary:#F8485E;
   --scrim:rgba(0,0,0,.32);
 
   /* springs (se sustituyen por curvas físicas linear() si el navegador las soporta) */
@@ -65,13 +66,13 @@
 }
 /* Tema oscuro: lo decide data-theme (ajuste "Sistema / Claro / Oscuro") */
 :root[data-theme="dark"]{
-    --primary:#82d5bf; --on-primary:#00382e; --primary-container:#005143; --on-primary-container:#9ef2da;
-    --secondary:#b1ccc3; --secondary-container:#334b44; --on-secondary-container:#cde8df;
+    --primary:#F8485E; --on-primary:#3B0009; --primary-container:#8C0B22; --on-primary-container:#FFDAD9;
+    --secondary:#d9c2c0; --secondary-container:#3e3130; --on-secondary-container:#f3e7e6;
     --tertiary:#a6cce3; --tertiary-container:#254b5e; --on-tertiary-container:#c4e7ff;
     --error:#ffb4ab; --error-container:#93000a; --on-error-container:#ffdad6;
-    --surface:#0f1513; --sc-lowest:#0a0f0e; --sc-low:#171d1b; --sc:#1b211f; --sc-high:#252b29; --sc-highest:#303634;
-    --on-surface:#dee4e0; --on-surface-variant:#bfc9c4; --outline:#89938f; --outline-variant:#3f4946;
-    --inverse-surface:#dee4e0; --inverse-on-surface:#2c3230; --inverse-primary:#006b5a;
+    --surface:#141212; --sc-lowest:#0e0d0d; --sc-low:#1c1a1a; --sc:#211e1e; --sc-high:#2b2828; --sc-highest:#363333;
+    --on-surface:#e8e1e0; --on-surface-variant:#cdc5c4; --outline:#968e8d; --outline-variant:#4a4544;
+    --inverse-surface:#e8e1e0; --inverse-on-surface:#322f2f; --inverse-primary:#C8102E;
 }
 
 /* =====================================================================
@@ -648,7 +649,7 @@ html.simple .hero .display{font-size:84px}
 .isl{--ink:#f3f6f4;--ink2:rgba(243,246,244,.68);--glass:rgba(255,255,255,.1);
   position:relative;overflow:hidden;isolation:isolate;border-radius:28px;color:var(--ink);transform-origin:0 0;
   box-shadow:0 10px 24px rgba(0,0,0,.3),0 2px 6px rgba(0,0,0,.2);
-  background:color-mix(in srgb,var(--c,#006b5a) 22%,#0c0e0d);
+  background:color-mix(in srgb,var(--c,#C8102E) 22%,#0c0e0d);
   transition:transform var(--d-f) var(--ease-f);touch-action:pan-y}
 .mini.expanded .isl{border-radius:40px;box-shadow:0 22px 48px rgba(0,0,0,.45),0 4px 12px rgba(0,0,0,.25)}
 /* brillo pulsante cuando el bus ya está cerca */
