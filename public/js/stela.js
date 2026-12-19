@@ -11,6 +11,7 @@
  * Los números de parada son los mismos que tenía TUSSA ("000661" = parada 661), así que las favoritas siguen valiendo.
  */
 import { PARADAS_CORREGIDAS } from "./paradas-corregidas.js";
+import { registrar as registrarPuntualidad, api as puntualidadApi } from "./puntualidad.js";
 import { UA, TTL, json, localTime, cached, commonStopRoutes, store, doFetch } from "./common.js";
 
 const WEB = "https://bus.stela.gal";
@@ -138,6 +139,9 @@ function fetchLive(id) {
    salía "Ya" en paradas por las que el bus ya había pasado (el L6 en tres paradas seguidas del Restollal). */
 const llegadaMs = (e, fetchT) => (madridMs(e.fechaTiempos) || fetchT) + (Number(e.minutos) || 0) * 60000;
 const PASADO_MS = 45e3;   // más de 45 s después de su hora: ya pasó, no se enseña
+// Al acabar el servicio STELA da a cada línea unas 23 h de espera (el mismo bus "mañana por la noche", no el primero de
+// la mañana: el L5 de Praza de Galicia a las 00:20 salía a las 22:33). Más de 3 h no es tiempo real: no se enseña.
+const FUTURO_MS = 3 * 3600e3;
 const minutoRedondo = ms => Math.round(ms / 60000) * 60000;
 async function arrivals(ctx, id) {
   const last = await readLast(id);
@@ -165,7 +169,7 @@ async function liveStop(ctx, id) {
   const now = Date.now(), groups = new Map();
   for (const e of raw) {
     const ll = llegadaMs(e, t);
-    if (ll < now - PASADO_MS) continue;   // ya pasó
+    if (ll < now - PASADO_MS || ll > now + FUTURO_MS) continue;   // ya pasó, o es la estimación absurda de la noche
     const m = Math.max(0, Math.round((ll - now) / 60000)), g = groups.get(e.codigoLinea);
     if (!g) groups.set(e.codigoLinea, { e, m, ll, more: [] });
     else if (m < g.m) { g.more.push(g.m); g.e = e; g.m = m; g.ll = ll; } else g.more.push(m);
@@ -177,8 +181,69 @@ async function liveStop(ctx, id) {
       nombre: l ? l.nombre : e.descripcionLinea || "", estilo: l ? l.estilo : "#607d8b",
       proximoPaso: localTime(Math.max(minutoRedondo(now), minutoRedondo(ll))), minutosProximoPaso: m, siguientes: more.sort((a, b) => a - b),
     };
-  }).sort((a, b) => a.minutosProximoPaso - b.minutosProximoPaso);
+  });
+  // a veces STELA da la vuelta siguiente (23 min) a un bus que está llegando: se corrige con su GPS
+  const vs = await vehicles(ctx).catch(() => []);
+  for (const x of lineas) {
+    const mBus = minutosPorGPS(R, s, x.id, vs, now);
+    if (mBus != null && x.minutosProximoPaso >= mBus + 5) {
+      x.siguientes = [x.minutosProximoPaso, ...x.siguientes].sort((a, b) => a - b);
+      x.minutosProximoPaso = mBus; x.proximoPaso = localTime(minutoRedondo(now + mBus * 60000)); x.porGPS = true;
+    }
+  }
+  lineas.sort((a, b) => a.minutosProximoPaso - b.minutosProximoPaso);
   return { ...s, lineas, actualizado: localTime(t), ...(stale ? { desfasado: true } : {}) };
+}
+/* Minutos que le faltan a un bus de la línea que viene hacia la parada (a menos de 250 m, en marcha y con el morro
+   apuntando a la parada), o null si no hay ninguno así. Sirve para corregir a STELA cuando, con el bus casi en la
+   parada, da la hora de la vuelta siguiente (pasó en la rotonda de rúa Canfranc: 23 min y el bus llegó en 1). */
+/* Solo cuenta un bus que va POR UN RECORRIDO de esa línea que pasa por esta parada, en el sentido del recorrido
+   y a menos de 400 m antes de ella: así no se confunde con la parada gemela de la otra acera ni con otra variante. */
+const M_LAT = 111320, M_LON = 111320 * Math.cos(42.88 * Math.PI / 180), FORMAS = new Map();
+function forma(t) {
+  let f = FORMAS.get(t.id);
+  if (!f) {
+    const xy = (t.recorrido || []).map(([lon, lat]) => [lon * M_LON, lat * M_LAT]), cum = [0];
+    for (let i = 1; i < xy.length; i++) cum.push(cum[i - 1] + Math.hypot(xy[i][0] - xy[i - 1][0], xy[i][1] - xy[i - 1][1]));
+    FORMAS.set(t.id, f = { xy, cum });
+  }
+  return f;
+}
+// mejores encajes de un punto en el trazado: [{s, d, rumboTramo}] de los tramos a menos de maxD
+function encajes(f, lat, lon, maxD) {
+  const px = lon * M_LON, py = lat * M_LAT, out = [];
+  for (let i = 1; i < f.xy.length; i++) {
+    const [ax, ay] = f.xy[i - 1], [bx, by] = f.xy[i], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    const k = l2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
+    const d = Math.hypot(px - ax - k * dx, py - ay - k * dy);
+    if (d <= maxD) out.push({ s: f.cum[i - 1] + k * (f.cum[i] - f.cum[i - 1]), d, rumbo: (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360 });
+  }
+  return out;
+}
+const difAng = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180);
+function minutosPorGPS(R, s, lineaId, vs, now) {
+  const l = R.byId[lineaId], c = s && s.coordenadas;
+  if (!l || !c) return null;
+  const buses = vs.filter(v => v.lineaId === lineaId && (v.velocidad || 0) >= 5 && !(v.t && now - v.t > 90e3));
+  if (!buses.length) return null;
+  let mejor = null;
+  for (const t of l.trayectos) {
+    if (!t.paradas.some(x => Number(x.codigo) === s.id) || (t.recorrido || []).length < 2) continue;
+    const f = forma(t), en = encajes(f, c.latitud, c.longitud, 60);
+    if (!en.length) continue;
+    for (const v of buses) {
+      for (const b of encajes(f, v.lat, v.lon, 35)) {
+        if (difAng(b.rumbo, v.rumbo || 0) > 60) continue;           // va en el otro sentido
+        for (const p of en) {
+          const falta = p.s - b.s;
+          if (falta <= 0 || falta > 400) continue;                  // ya la pasó, o aún está lejos
+          const m = Math.max(0, Math.round(falta / Math.max(2, v.velocidad / 3.6 * 0.6) / 60));
+          if (mejor == null || m < mejor) mejor = m;
+        }
+      }
+    }
+  }
+  return mejor;
 }
 /* STELA da las horas en hora de España y sin zona ("2026-12-15T19:45:17"): se pasan a milisegundos exactos */
 const MAD = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -225,6 +290,65 @@ async function incidents(ctx, lang) {
   }).sort((a, b) => (b.stamp || 0) - (a.stamp || 0));
 }
 
+/* ---------- horario programado ----------
+   /horarios da las salidas del día de cada trayecto (hora de cabecera, en minutos desde las 00:00) y la red trae los
+   minutos de cada parada desde la salida: la hora de paso es la suma (comprobado con /horas-paso: coinciden). Algunas
+   variantes (el L1 por Sionlla los laborables) no vienen en la red: para esas se piden las horas de paso de un viaje. */
+const HOR = new Map();
+async function memo(key, ttlMs, ctx, fn) {
+  const h = HOR.get(key);
+  if (h && Date.now() - h.t < ttlMs) return h.v;
+  const v = await cached(key, ttlMs / 1000, ctx, fn);
+  HOR.set(key, { t: Date.now(), v });
+  if (HOR.size > 400) HOR.delete(HOR.keys().next().value);
+  return v;
+}
+const madridFecha = ms => { const p = Object.fromEntries(MAD.formatToParts(ms).map(x => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}`; };
+async function offsetsTrayecto(ctx, R, l, tr, fecha) {
+  const t = R.trayById[tr.idTrayecto];
+  if (t && t.linea.codigo === l.codigo && t.paradas.length) return t.paradas.map(p => [Number(p.codigo), Number(p.minuto) || 0]);
+  const s = (tr.servicios || [])[0];
+  if (!s) return [];
+  const j = await memo(`stela-hp-${l.codigo}-${tr.idTrayecto}`, 24 * 3600e3, ctx,
+    () => getJson(`${API}/horas-paso?linea=${l.codigo}&fecha=${fecha}&servicio=${s.id}`));
+  return ((j && j.paradas) || []).map(p => {
+    const [h, mi] = String(p.hora).split(":").map(Number);
+    let m = h * 60 + mi - (Number(s.minutos) || 0);
+    if (m < -720) m += 1440;   // viaje que cruza la medianoche
+    return [Number(p.codigo), m];
+  });
+}
+async function pasosDelDia(ctx, R, l, id, fecha) {
+  const j = await memo(`stela-hor-${l.codigo}-${fecha}`, 6 * 3600e3, ctx, () => getJson(`${API}/horarios?linea=${l.codigo}&fecha=${fecha}`));
+  const base = madridMs(fecha + "T00:00:00"), out = [];
+  for (const tr of (j && j.trayectos) || []) {
+    const offs = (await offsetsTrayecto(ctx, R, l, tr, fecha).catch(() => [])).filter(([c]) => c === id);
+    if (!offs.length) continue;
+    const destino = String(tr.nombre || "").split(" - ").pop().trim();
+    for (const s of tr.servicios || []) for (const [, off] of offs) out.push({ ms: base + ((Number(s.minutos) || 0) + off) * 60000, destino });
+  }
+  return out;
+}
+async function horarioParada(ctx, id) {
+  const R = await red(ctx);
+  const s = R.stopById[Number(id)];
+  if (!s) return null;
+  const now = Date.now(), hoy = madridFecha(now), manana = madridFecha(now + 86400e3);
+  const lineas = R.lineas.filter(l => s.lineas.some(x => x.sinoptico === l.sinoptico));
+  const res = await Promise.all(lineas.map(async l => {
+    let ps = [];
+    for (const f of [hoy, manana]) {
+      ps = ps.concat((await pasosDelDia(ctx, R, l, s.id, f).catch(() => [])).filter(p => p.ms >= now - 60e3));
+      if (ps.length >= 3) break;
+    }
+    ps.sort((a, b) => a.ms - b.ms);
+    const prox = ps.filter(p => p.ms <= now + 20 * 3600e3).slice(0, 3);
+    return prox.length ? { id: l.id, sinoptico: l.sinoptico, estilo: l.estilo, destino: prox[0].destino,
+      pasos: prox.map(p => ({ hora: localTime(p.ms), min: Math.max(0, Math.round((p.ms - now) / 60000)) })) } : null;
+  }));
+  return { parada: s.id, lineas: res.filter(Boolean).sort((a, b) => a.pasos[0].min - b.pasos[0].min) };
+}
+
 /* ---------- ficha de línea ---------- */
 function lineInfo(l) {
   const ts = l.trayectos.filter(t => t.paradas.length);
@@ -247,6 +371,11 @@ export async function stelaApi(p, q, env, ctx) {
   if (p[0] === "paradas" && p.length === 2 && ID.test(p[1])) {
     const s = await liveStop(ctx, p[1]);
     return s ? json(s, 200, TTL.live) : json({ error: "No existe" }, 404);
+  }
+  // horario programado de la parada: los 3 próximos pasos de cada línea (de hoy o, si ya no quedan, de mañana)
+  if (p[0] === "horarios" && p.length === 2 && ID.test(p[1])) {
+    const h = await horarioParada(ctx, p[1]);
+    return h ? json(h, 200, 60) : json({ error: "No existe" }, 404);
   }
   if (p[0] === "lineas") {
     if (p.length === 1) {
@@ -302,14 +431,44 @@ export async function stelaApi(p, q, env, ctx) {
       }
       return res;
     });
-    const now = Date.now(), out = {};
+    const now = Date.now(), out = {}, vs = await vehicles(ctx).catch(() => []);
     for (const [id, xs] of Object.entries(raw)) {
-      const v = xs.filter(x => x.ll >= now - PASADO_MS).map(x => ({ lineaId: x.lineaId, min: Math.max(0, Math.round((x.ll - now) / 60000)) }));
+      const v = xs.filter(x => x.ll >= now - PASADO_MS && x.ll <= now + FUTURO_MS).map(x => ({ lineaId: x.lineaId, min: Math.max(0, Math.round((x.ll - now) / 60000)) }));
+      // el mismo arreglo que en la ficha de la parada: un bus llegando que STELA manda a la vuelta siguiente
+      for (const lid of new Set(v.map(x => x.lineaId))) {
+        const mBus = minutosPorGPS(R, R.stopById[Number(id)], lid, vs, now), primero = Math.min(...v.filter(x => x.lineaId === lid).map(x => x.min));
+        if (mBus != null && primero >= mBus + 5) v.push({ lineaId: lid, min: mBus });
+      }
       if (v.length) out[id] = v;
     }
     return json(out, 200, 10);
   }
+  // puntualidad real (se mide en el Worker; dentro de la app Android no hay base de datos: se le pregunta al Worker)
+  if (p[0] === "puntualidad" && p.length <= 2) {
+    if (env && env.PUNT) return puntualidadApi(p, env, R);
+    const r = await doFetch("https://bus-compostela.lucasquintas237.workers.dev/api/" + p.join("/"), { headers: { Accept: "application/json" } });
+    return json(r.ok ? await r.json() : [], r.ok ? 200 : 502, 600);
+  }
   if (p[0] === "incidencias" && p.length === 1) return json(await incidents(ctx, lang), 200, TTL.short);
   if (p[0] === "lugares-interes") return json([], 200, TTL.day);
   return null;
+}
+
+/** Cron (cada 2 min): mide lo que STELA promete frente a cuándo llega de verdad (ver puntualidad.js). */
+export async function cronPuntualidad(env, ctx) {
+  const R = await red(ctx);
+  return registrarPuntualidad(env, R, async ids => {
+    const out = [];
+    for (let i = 0; i < ids.length; i += 50) {
+      const ft = Date.now();
+      const j = await getJson(RT + "paradas", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ codigosParada: ids.slice(i, i + 50).map(pad), tipoLinea: "U" }) });
+      for (const x of (j && j.data && j.data.tiempos) || []) {
+        if (x.esEmpresaPropia === false) continue;
+        const l = R.byCode[x.codigoLinea];
+        out.push({ parada: Number(x.codigoParada), lineaId: l ? l.id : Number(x.codigoLinea), ll: llegadaMs(x, ft) });
+      }
+    }
+    return out;
+  });
 }
