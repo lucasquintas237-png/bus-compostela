@@ -426,7 +426,7 @@ async function planIr(ctx, o, d) {
   let elegidas = [...mejor.values()].sort((a, b) => a.coste - b.coste);
   if (elegidas.length) { const b = elegidas[0].coste; elegidas = elegidas.filter(c => c.coste <= b * 1.8 + 10); }
   // 3) tiempo real: el primer bus al que te da tiempo a llegar andando
-  const out = await Promise.all(elegidas.slice(0, 6).map(async c => {
+  const out = await Promise.all(elegidas.slice(0, 8).map(async c => {
     let t = 0, real = true, primera = null;
     const tramos = [];
     for (const tr of c.tramos) {
@@ -437,14 +437,23 @@ async function planIr(ctx, o, d) {
         const ln = st && st.lineas.find(x => x.id === tr.linea);
         if (ln) pasa = [ln.minutosProximoPaso, ...(ln.siguientes || [])].sort((a, b) => a - b).find(m => m >= t) ?? null;
       } catch {}
-      if (pasa == null) real = false;
-      const espera = Math.max(0, (pasa ?? t + 7) - t);
+      if (pasa == null) {
+        // sin tiempo real (de noche, o líneas que STELA no da): el horario oficial de esa parada
+        real = false;
+        try {
+          const h = await horarioParada(ctx, tr.sube.id);
+          const ln = h && h.lineas.find(x => x.id === tr.linea);
+          if (ln) pasa = ln.pasos.map(x => x.min).find(m => m >= t) ?? null;
+        } catch {}
+        if (pasa == null || pasa > t + 120) return null;   // ya no pasa ninguno: esta opción no vale
+      }
+      const espera = Math.max(0, pasa - t);
       if (primera == null) primera = espera;
       t += espera + tr.viaje;
       tramos.push({ ...tr, espera, pasaEn: pasa });
     }
     return { total: t, salirEn: primera ?? 0, conTiempoReal: real, tramos };
-  }));
+  })).then(xs => xs.filter(Boolean));
   out.sort((a, b) => a.total - b.total || b.conTiempoReal - a.conTiempoReal);
   if (total < 1500) out.push(andando);
   return out.slice(0, 4);
