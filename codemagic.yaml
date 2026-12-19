@@ -76,7 +76,7 @@ workflows:
   # APK de pruebas de Android (sin firmar para tienda), con la web y el plan B de STELA dentro
   android:
     name: Android
-    instance_type: linux_x2
+    instance_type: mac_mini_m2
     max_build_duration: 30
     environment:
       node: 22
