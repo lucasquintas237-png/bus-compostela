@@ -26,6 +26,7 @@ workflows:
 
       - name: Compilar para el simulador
         script: |
+          set -eo pipefail
           cd ios
           xcodebuild -project BusCompostela.xcodeproj -scheme BusCompostela -configuration Debug \
             -sdk iphonesimulator -derivedDataPath build/sim -quiet build
@@ -33,6 +34,7 @@ workflows:
 
       - name: Compilar para iPhone (sin firmar, para SideStore)
         script: |
+          set -eo pipefail
           cd ios
           xcodebuild -project BusCompostela.xcodeproj -scheme BusCompostela -configuration Release \
             -sdk iphoneos -derivedDataPath build/dev -quiet build CODE_SIGNING_ALLOWED=NO
