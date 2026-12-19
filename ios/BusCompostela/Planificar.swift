@@ -207,6 +207,9 @@ struct PlanificarView: View {
                     }
                 campo(icono: "mappin.circle.fill", color: .stela, texto: destino?.nombre ?? "¿A dónde vas?", tenue: destino == nil) { eligiendo = 1 }
             }
+            if destino == nil && !MisSitios.shared.guardados.isEmpty {
+                Section("Tus sitios") { FilasMisSitios { destino = $0 } }
+            }
             if destino == nil && !recientes.isEmpty {
                 Section("Recientes") {
                     ForEach(recientes, id: \.self) { l in
@@ -502,6 +505,9 @@ struct ElegirLugar: View {
                     Button { elegido(Lugar(nombre: "Mi ubicación", lat: c.latitude, lon: c.longitude, esUbicacion: true)) } label: {
                         Label("Mi ubicación", systemImage: "location.fill")
                     }
+                }
+                if texto.isEmpty && !MisSitios.shared.guardados.isEmpty && !titulo.hasPrefix("Casa") && !titulo.hasPrefix("Trabajo") {
+                    Section("Tus sitios") { FilasMisSitios { elegido($0) } }
                 }
                 if !sitios.isEmpty {
                     Section("Sitios de Santiago") {

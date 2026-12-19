@@ -184,6 +184,10 @@ enum Destino: Hashable {
         case "mapa": verEnMapa()
         case "cerca": pestana = .buscar; rutas[.buscar] = []
         case "avisos": pestana = .avisos
+        case "casa", "trabajo":
+            // con el sitio guardado, Cómo ir hasta allí; sin él, Favoritas, donde se añade
+            if let s = MiSitio(rawValue: partes[0]), let l = MisSitios.shared[s] { abrir(.planificar(l), en: .favoritas) }
+            else { pestana = .favoritas; rutas[.favoritas] = [] }
         case "dondeva":
             let n = partes.dropFirst().compactMap { Int($0) }
             if n.count == 2 { abrir(.dondeVa(parada: n[0], linea: n[1]), en: .favoritas) }

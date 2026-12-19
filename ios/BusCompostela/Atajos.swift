@@ -47,6 +47,10 @@ struct ProximosBusesIntent: AppIntent {
 
 struct Atajos: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: VolverACasaIntent(), phrases: ["Volver a casa con \(.applicationName)", "Bus a casa en \(.applicationName)"],
+                    shortTitle: "Volver a casa", systemImageName: "house.fill")
+        AppShortcut(intent: IrAlTrabajoIntent(), phrases: ["Ir al trabajo con \(.applicationName)", "Bus al trabajo en \(.applicationName)"],
+                    shortTitle: "Ir al trabajo", systemImageName: "briefcase.fill")
         AppShortcut(intent: AbrirMapaIntent(), phrases: ["Buses en el mapa en \(.applicationName)", "Mapa de \(.applicationName)"],
                     shortTitle: "Mapa", systemImageName: "map")
         AppShortcut(intent: AbrirCercaIntent(), phrases: ["Paradas cerca de mí en \(.applicationName)"],

@@ -14,6 +14,7 @@ struct FavoritasView: View {
 
     var body: some View {
         List {
+            Section { MisSitiosFila() }
             Group {
                 if favs.lista.isEmpty {
                     Vacio(titulo: "Sin favoritas", icono: "star", texto: "Abre una parada y pulsa la estrella para tener aquí sus próximos buses")
