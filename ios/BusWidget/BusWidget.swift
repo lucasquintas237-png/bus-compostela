@@ -184,5 +184,8 @@ struct BusWidgets: WidgetBundle {
         WidgetParada()
         WidgetIr()
         ActividadLlegada()
+        ControlCasa()
+        ControlTrabajo()
+        ControlCerca()
     }
 }

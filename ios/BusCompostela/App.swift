@@ -1,5 +1,6 @@
 import SwiftUI
 import BackgroundTasks
+import CoreSpotlight
 
 @main
 struct BusCompostelaApp: App {
@@ -24,6 +25,7 @@ struct BusCompostelaApp: App {
                 .preferredColorScheme(ajustes.tema.esquema)
                 .dynamicTypeSize(ajustes.simple ? .xLarge ... .accessibility3 : .xSmall ... .accessibility5)
                 .onOpenURL { nav.abrir(url: $0) }
+                .onContinueUserActivity(CSSearchableItemActionType) { a in if let u = Spotlight.url(a) { nav.abrir(url: u) } }
                 .task {
                     await red.cargar()
                     Alertas.shared.nav = nav
@@ -31,6 +33,10 @@ struct BusCompostelaApp: App {
                     else if nav.rutas.isEmpty {
                         nav.pestana = ajustes.inicio == .mapa && !ajustes.simple ? .mapa : ajustes.inicio == .cerca ? .buscar : .favoritas
                     }
+                    // controles del Centro de Control: si llegaron antes de que la app estuviera lista, se abren ahora
+                    Enlace.abrir = { nav.abrir(url: $0) }
+                    if let u = Enlace.pendiente { Enlace.pendiente = nil; nav.abrir(url: u) }
+                    if Demo.pantalla == nil { await Spotlight.indexar(red.paradas) }
                 }
         }
         .onChange(of: fase) { _, f in
