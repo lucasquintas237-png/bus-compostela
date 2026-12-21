@@ -82,7 +82,7 @@ struct FavoritasView: View {
                 Button { nav.ir(.parada(id)) } label: {
                     HStack(spacing: 6) {
                         Text(titulo).font(.headline).foregroundStyle(Color.primary).lineLimit(1)
-                        Text("\(id)").font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        Text("\(id)").font(.caption).monospacedDigit().foregroundStyle(Color.secondary)
                         Spacer()
                         if fav != nil { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary) }
                     }

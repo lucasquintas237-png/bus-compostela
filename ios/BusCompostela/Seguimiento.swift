@@ -176,7 +176,7 @@ struct DondeVaView: View {
     func titulo(_ l: Localizado) -> String {
         let sin = Red.shared.linea(id: lineaId)?.sinoptico ?? "bus"
         guard let li = l.linea else { return l.acabaDePasar || l.escapado != nil ? "El \(sin) acaba de pasar" : "Ahora no hay más \(sin) previstos" }
-        if l.enCabecera { return "El \(li.sinoptico) está en la cabecera" }
+        if l.enCabecera { return "El \(li.sinoptico) ya está en tu parada" }
         if l.otraVuelta { return "El \(li.sinoptico) está terminando otra vuelta" }
         if l.trazado == nil { return li.min <= 0 ? "Llegando a tu parada" : li.min >= 60 ? "Llega " + Texto.cuando(li.min) : "Llega en \(li.min) min" }
         let n = l.siguientes.count
@@ -187,7 +187,7 @@ struct DondeVaView: View {
             if l.escapado != nil { return "Aún puedes alcanzarlo en una de sus próximas paradas" }
             return l.acabaDePasar ? "STELA aún no da la hora del siguiente" : "STELA no da ningún otro bus de esta línea en esta parada por ahora"
         }
-        if l.enCabecera { return "Saldrá para llegar a \(l.parada.nombre) en unos \(li.min) min" }
+        if l.enCabecera { return "Aquí empieza la línea: está parado esperando su hora y sale" + (li.hora.isEmpty ? "" : " a las \(li.hora)") + ", en unos \(li.min) min" }
         if l.otraVuelta { return "Llega a tu parada en \(li.min) min · al acabar esta vuelta empieza la que pasa por aquí" }
         if l.trazado != nil { return "\(Texto.distancia(max(0, l.paradaS - l.busS))) · llega a las \(li.hora)" + (l.siguientes.first.map { " · ahora hacia \($0.p.nombre)" } ?? "") }
         return li.min > 2 ? "Según STELA. Ahora no se puede saber cuál de los buses de la línea es" : "Sal ya hacia la parada"
