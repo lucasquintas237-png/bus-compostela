@@ -11,3 +11,4 @@ ios/Payload/
 
 # estado local de las sesiones de Revyl (lleva datos de la cuenta)
 .revyl/
+ipa/

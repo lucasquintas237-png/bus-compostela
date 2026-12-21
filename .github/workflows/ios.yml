@@ -1,6 +1,6 @@
 name: iOS
 
-# solo a mano: los minutos gratis de Mac en un repo privado se acaban; las compilaciones normales van por Codemagic (codemagic.yaml)
+# a mano: en un repo público los Mac de GitHub son gratis; Codemagic (codemagic.yaml) queda de reserva
 on:
   workflow_dispatch:
 
@@ -13,7 +13,9 @@ jobs:
 
       - name: Xcode mas reciente
         run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          # el mismo Xcode que en Codemagic (26.3); si no está en la máquina, el más reciente
+          X=/Applications/Xcode_26.3.app; [ -d "$X" ] || X="$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$X"
           xcodebuild -version
 
       - name: Generar el proyecto
