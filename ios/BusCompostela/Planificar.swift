@@ -139,6 +139,9 @@ enum Planificador {
         // 3) tiempo real de STELA para las mejores: el primer bus al que te da tiempo a llegar andando
         var out: [Opcion] = []
         for c in elegidas.prefix(8) { if let op = await conTiempoReal(c.tramos) { out.append(op) } }
+        // si se canceló a medias (cambió el sitio o la ubicación), las consultas fallaron: no es que no haya buses
+        try Task.checkCancellation()
+        NSLog("[planificar] candidatos=%d elegidas=%d con bus=%d", cands.count, elegidas.count, out.count)
         out.sort { $0.total < $1.total }
         if total < 1500 { out.append(Opcion(tramos: [.pie(desde: o, hasta: d, min: andar(total), metros: Int(total))], salirEn: 0, total: andar(total), conTiempoReal: false)) }
         return Array(out.prefix(6))
@@ -272,6 +275,7 @@ struct PlanificarView: View {
         for intento in 0..<2 {
             do {
                 let r = try await Planificador.planificar(desde: o, hasta: d)
+                if Task.isCancelled { return }
                 opciones = r
                 if r.isEmpty { error = "No hay ninguna combinación de buses entre estos dos sitios" }
                 return

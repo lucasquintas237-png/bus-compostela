@@ -42,10 +42,20 @@ struct ViajeEnBus {
         let ahora = Date()
         historial.append((c, ahora))
         historial = historial.filter { ahora.timeIntervalSince($0.t) < 120 }
-        // velocidad media del último minuto y medio
-        var vel = 0.0
+        // un salto del GPS (más de 30 m/s ≈ 108 km/h entre dos lecturas) no es ir en bus: se empieza de cero desde aquí
+        if historial.count >= 2 {
+            let a = historial[historial.count - 2]
+            let dt = max(1, ahora.timeIntervalSince(a.t))
+            if Planificador.metros(a.c, c) / dt > 30 { historial = [(c, ahora)]; candidato = nil }
+        }
+        // velocidad media del último minuto y medio, y la de la última lectura (hay que ir moviéndose ahora, no antes)
+        var vel = 0.0, velUltima = 0.0
         if let a = historial.first, ahora.timeIntervalSince(a.t) > 20 {
             vel = Planificador.metros(a.c, c) / ahora.timeIntervalSince(a.t)
+        }
+        if historial.count >= 2 {
+            let a = historial[historial.count - 2]
+            velUltima = Planificador.metros(a.c, c) / max(1, ahora.timeIntervalSince(a.t))
         }
 
         if var v = viaje {
@@ -54,7 +64,9 @@ struct ViajeEnBus {
                 if pv.s >= v.s - 30 { v.s = max(v.s, pv.s) }
                 v.lejos = 0
             } else { v.lejos += 1 }
-            if v.lejos >= 3 || v.proximas.isEmpty || (v.destino != nil && v.s > v.destino!.s + 80) {
+            // dos minutos sin moverte (menos de 40 m): ya no vas en el bus
+            let quieto = historial.count >= 8 && historial.allSatisfy { Planificador.metros($0.c, c) < 40 }
+            if v.lejos >= 3 || quieto || v.proximas.isEmpty || (v.destino != nil && v.s > v.destino!.s + 80) {
                 terminar(); return
             }
             viaje = v
@@ -62,7 +74,7 @@ struct ViajeEnBus {
             return
         }
 
-        guard vel >= 3 else { candidato = nil; return }          // andando o parado (≈ 11 km/h)
+        guard vel >= 3, velUltima >= 2 else { candidato = nil; return }          // andando o parado (≈ 11 km/h)
         guard let vs = try? await API.get("vehiculos", as: [Vehiculo].self) else { return }
         // el GPS del bus llega con retraso: cuanto más viejo, más margen
         let pegados = vs.filter { v in
