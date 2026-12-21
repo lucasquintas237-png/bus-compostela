@@ -454,7 +454,12 @@ async function planIr(ctx, o, d) {
     }
     return { total: t, salirEn: primera ?? 0, conTiempoReal: real, tramos };
   })).then(xs => xs.filter(Boolean));
-  out.sort((a, b) => a.total - b.total || b.conTiempoReal - a.conTiempoReal);
+  const nb = o => o.tramos.filter(x => x.tipo === "bus").length;
+  out.sort((a, b) => a.total - b.total || nb(a) - nb(b) || b.conTiempoReal - a.conTiempoReal);
+  // fuera las que no aportan nada: otra llega igual o antes con menos buses (p. ej. "L1" y "L1 + L5" a la misma hora)
+  const utiles = [];
+  for (const op of out) if (!utiles.some(u => u.total <= op.total && nb(u) < nb(op))) utiles.push(op);
+  out.length = 0; out.push(...utiles);
   if (total < 1500) out.push(andando);
   return out.slice(0, 4);
 }

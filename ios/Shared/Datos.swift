@@ -203,7 +203,7 @@ enum Texto {
     /// esperas de una hora o más, como hora: "a las 07:32", o "mañana a las 07:32" (de madrugada STELA da el primero del día)
     static func cuando(_ m: Int) -> String {
         let d = Date().addingTimeInterval(Double(m) * 60)
-        let h = d.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+        let h = d.hora
         return Calendar.current.isDateInToday(d) ? "a las \(h)" : "mañana a las \(h)"
     }
     static func esManana(_ m: Int) -> Bool { !Calendar.current.isDateInToday(Date().addingTimeInterval(Double(m) * 60)) }
@@ -253,4 +253,12 @@ extension Color {
         let t = L >= 0.18 ? 0 : min(0.6, (0.18 - L) / 0.18 * 0.6)     // cuánto blanco mezclar
         return Color(red: r + (1 - r) * t, green: g + (1 - g) * t, blue: b + (1 - b) * t)
     }
+}
+
+extension Date {
+    /// "14:05": la app está en español, así que siempre en 24 h aunque el iPhone esté en otro idioma
+    var hora: String { Date.fHora.string(from: self) }
+    private static let fHora: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "es_ES"); f.dateFormat = "HH:mm"; return f
+    }()
 }

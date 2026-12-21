@@ -142,7 +142,11 @@ enum Planificador {
         // si se canceló a medias (cambió el sitio o la ubicación), las consultas fallaron: no es que no haya buses
         try Task.checkCancellation()
         NSLog("[planificar] candidatos=%d elegidas=%d con bus=%d", cands.count, elegidas.count, out.count)
-        out.sort { $0.total < $1.total }
+        out.sort { ($0.total, $0.buses.count) < ($1.total, $1.buses.count) }
+        // fuera las que no aportan nada: otra llega igual o antes con menos buses (p. ej. "L1" y "L1 + L5" a la misma hora)
+        var utiles: [Opcion] = []
+        for op in out where !utiles.contains(where: { $0.total <= op.total && $0.buses.count < op.buses.count }) { utiles.append(op) }
+        out = utiles
         if total < 1500 { out.append(Opcion(tramos: [.pie(desde: o, hasta: d, min: andar(total), metros: Int(total))], salirEn: 0, total: andar(total), conTiempoReal: false)) }
         return Array(out.prefix(6))
     }
@@ -316,7 +320,7 @@ struct FilaOpcion: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("\(salida.formatted(date: .omitted, time: .shortened)) – \(op.llegada.formatted(date: .omitted, time: .shortened))")
+                Text("\(salida.hora) – \(op.llegada.hora)")
                     .font(.headline).monospacedDigit()
                 Spacer()
                 Text("\(op.total) min").font(.headline).monospacedDigit()
@@ -391,7 +395,7 @@ struct OpcionView: View {
                 HStack {
                     VStack(alignment: .leading) {
                         Text("\(op.total) min").font(.title2.weight(.bold)).monospacedDigit()
-                        Text("Llegas a las \(op.llegada.formatted(date: .omitted, time: .shortened)) · \(op.andando) min andando").font(.subheadline).foregroundStyle(Color.secondary)
+                        Text("Llegas a las \(op.llegada.hora) · \(op.andando) min andando").font(.subheadline).foregroundStyle(Color.secondary)
                     }
                     Spacer()
                     if !op.buses.isEmpty { Text(op.salirEn <= 0 ? "Sal ya" : "Sal en \(op.salirEn) min").font(.headline).foregroundStyle(op.salirEn <= 2 ? .orange : .primary) }

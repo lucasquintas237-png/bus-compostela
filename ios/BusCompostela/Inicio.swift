@@ -6,6 +6,8 @@ struct FavoritasView: View {
     @EnvironmentObject var favs: Favoritas
     @EnvironmentObject var nav: Navegacion
     @EnvironmentObject var ajustes: Ajustes
+    @EnvironmentObject var ubi: Ubicacion
+    @EnvironmentObject var red: Red
     @State private var paradas: [Int: Parada] = [:]
     @State private var hora: String?
     @State private var renombrando: Favorita?
@@ -16,37 +18,21 @@ struct FavoritasView: View {
         List {
             Section { MisSitiosFila() }
             Group {
-                if favs.lista.isEmpty {
+                if favs.lista.isEmpty && cercanas.isEmpty {
                     Vacio(titulo: "Sin favoritas", icono: "star", texto: "Abre una parada y pulsa la estrella para tener aquí sus próximos buses")
                     Section { Button { nav.pestana = .buscar } label: { Label("Paradas cerca de mí", systemImage: "location") } }
                 }
-                ForEach(favs.lista) { f in
-                    Section {
-                        if let p = paradas[f.id] {
-                            let ls = (p.lineas ?? []).sorted { $0.min < $1.min }
-                            // igual que en la parada: tocar un bus abre "Ver dónde va"
-                            ForEach(ls.prefix(ajustes.simple ? 3 : 4)) { l in
-                                Button { nav.ir(.dondeVa(parada: f.id, linea: l.id)) } label: { FilaLlegada(l: l).foregroundStyle(Color.primary) }
-                            }
-                            if ls.isEmpty { Text("Sin buses próximos").foregroundStyle(.secondary) }
-                        } else { HStack { ProgressView(); Text("Cargando…").foregroundStyle(.secondary) } }
-                    } header: {
-                        Button { nav.ir(.parada(f.id)) } label: {
-                            HStack(spacing: 6) {
-                                Text(f.titulo).font(.headline).foregroundStyle(Color.primary).lineLimit(1)
-                                Text("\(f.id)").font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-                            }
-                        }
-                        .textCase(nil)
-                        .contextMenu {
-                            Button { alias = f.alias ?? ""; renombrando = f } label: { Label("Cambiar nombre", systemImage: "pencil") }
-                            Button { nav.verEnMapa(parada: f.id) } label: { Label("Ver en el mapa", systemImage: "map") }
-                            Button(role: .destructive) { favs.alternar(f.id, nombre: f.nombre) } label: { Label("Quitar de favoritas", systemImage: "star.slash") }
+                // sin favoritas pero sabiendo dónde estás: las dos paradas más cercanas, hasta que guardes las tuyas
+                if favs.lista.isEmpty && !cercanas.isEmpty {
+                    ForEach(cercanas) { p in seccion(id: p.id, titulo: p.nombre, fav: nil) }
+                    Section { } footer: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            EnDirecto(hora: hora)
+                            Text("Las paradas más cercanas a ti. Pulsa la estrella para guardar una en Favoritas.")
                         }
                     }
                 }
+                ForEach(favs.lista) { f in seccion(id: f.id, titulo: f.titulo, fav: f) }
                 if !favs.lista.isEmpty {
                     Section { } footer: {
                         VStack(alignment: .leading, spacing: 4) {
@@ -63,7 +49,7 @@ struct FavoritasView: View {
         }
         .barraComun()
         .refreshable { await cargar() }
-        .task(id: favs.lista.map(\.id)) {
+        .task(id: favs.lista.map(\.id) + cercanas.map(\.id)) {
             await cargar()
             while !Task.isCancelled { try? await Task.sleep(for: .seconds(ajustes.refresco)); await cargar() }
         }
@@ -74,13 +60,59 @@ struct FavoritasView: View {
         } message: { Text("Por ejemplo, «Casa» o «Trabajo». Déjalo vacío para usar el de STELA") }
     }
 
+    /// las dos paradas más cercanas (solo si no tienes favoritas)
+    var cercanas: [ParadaCorta] {
+        guard favs.lista.isEmpty, let c = ubi.coord else { return [] }
+        return Array(red.paradas.map { ($0, Planificador.metros(c, $0.coordenadas.cl)) }
+            .filter { $0.1 < 600 }.sorted { $0.1 < $1.1 }.prefix(2).map(\.0))
+    }
+
+    @ViewBuilder func seccion(id: Int, titulo: String, fav: Favorita?) -> some View {
+        Section {
+            if let p = paradas[id] {
+                let ls = (p.lineas ?? []).sorted { $0.min < $1.min }
+                // igual que en la parada: tocar un bus abre "Ver dónde va"
+                ForEach(ls.prefix(ajustes.simple ? 3 : (fav == nil ? 3 : 4))) { l in
+                    Button { nav.ir(.dondeVa(parada: id, linea: l.id)) } label: { FilaLlegada(l: l).foregroundStyle(Color.primary) }
+                }
+                if ls.isEmpty { Text("Sin buses próximos").foregroundStyle(.secondary) }
+            } else { HStack { ProgressView(); Text("Cargando…").foregroundStyle(.secondary) } }
+        } header: {
+            HStack(spacing: 6) {
+                Button { nav.ir(.parada(id)) } label: {
+                    HStack(spacing: 6) {
+                        Text(titulo).font(.headline).foregroundStyle(Color.primary).lineLimit(1)
+                        Text("\(id)").font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        Spacer()
+                        if fav != nil { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary) }
+                    }
+                }
+                if fav == nil {
+                    Button { favs.alternar(id, nombre: titulo) } label: {
+                        Image(systemName: "star").font(.body.weight(.semibold)).foregroundStyle(Color.accentColor)
+                    }
+                    .accessibilityLabel("Añadir \(titulo) a favoritas")
+                }
+            }
+            .textCase(nil)
+            .contextMenu {
+                if let f = fav {
+                    Button { alias = f.alias ?? ""; renombrando = f } label: { Label("Cambiar nombre", systemImage: "pencil") }
+                    Button { nav.verEnMapa(parada: f.id) } label: { Label("Ver en el mapa", systemImage: "map") }
+                    Button(role: .destructive) { favs.alternar(f.id, nombre: f.nombre) } label: { Label("Quitar de favoritas", systemImage: "star.slash") }
+                }
+            }
+        }
+    }
+
     func cargar() async {
+        let ids = favs.lista.map(\.id) + cercanas.map(\.id)
         await withTaskGroup(of: (Int, Parada?).self) { g in
-            for f in favs.lista { g.addTask { (f.id, try? await API.get("paradas/\(f.id)", as: Parada.self)) } }
+            for id in ids { g.addTask { (id, try? await API.get("paradas/\(id)", as: Parada.self)) } }
             for await (id, p) in g {
                 guard let p else { continue }
                 withAnimation { paradas[id] = p }
-                favs.actualizarNombre(id, p.nombre)
+                if favs.lista.contains(where: { $0.id == id }) { favs.actualizarNombre(id, p.nombre) }
                 hora = p.actualizado
             }
         }

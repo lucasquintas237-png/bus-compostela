@@ -60,7 +60,7 @@ struct VistaParada: View {
         let m = min(d)
         if m == 0 { return ya }
         if m < 60 { return "\(m) min" }
-        let h = d.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+        let h = d.hora
         return Calendar.current.isDate(d, inSameDayAs: e.date) ? h : "mañana \(h)"
     }
     var visibles: [LineaW] { e.lineas.filter { $0.llega > e.date.addingTimeInterval(-60) } }

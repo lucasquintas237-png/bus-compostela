@@ -111,7 +111,7 @@ struct VistaIr: View {
     /// minutos que quedan para salir en esta entrada del timeline
     func salirEn(_ op: OpcionIr, _ calculado: Date) -> Int { op.salirEn - Int(e.date.timeIntervalSince(calculado) / 60) }
     func llegada(_ op: OpcionIr, _ calculado: Date) -> String {
-        calculado.addingTimeInterval(Double(op.total) * 60).formatted(date: .omitted, time: .shortened)
+        calculado.addingTimeInterval(Double(op.total) * 60).hora
     }
     var mensaje: String? {
         switch e.estado {

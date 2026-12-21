@@ -28,7 +28,7 @@ struct Minutos: View {
                 // una hora o más: la hora a la que pasa ("07:32", con "mañana" si es otro día), no "1352 min"
                 VStack(alignment: .trailing, spacing: 0) {
                     if Texto.esManana(m) { Text("mañana").font(grande ? .subheadline : .caption2).foregroundStyle(.secondary) }
-                    Text(Date().addingTimeInterval(Double(m) * 60), format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+                    Text(Date().addingTimeInterval(Double(m) * 60).hora)
                         .font(grande ? .system(size: 44, weight: .semibold, design: .rounded) : .title3.weight(.semibold)).monospacedDigit()
                 }
             } else {

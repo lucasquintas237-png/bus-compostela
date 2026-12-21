@@ -59,7 +59,7 @@ struct CuentaLlegada: View {
                 if s.retraso >= 2 {
                     Text("+\(s.retraso)").foregroundStyle(.orange).contentTransition(.numericText(value: Double(s.retraso)))
                 }
-                Text(llegando ? "llegando" : "a las \(s.llega.formatted(date: .omitted, time: .shortened))")
+                Text(llegando ? "llegando" : "a las \(s.llega.hora)")
                     .foregroundStyle(.secondary)
             }
             .font(.caption2.weight(.medium)).monospacedDigit()

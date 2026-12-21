@@ -156,7 +156,7 @@ struct AvisoSemanal: Codable, Identifiable, Hashable {
             if retraso >= 3 && retraso >= (a.retrasoAvisado ?? 0) + 3 {
                 n.retrasoAvisado = retraso
                 notificar(id: "retraso-\(a.id.uuidString)", titulo: "El \(a.sinoptico) va con \(retraso) min de retraso",
-                          texto: "Ahora llega a \(a.parada) en \(l.min) min, hacia las \(n.llega.formatted(date: .omitted, time: .shortened))", parada: a.paradaId)
+                          texto: "Ahora llega a \(a.parada) en \(l.min) min, hacia las \(n.llega.hora)", parada: a.paradaId)
             }
             // desvíos u obras nuevas en esa línea mientras esperas
             if let is_ = try? await API.get("incidencias?lang=es", as: [Incidencia].self) {
@@ -348,7 +348,7 @@ struct AvisarmeView: View {
                             }
                         }
                     } footer: {
-                        Text(antes >= l.min ? "El bus llega antes: te avisaré ya" : "Te avisaré cuando el \(l.sinoptico) esté a \(antes) min, hacia las \(Date().addingTimeInterval(Double(l.min - antes) * 60).formatted(date: .omitted, time: .shortened))")
+                        Text(antes >= l.min ? "El bus llega antes: te avisaré ya" : "Te avisaré cuando el \(l.sinoptico) esté a \(antes) min, hacia las \(Date().addingTimeInterval(Double(l.min - antes) * 60).hora)")
                     }
                 case 1:
                     Section {

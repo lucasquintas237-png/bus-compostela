@@ -302,7 +302,7 @@ struct TarjetaBus: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Este \(b.sinoptico) llega a").font(.subheadline).foregroundStyle(.secondary)
                     Text(x.p.nombre).font(.title3.weight(.semibold)).lineLimit(2)
-                    Text("Parada \(x.p.id) · a \(n) parada\(n == 1 ? "" : "s")" + (x.min > 0 ? " · a las \(Date().addingTimeInterval(Double(x.min) * 60).formatted(date: .omitted, time: .shortened))" : ""))
+                    Text("Parada \(x.p.id) · a \(n) parada\(n == 1 ? "" : "s")" + (x.min > 0 ? " · a las \(Date().addingTimeInterval(Double(x.min) * 60).hora)" : ""))
                         .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
                 }
                 Spacer(minLength: 8)

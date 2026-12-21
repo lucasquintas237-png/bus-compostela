@@ -125,7 +125,7 @@ struct MisSitiosFila: View {
                 } else {
                     Text("Mejor andando").fontWeight(.semibold)
                 }
-                Text("Llegas a las \(op.llegada.formatted(date: .omitted, time: .shortened))").foregroundStyle(Color.secondary).monospacedDigit()
+                Text("Llegas a las \(op.llegada.hora)").foregroundStyle(Color.secondary).monospacedDigit()
                 if let u = ultimo[s] {
                     Label("Último \(u.linea): \(u.hora)", systemImage: "moon.fill").font(.caption.weight(.semibold))
                         .foregroundStyle(.orange).labelStyle(.titleAndIcon)

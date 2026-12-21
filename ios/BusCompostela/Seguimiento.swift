@@ -225,7 +225,7 @@ struct ComoLlegarView: View {
                     Section {
                         if let m = minutosAndando, let r = ruta {
                             Label("\(m) min andando · \(Texto.distancia(r.distance))", systemImage: "figure.walk").font(.headline)
-                            Text("Llegas a la parada a las \(Date().addingTimeInterval(r.expectedTravelTime).formatted(date: .omitted, time: .shortened))").foregroundStyle(.secondary)
+                            Text("Llegas a la parada a las \(Date().addingTimeInterval(r.expectedTravelTime).hora)").foregroundStyle(.secondary)
                         } else if ubi.coord == nil {
                             Button("Usar mi ubicación") { ubi.pedir() }
                         } else if let error { Text(error).foregroundStyle(.secondary) }
