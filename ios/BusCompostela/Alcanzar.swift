@@ -75,7 +75,7 @@ struct SeccionAlcanzar: View {
                 if let c = ubi.coord {
                     let ops = Alcanzar.paradas(t: b.t, busS: b.s, fixT: b.fixT, retraso: b.retraso, desde: b.s0, tu: c)
                     if ops.isEmpty {
-                        Label("Ya no llegas andando a ninguna de sus paradas", systemImage: "figure.walk.motion.trianglebadge.exclamationmark").foregroundStyle(.secondary)
+                        Label("Ya no llegas andando a ninguna de sus paradas", systemImage: "figure.walk.motion.trianglebadge.exclamationmark").foregroundStyle(Color.secondary)
                     }
                     ForEach(Array(ops.prefix(3).enumerated()), id: \.element.id) { n, a in
                         Button { nav.ir(.comoLlegar(a.p.id)) } label: { fila(a, mejor: n == 0) }

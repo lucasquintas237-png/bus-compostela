@@ -29,7 +29,6 @@ struct TarifasView: View {
         ("Taquilla Monbus", "Aeropuerto Rosalía de Castro"),
         ("Oficina del Peregrino", "Rúa das Carretas, 29"),
     ]
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         List {
@@ -39,10 +38,10 @@ struct TarifasView: View {
                         Image(systemName: "creditcard.fill").font(.title2).foregroundStyle(Color.accentColor).frame(width: 32)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Recargar el bono online").font(.headline).foregroundStyle(.primary)
-                            Text("En la web oficial de STELA. De 5 € a 50 € por recarga").font(.subheadline).foregroundStyle(.secondary)
+                            Text("En la web oficial de STELA. De 5 € a 50 € por recarga").font(.subheadline).foregroundStyle(Color.secondary)
                         }
                         Spacer(minLength: 4)
-                        Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold)).foregroundStyle(Color(.tertiaryLabel))
                     }
                     .padding(.vertical, 4)
                 }
@@ -55,7 +54,7 @@ struct TarifasView: View {
                     HStack(alignment: .firstTextBaseline) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(p.nombre)
-                            if let n = p.nota { Text(n).font(.caption).foregroundStyle(.secondary) }
+                            if let n = p.nota { Text(n).font(.caption).foregroundStyle(Color.secondary) }
                         }
                         Spacer(minLength: 8)
                         Text(p.precio).font(.body.weight(.semibold)).monospacedDigit()
@@ -76,10 +75,10 @@ struct TarifasView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(x.0).foregroundStyle(.primary)
-                                Text(x.1).font(.caption).foregroundStyle(.secondary)
+                                Text(x.1).font(.caption).foregroundStyle(Color.secondary)
                             }
                             Spacer(minLength: 4)
-                            Image(systemName: "map").foregroundStyle(.secondary)
+                            Image(systemName: "map").foregroundStyle(Color.secondary)
                         }
                     }
                 }
@@ -94,6 +93,5 @@ struct TarifasView: View {
         }
         .navigationTitle("Billetes y bonos")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { if !Demo.on { ToolbarItem(placement: .confirmationAction) { Button("Hecho") { dismiss() } } } }
     }
 }

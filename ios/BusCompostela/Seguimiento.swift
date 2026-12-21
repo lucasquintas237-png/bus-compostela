@@ -118,7 +118,7 @@ struct DondeVaView: View {
                             let r = t.punto(l.busS).rumbo
                             VStack(alignment: .leading, spacing: 8) {
                                 BusGiro(rumbo: r)
-                                Text("Va hacia \(BusGiro.haciaDonde(r)) · desliza para girarlo").font(.caption).foregroundStyle(.secondary)
+                                Text("Va hacia \(BusGiro.haciaDonde(r)) · desliza para girarlo").font(.caption).foregroundStyle(Color.secondary)
                             }
                             .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 10, trailing: 12))
                         } else if l.linea == nil {
@@ -131,7 +131,7 @@ struct DondeVaView: View {
                                 Spacer()
                                 if let e = l.eta { Minutos(m: e) }
                             }
-                            Text(subtitulo(l)).font(.subheadline).foregroundStyle(.secondary)
+                            Text(subtitulo(l)).font(.subheadline).foregroundStyle(Color.secondary)
                         }
                         if let li = l.linea { FilaAviso(parada: l.parada, linea: li) }
                     } footer: {
@@ -142,7 +142,7 @@ struct DondeVaView: View {
                     if !l.siguientes.isEmpty {
                         Section("Le quedan hasta tu parada") {
                             ForEach(l.siguientes, id: \.p) { x in
-                                HStack { Text(x.p.nombre).lineLimit(1); Spacer(); Text(Texto.min(x.min)).monospacedDigit().foregroundStyle(.secondary) }
+                                HStack { Text(x.p.nombre).lineLimit(1); Spacer(); Text(Texto.min(x.min)).monospacedDigit().foregroundStyle(Color.secondary) }
                             }
                             HStack {
                                 Image(systemName: "mappin.circle.fill").foregroundStyle(.white, Color.stela)
@@ -160,8 +160,7 @@ struct DondeVaView: View {
             .frame(height: 450)
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("Ver dónde va")
-        .navigationBarTitleDisplayMode(.inline)
+        .tituloDoble(Red.shared.linea(id: lineaId).map { "Dónde va el \($0.sinoptico)" } ?? "Dónde va", loc?.parada.nombre)
         .task {
             while !Task.isCancelled {
                 do {
@@ -225,11 +224,11 @@ struct ComoLlegarView: View {
                     Section {
                         if let m = minutosAndando, let r = ruta {
                             Label("\(m) min andando · \(Texto.distancia(r.distance))", systemImage: "figure.walk").font(.headline)
-                            Text("Llegas a la parada a las \(Date().addingTimeInterval(r.expectedTravelTime).hora)").foregroundStyle(.secondary)
+                            Text("Llegas a la parada a las \(Date().addingTimeInterval(r.expectedTravelTime).hora)").foregroundStyle(Color.secondary)
                         } else if ubi.coord == nil {
                             Button("Usar mi ubicación") { ubi.pedir() }
-                        } else if let error { Text(error).foregroundStyle(.secondary) }
-                        else { HStack { ProgressView(); Text("Calculando la ruta a pie…").foregroundStyle(.secondary) } }
+                        } else if let error { Text(error).foregroundStyle(Color.secondary) }
+                        else { HStack { ProgressView(); Text("Calculando la ruta andando…").foregroundStyle(Color.secondary) } }
                         Button { abrirEnMapas(p) } label: { Label("Abrir en Mapas", systemImage: "arrow.up.forward.app") }
                     }
                     Section("¿Te da tiempo?") {
@@ -237,10 +236,11 @@ struct ComoLlegarView: View {
                             HStack(spacing: 12) {
                                 Chapa(texto: l.sinoptico, estilo: l.estilo)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(Texto.min(l.min)).font(.subheadline.weight(.semibold))
+                                    Text("Hacia " + Texto.destino(l.nombre)).lineLimit(1)
                                     if let m = minutosAndando { margen(l.min - m) }
                                 }
-                                Spacer()
+                                Spacer(minLength: 4)
+                                Minutos(m: l.min)
                             }
                         }
                     }
@@ -250,8 +250,7 @@ struct ComoLlegarView: View {
             .frame(height: 330)
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle(p?.nombre ?? "Cómo llegar")
-        .navigationBarTitleDisplayMode(.inline)
+        .tituloDoble("Cómo llegar", p?.nombre)
         .task {
             p = try? await API.get("paradas/\(paradaId)", as: Parada.self)
             if ubi.coord == nil { ubi.pedir() }
@@ -266,7 +265,7 @@ struct ComoLlegarView: View {
     }
 
     @ViewBuilder func margen(_ sobra: Int) -> some View {
-        // icono y texto pegados al borde de "N min" de encima (un Label aquí se sangra)
+        // icono y texto pegados al borde del destino de encima (un Label aquí se sangra)
         let (texto, icono, color): (String, String, Color) =
             sobra >= 3 ? ("Te da tiempo: sal en \(sobra - 1) min", "checkmark.circle.fill", .green)
             : sobra >= 0 ? ("Justo: sal ya", "exclamationmark.circle.fill", .orange)
@@ -287,7 +286,7 @@ struct ComoLlegarView: View {
             ruta = r.routes.first
             if let rr = ruta { camara = .rect(rr.polyline.boundingMapRect.insetBy(dx: -rr.polyline.boundingMapRect.width * 0.3, dy: -rr.polyline.boundingMapRect.height * 0.3)) }
             error = nil
-        } catch { self.error = "No se pudo calcular la ruta a pie" }
+        } catch { self.error = "No se pudo calcular la ruta andando" }
     }
     func abrirEnMapas(_ p: Parada) {
         let item = MKMapItem(placemark: MKPlacemark(coordinate: p.coordenadas.cl))

@@ -317,7 +317,7 @@ struct AvisarmeView: View {
                 Section {
                     HStack(spacing: 12) {
                         Chapa(texto: l.sinoptico, estilo: l.estilo)
-                        VStack(alignment: .leading) { Text("→ " + Texto.destino(l.nombre)).lineLimit(1); Text(pedido.parada.nombre).font(.caption).foregroundStyle(.secondary) }
+                        VStack(alignment: .leading) { Text("Hacia " + Texto.destino(l.nombre)).lineLimit(1); Text(pedido.parada.nombre).font(.caption).foregroundStyle(Color.secondary) }
                         Spacer(); Minutos(m: l.min)
                     }
                 }
@@ -356,7 +356,7 @@ struct AvisarmeView: View {
                             Label("\(a) min andando hasta la parada", systemImage: "figure.walk")
                             Stepper("Margen: \(margen) min", value: $margen, in: 0...10)
                         } else if ubi.coord == nil { Button("Usar mi ubicación") { ubi.pedir() } }
-                        else { HStack { ProgressView(); Text("Calculando…").foregroundStyle(.secondary) } }
+                        else { HStack { ProgressView(); Text("Calculando…").foregroundStyle(Color.secondary) } }
                     } footer: {
                         if let a = andando { Text(a + margen >= l.min ? "Ya es hora de salir" : "Te avisaré para salir cuando el bus esté a \(a + margen) min (\(a) andando + \(margen) de margen)") }
                     }

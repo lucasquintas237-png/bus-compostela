@@ -28,7 +28,7 @@ struct FavoritasView: View {
                     Section { } footer: {
                         VStack(alignment: .leading, spacing: 4) {
                             EnDirecto(hora: hora)
-                            Text("Las paradas más cercanas a ti. Pulsa la estrella para guardar una en Favoritas.")
+                            Text("Las paradas más cercanas a ti. Pulsa la estrella para guardar una en Favoritas")
                         }
                     }
                 }
@@ -37,7 +37,7 @@ struct FavoritasView: View {
                     Section { } footer: {
                         VStack(alignment: .leading, spacing: 4) {
                             EnDirecto(hora: hora)
-                            Text("Mantén pulsado el nombre de una parada para renombrarla o quitarla. Orden en Editar.")
+                            Text("Mantén pulsado el nombre de una parada para renombrarla o quitarla. El orden se cambia en Editar")
                         }
                     }
                 }
@@ -75,8 +75,8 @@ struct FavoritasView: View {
                 ForEach(ls.prefix(ajustes.simple ? 3 : (fav == nil ? 3 : 4))) { l in
                     Button { nav.ir(.dondeVa(parada: id, linea: l.id)) } label: { FilaLlegada(l: l).foregroundStyle(Color.primary) }
                 }
-                if ls.isEmpty { Text("Sin buses próximos").foregroundStyle(.secondary) }
-            } else { HStack { ProgressView(); Text("Cargando…").foregroundStyle(.secondary) } }
+                if ls.isEmpty { Text("Sin buses próximos").foregroundStyle(Color.secondary) }
+            } else { HStack { ProgressView(); Text("Cargando…").foregroundStyle(Color.secondary) } }
         } header: {
             HStack(spacing: 6) {
                 Button { nav.ir(.parada(id)) } label: {
@@ -84,7 +84,7 @@ struct FavoritasView: View {
                         Text(titulo).font(.headline).foregroundStyle(Color.primary).lineLimit(1)
                         Text("\(id)").font(.caption).monospacedDigit().foregroundStyle(Color.secondary)
                         Spacer()
-                        if fav != nil { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary) }
+                        if fav != nil { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Color(.tertiaryLabel)) }
                     }
                 }
                 if fav == nil {
@@ -124,13 +124,13 @@ struct OrdenFavoritas: View {
     var body: some View {
         List {
             ForEach(favs.lista) { f in
-                VStack(alignment: .leading) { Text(f.titulo); Text("Parada \(f.id)").font(.caption).foregroundStyle(.secondary) }
+                VStack(alignment: .leading) { Text(f.titulo); Text("Parada \(f.id)").font(.caption).foregroundStyle(Color.secondary) }
             }
             .onMove { favs.lista.move(fromOffsets: $0, toOffset: $1) }
             .onDelete { favs.lista.remove(atOffsets: $0) }
         }
         .environment(\.editMode, .constant(.active))
-        .navigationTitle("Ordenar favoritas")
+        .navigationTitle("Ordenar favoritas").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -150,7 +150,7 @@ struct BuscarView: View {
         List {
             Section {
                 NavigationLink(value: Destino.planificar(nil)) {
-                    Label { VStack(alignment: .leading, spacing: 2) { Text("Cómo ir a un sitio"); Text("Dirección, lugar o parada · en bus y andando").font(.caption).foregroundStyle(.secondary) } }
+                    Label { VStack(alignment: .leading, spacing: 2) { Text("Cómo ir a un sitio"); Text("Dirección, lugar o parada · en bus y andando").font(.caption).foregroundStyle(Color.secondary) } }
                           icon: { Image(systemName: "arrow.triangle.turn.up.right.diamond.fill").foregroundStyle(Color.stela) }
                 }
             }
@@ -161,16 +161,16 @@ struct BuscarView: View {
                         ForEach(cerca) { p in NavigationLink(value: Destino.parada(p.id)) { FilaParada(p: p) } }
                     } else if ubi.coord == nil {
                         Button { ubi.pedir() } label: { Label(ubi.denegada ? "Activa la ubicación en Ajustes del iPhone" : "Usar mi ubicación", systemImage: "location") }
-                    } else { HStack { ProgressView(); Text("Buscando paradas cerca…").foregroundStyle(.secondary) } }
+                    } else { HStack { ProgressView(); Text("Buscando paradas cerca…").foregroundStyle(Color.secondary) } }
                 } header: { Text("Cerca de ti") }
                 if !buscadas.isEmpty {
-                    Section("Vistas hace poco") {
+                    Section("Recientes") {
                         ForEach(buscadas) { p in NavigationLink(value: Destino.parada(p.id)) { FilaParada(p: p) } }
                     }
                 }
                 Section {
                     Label("Escribe el nombre de una parada, de una calle o su número. También puedes buscar líneas, como «L5» o «Hospital»", systemImage: "magnifyingglass")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(Color.secondary)
                 }
             } else {
                 Buscador(texto: texto) { p in recordar(p) }
@@ -219,7 +219,7 @@ struct Buscador: View {
         }
         Section("Paradas") {
             ForEach(paradas) { p in Button { elegida(p); nav.ir(.parada(p.id)) } label: { FilaParada(p: p).foregroundStyle(Color.primary) } }
-            if paradas.isEmpty && t.count >= 2 && sitios.isEmpty { Text("Sin paradas con «\(t)»").foregroundStyle(.secondary) }
+            if paradas.isEmpty && t.count >= 2 && sitios.isEmpty { Text("Sin paradas con «\(t)»").foregroundStyle(Color.secondary) }
         }
         .task(id: t) {
             guard t.count >= 2 else { paradas = []; sitios = []; return }
@@ -280,7 +280,7 @@ struct CercaView: View {
                 if !UserDefaults.standard.bool(forKey: "simple") {
                     Section { Button { nav.verEnMapa() } label: { Label("Ver en el mapa", systemImage: "map") } }
                 }
-                Section("Las más próximas a ti") {
+                Section("Cerca de ti") {
                     ForEach(paradas) { p in NavigationLink(value: Destino.parada(p.id)) { FilaParada(p: p) } }
                 }
             } else { Cargando() }

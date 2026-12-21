@@ -21,7 +21,7 @@ struct AvisosView: View {
                                     Chapa(texto: a.sinoptico, estilo: a.estilo)
                                     VStack(alignment: .leading) {
                                         Text(a.parada).lineLimit(1).foregroundStyle(Color.primary)
-                                        Text(a.andando ? "Te dirá cuándo salir" : "Suena \(a.antes) min antes").font(.caption).foregroundStyle(.secondary)
+                                        Text(a.andando ? "Te dirá cuándo salir" : "Suena \(a.antes) min antes").font(.caption).foregroundStyle(Color.secondary)
                                     }
                                     Spacer(minLength: 4)
                                     Text(a.llega, style: .timer).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Color.primary)
@@ -39,24 +39,24 @@ struct AvisosView: View {
             Section {
                 if alertas.semanales.isEmpty {
                     Label { Text("En una parada, desliza una línea a la izquierda (o mantenla pulsada) › **Avisarme** › **Cada semana**: te recordará tu bus los días y a la hora que digas") } icon: { Image(systemName: "lightbulb") }
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(Color.secondary)
                 }
                 ForEach(alertas.semanales) { s in
                     HStack(spacing: 12) {
                         Chapa(texto: s.sinoptico, estilo: s.estilo)
-                        VStack(alignment: .leading) { Text(s.parada).lineLimit(1); Text(s.texto).font(.caption).monospacedDigit().foregroundStyle(.secondary) }
+                        VStack(alignment: .leading) { Text(s.parada).lineLimit(1); Text(s.texto).font(.caption).monospacedDigit().foregroundStyle(Color.secondary) }
                         Spacer()
-                        Button("Quitar", role: .destructive) { withAnimation { alertas.quitarSemanal(s) } }
-                            .buttonStyle(.bordered).controlSize(.mini)
+                        Button("Cancelar", role: .destructive) { withAnimation { alertas.quitarSemanal(s) } }
+                            .buttonStyle(.bordered).controlSize(.small)
                     }
                 }
                 .onDelete { i in i.map { alertas.semanales[$0] }.forEach(alertas.quitarSemanal) }
-            } header: { Text("Tus avisos programados") }
+            } header: { Text("Avisos de cada semana") }
 
             Section {
                 if let incid {
                     if incid.isEmpty {
-                        Label("Sin incidencias: todas las líneas funcionan con normalidad", systemImage: "checkmark.seal").foregroundStyle(.secondary)
+                        Label("Sin incidencias: todas las líneas funcionan con normalidad", systemImage: "checkmark.seal").foregroundStyle(Color.secondary)
                     }
                     ForEach(incid) { i in
                         DisclosureGroup {
@@ -92,16 +92,15 @@ struct AjustesView: View {
     @EnvironmentObject var favs: Favoritas
     @State private var borrado = false
     @State private var confirmar = false
-    @State private var verTarifas = false
 
     var body: some View {
         Form {
             Section {
-                Button { verTarifas = true } label: { Label("Billetes, bonos y recargas", systemImage: "creditcard") }
+                NavigationLink { TarifasView() } label: { Label("Billetes y bonos", systemImage: "creditcard") }
             }
             Section("Apariencia") {
                 Toggle(isOn: $ajustes.simple) {
-                    Label { VStack(alignment: .leading) { Text("Modo simple"); Text("Letra más grande, sin animaciones y solo lo básico: tus paradas, líneas y avisos").font(.caption).foregroundStyle(.secondary) } }
+                    Label { VStack(alignment: .leading) { Text("Modo simple"); Text("Letra más grande, sin animaciones y solo lo básico: tus paradas, líneas y avisos").font(.caption).foregroundStyle(Color.secondary) } }
                           icon: { Image(systemName: "figure.stand") }
                 }
                 Picker(selection: $ajustes.tema) { ForEach(Tema.allCases, id: \.self) { Text($0.nombre) } } label: { Label("Tema", systemImage: "circle.lefthalf.filled") }
@@ -112,11 +111,11 @@ struct AjustesView: View {
                 Picker(selection: $ajustes.refresco) { ForEach([15, 30, 60], id: \.self) { Text("\($0) s") } } label: { Label("Actualizar tiempos cada", systemImage: "arrow.clockwise") }
                 Picker(selection: $ajustes.avisoMin) { ForEach([2, 3, 5, 7, 10], id: \.self) { Text("\($0) min") } } label: { Label("Avisarme por defecto", systemImage: "bell") }
                 Toggle(isOn: $ajustes.verParadas) { Label("Paradas en el mapa", systemImage: "mappin.and.ellipse") }
-                Picker(selection: $ajustes.idioma) { ForEach(Idioma.allCases, id: \.self) { Text($0.nombre) } } label: { Label("Idioma de líneas y avisos", systemImage: "character.bubble") }
-            } header: { Text("Tiempos y mapa") } footer: { Text("El idioma cambia los textos que da STELA: los avisos y la información de cada línea") }
+                Picker(selection: $ajustes.idioma) { ForEach(Idioma.allCases, id: \.self) { Text($0.nombre) } } label: { Label("Idioma de los textos de STELA", systemImage: "character.bubble") }
+            } header: { Text("Tiempos y mapa") } footer: { Text("El idioma cambia las incidencias y la información de cada línea") }
             Section {
                 Toggle(isOn: $ajustes.desvios) {
-                    Label { VStack(alignment: .leading) { Text("Desvíos de tus líneas"); Text("Te avisa cuando STELA publique un desvío u obra en las líneas de tus favoritas").font(.caption).foregroundStyle(.secondary) } }
+                    Label { VStack(alignment: .leading) { Text("Desvíos de tus líneas"); Text("Te avisa cuando STELA publique un desvío u obra en las líneas de tus favoritas").font(.caption).foregroundStyle(Color.secondary) } }
                           icon: { Image(systemName: "exclamationmark.triangle") }
                 }
                 .onChange(of: ajustes.desvios) { _, on in
@@ -134,12 +133,11 @@ struct AjustesView: View {
             }
             Section {
                 Text("Bus Compostela es una app no oficial, sin relación con STELA, Monbus ni con el Concello de Santiago. Los tiempos y posiciones son los que publica STELA en bus.stela.gal; el interurbano, los de la Xunta. Mapa © Apple")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Color.secondary)
                 Link(destination: URL(string: "https://bus.stela.gal")!) { Label("Web de STELA", systemImage: "safari") }
                 LabeledContent("Versión", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")
             } header: { Text("Acerca de") }
         }
-        .navigationTitle("Ajustes")
-        .sheet(isPresented: $verTarifas) { NavigationStack { TarifasView() }.presentationDragIndicator(.visible) }
+        .navigationTitle("Ajustes").navigationBarTitleDisplayMode(.inline)
     }
 }

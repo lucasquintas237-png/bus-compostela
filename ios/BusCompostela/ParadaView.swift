@@ -34,7 +34,7 @@ struct ParadaView: View {
                 }
                 if p.desfasado == true {
                     Label("STELA va lento: tiempos de las \(String((p.actualizado ?? "").suffix(5))), ya descontados", systemImage: "icloud.slash")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(Color.secondary)
                 }
                 if let first = ls.first {
                     Section {
@@ -72,7 +72,7 @@ struct ParadaView: View {
                 PuntualidadSeccion(lista: punt.filter { x in lineaFiltro == nil || x.lineaId == lineaFiltro })
                 Section {
                     if !ajustes.simple { Button { nav.verEnMapa(parada: id) } label: { Label("Ver en el mapa", systemImage: "map") } }
-                    Button { nav.ir(.comoLlegar(id)) } label: { Label("Cómo llegar andando", systemImage: "figure.walk") }
+                    Button { nav.ir(.comoLlegar(id)) } label: { Label("Cómo llegar", systemImage: "figure.walk") }
                 }
                 Section { } footer: { EnDirecto(hora: p.actualizado) }
             } else if let error {
@@ -94,7 +94,7 @@ struct ParadaView: View {
                     withAnimation { favs.alternar(id, nombre: p?.nombre ?? "Parada \(id)") }
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 } label: { Image(systemName: favs.tiene(id) ? "star.fill" : "star").symbolEffect(.bounce, value: favs.tiene(id)) }
-                .tint(favs.tiene(id) ? .yellow : nil)
+                .tint(favs.tiene(id) ? Color.stela : nil)
                 .accessibilityLabel(favs.tiene(id) ? "Quitar de favoritas" : "Guardar en favoritas")
             }
         }
@@ -136,7 +136,7 @@ struct FilaAviso: View {
                 Image(systemName: "bell.badge.fill").foregroundStyle(.orange).symbolRenderingMode(.multicolor)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Aviso activo")
-                    Text(a.andando ? "Te dirá cuándo salir hacia la parada" : "Sonará \(a.antes) min antes de que llegue").font(.caption).foregroundStyle(.secondary)
+                    Text(a.andando ? "Te dirá cuándo salir" : "Suena \(a.antes) min antes").font(.caption).foregroundStyle(Color.secondary)
                     let retraso = Int((a.llega.timeIntervalSince(a.llegaInicial ?? a.llega) / 60).rounded())
                     if retraso >= 2 { Text("Va con \(retraso) min de retraso").font(.caption.weight(.semibold)).foregroundStyle(.orange) }
                 }
@@ -159,10 +159,10 @@ struct ProximoBus: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
                     Chapa(texto: l.sinoptico, estilo: l.estilo)
-                    Text(l.min <= 2 ? "Llegando" : "Próximo bus").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(l.min <= 2 ? "Llegando" : "Próximo bus").font(.subheadline.weight(.semibold)).foregroundStyle(Color.secondary)
                 }
                 Text("Hacia " + Texto.destino(l.nombre)).font(.headline).lineLimit(2)
-                if !l.hora.isEmpty { Text("Pasa a las \(l.hora)").font(.subheadline).foregroundStyle(.secondary) }
+                if !l.hora.isEmpty { Text("A las \(l.hora)").font(.subheadline).foregroundStyle(Color.secondary) }
                 if let nota {
                     HStack(spacing: 4) { Image(systemName: "clock.badge.exclamationmark"); Text(nota) }
                         .font(.caption.weight(.semibold)).foregroundStyle(.orange)

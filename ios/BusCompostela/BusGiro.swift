@@ -161,7 +161,7 @@ struct VacioBus: View {
         VStack(spacing: 14) {
             BusGiro(giraSolo: true).frame(maxWidth: 340)
             Text(titulo).font(.title3.weight(.bold))
-            Text(texto).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(texto).font(.subheadline).foregroundStyle(Color.secondary).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)

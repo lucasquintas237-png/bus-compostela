@@ -157,13 +157,13 @@ struct TarjetaEnBus: View {
                         Text(v.destino.map { "Bájate en \($0.nombre)" } ?? "Vas en el \(v.sinoptico)").font(.subheadline.weight(.semibold)).lineLimit(1)
                         if let d = v.destino {
                             let n = v.proximas.firstIndex(of: d) ?? 0
-                            Text(n == 0 ? "Es la siguiente · prepárate" : "Dentro de \(n + 1) paradas · unos \(v.minutos(a: d)) min").font(.caption).foregroundStyle(.secondary)
+                            Text(n == 0 ? "Es la siguiente · prepárate" : "Dentro de \(n + 1) paradas · unos \(v.minutos(a: d)) min").font(.caption).foregroundStyle(Color.secondary)
                         } else if let p = v.proximas.first {
-                            Text("Próxima: \(p.nombre) · toca para avisarte en tu parada").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text("Próxima: \(p.nombre) · toca para avisarte en tu parada").font(.caption).foregroundStyle(Color.secondary).lineLimit(1)
                         }
                     }
                     Spacer(minLength: 4)
-                    Image(systemName: v.destino == nil ? "bell.badge" : "bell.fill").foregroundStyle(Color.stela)
+                    Image(systemName: v.destino == nil ? "bell.badge" : "bell.fill").foregroundStyle(v.destino == nil ? Color.stela : Color.orange)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -189,15 +189,15 @@ struct EnBusView: View {
                         ForEach(v.proximas.prefix(25), id: \.self) { p in
                             Button { Task { await en.bajarme(en: v.destino == p ? nil : p); cerrar() } } label: {
                                 HStack {
-                                    Image(systemName: v.destino == p ? "bell.fill" : "circle").foregroundStyle(v.destino == p ? Color.stela : Color.secondary)
+                                    Image(systemName: v.destino == p ? "bell.fill" : "circle").foregroundStyle(v.destino == p ? Color.orange : Color.secondary)
                                     Text(p.nombre).foregroundStyle(Color.primary).lineLimit(1)
                                     Spacer()
-                                    Text("\(v.minutos(a: p)) min").monospacedDigit().foregroundStyle(.secondary)
+                                    Text("\(v.minutos(a: p)) min").monospacedDigit().foregroundStyle(Color.secondary)
                                 }
                             }
                         }
                     } header: { Text("¿Dónde te bajas?") } footer: {
-                        Text("Te avisamos una parada antes, aunque cierres la app. Los minutos son del horario de la línea desde donde vas.")
+                        Text("Te avisamos una parada antes, aunque cierres la app. Los minutos son del horario de la línea desde donde vas")
                     }
                     Section {
                         Button(role: .destructive) { en.noVoy() } label: { Label("No voy en este bus", systemImage: "xmark.circle") }

@@ -19,10 +19,11 @@ struct InterurbanoView: View {
     var body: some View {
         List {
             Section {
-                campo("Desde (concello o parada)", origen, icono: "circle.circle") { editando = 0 }
-                campo("Hasta (concello o parada)", destino, icono: "mappin.circle.fill") { editando = 1 }
-                Button { (origen, destino) = (destino, origen) } label: { Label("Intercambiar", systemImage: "arrow.up.arrow.down") }
-                    .disabled(origen == nil && destino == nil)
+                campo(origen, origen: true, vacio: "¿Desde dónde?") { editando = 0 }
+                    .overlay(alignment: .trailing) {
+                        if origen != nil || destino != nil { BotonIntercambiar { (origen, destino) = (destino, origen) } }
+                    }
+                campo(destino, origen: false, vacio: "¿A dónde vas?") { editando = 1 }
             }
             Section {
                 Picker("Día", selection: $dia) {
@@ -30,13 +31,15 @@ struct InterurbanoView: View {
                     Text(Date().addingTimeInterval(2 * 86400).formatted(.dateTime.weekday(.wide).locale(Locale(identifier: "es_ES"))).capitalized).tag(2)
                 }
                 .pickerStyle(.segmented)
+            }
+            Section {
                 Button { buscar() } label: { Label("Buscar buses", systemImage: "magnifyingglass").frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent).tint(.indigo).controlSize(.large)
+                    .buttonStyle(.borderedProminent).controlSize(.large)
                     .disabled(origen == nil || destino == nil)
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
             if !recientes.isEmpty {
-                Section("Búsquedas recientes") {
+                Section("Recientes") {
                     ForEach(recientes, id: \.self) { r in
                         Button { origen = r.o; destino = r.d; buscar() } label: {
                             Label("\(r.o.bonito) → \(r.d.bonito)", systemImage: "clock.arrow.circlepath").foregroundStyle(Color.primary)
@@ -48,7 +51,7 @@ struct InterurbanoView: View {
                 Section { Button { nav.ir(.salidasX(o)) } label: { Label("Salidas desde \(o.bonito)", systemImage: "list.bullet.clipboard") } }
             }
         }
-        .navigationTitle("Interurbano")
+        .navigationTitle("Autobuses interurbanos").navigationBarTitleDisplayMode(.inline)
         .onAppear {
             origen = try? JSONDecoder().decode(LugarX.self, from: oData)
             destino = try? JSONDecoder().decode(LugarX.self, from: dData)
@@ -62,19 +65,8 @@ struct InterurbanoView: View {
 
     struct Campo: Identifiable { let id: Int }
 
-    func campo(_ t: String, _ l: LugarX?, icono: String, accion: @escaping () -> Void) -> some View {
-        Button(action: accion) {
-            HStack(spacing: 12) {
-                Image(systemName: icono).foregroundStyle(.indigo).frame(width: 24)
-                if let l {
-                    VStack(alignment: .leading) {
-                        Text(l.bonito).foregroundStyle(Color.primary)
-                        Text(l.esConcello ? "Concello" : l.concello).font(.caption).foregroundStyle(.secondary)
-                    }
-                } else { Text(t).foregroundStyle(.secondary) }
-                Spacer()
-            }
-        }
+    func campo(_ l: LugarX?, origen: Bool, vacio: String, accion: @escaping () -> Void) -> some View {
+        CampoViaje(origen: origen, texto: l?.bonito, detalle: l.map { $0.esConcello ? "Concello" : $0.concello }, vacio: vacio, accion: accion)
     }
 
     func buscar() {
@@ -100,15 +92,15 @@ struct BuscarLugar: View {
                 ForEach(res) { l in
                     Button { elegido(l) } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: l.esConcello ? "building.2" : "signpost.right").foregroundStyle(.indigo).frame(width: 24)
+                            Image(systemName: l.esConcello ? "building.2" : "signpost.right").foregroundStyle(Color.stela).frame(width: 24)
                             VStack(alignment: .leading) {
                                 Text(l.bonito).foregroundStyle(Color.primary)
-                                Text(l.esConcello ? "Concello · todas sus paradas" : l.concello).font(.caption).foregroundStyle(.secondary)
+                                Text(l.esConcello ? "Concello · todas sus paradas" : l.concello).font(.caption).foregroundStyle(Color.secondary)
                             }
                         }
                     }
                 }
-                if res.isEmpty && texto.count >= 3 && !buscando { Text("Sin resultados para «\(texto)»").foregroundStyle(.secondary) }
+                if res.isEmpty && texto.count >= 3 && !buscando { Text("Sin resultados para «\(texto)»").foregroundStyle(Color.secondary) }
             }
             .overlay { if buscando { ProgressView() } }
             .searchable(text: $texto, placement: .navigationBarDrawer(displayMode: .always), prompt: "Concello o parada")
@@ -137,13 +129,13 @@ struct ViajesXView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(v.sale).font(.title3.weight(.semibold)).monospacedDigit()
-                            Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
+                            Image(systemName: "arrow.right").font(.caption).foregroundStyle(Color.secondary)
                             Text(v.llega).font(.title3).monospacedDigit()
                             Spacer()
-                            Text(Texto.duracion(v.sale, v.llega)).font(.subheadline).foregroundStyle(.secondary)
+                            Text(Texto.duracion(v.sale, v.llega)).font(.subheadline).foregroundStyle(Color.secondary)
                         }
                         Text("\(Texto.lugar(v.desde)) → \(Texto.lugar(v.hasta))").font(.subheadline)
-                        Text([v.linea, v.operador].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                        Text([v.linea, v.operador].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(Color.secondary)
                         HStack(spacing: 6) {
                             if let f = v.frecuencia { etiqueta(f, .secondary) }
                             if v.demanda == true { etiqueta("Bajo demanda", .orange) }
@@ -155,11 +147,7 @@ struct ViajesXView: View {
             } else if let error { Vacio(titulo: "No se pudo cargar", icono: "wifi.exclamationmark", texto: error) }
             else { Cargando() }
         }
-        .navigationTitle("\(origen.bonito) → \(destino.bonito)")
-        .navigationBarTitleDisplayMode(.inline)
-        .safeAreaInset(edge: .top) {
-            Text(fecha.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "es_ES")))).font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 4)
-        }
+        .tituloDoble("\(origen.bonito) → \(destino.bonito)", fecha.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "es_ES"))))
         .task {
             let f = fecha.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
             do { viajes = try await API.get("viajes?o=\(origen.id)&ot=\(origen.tipo)&d=\(destino.id)&dt=\(destino.tipo)&fecha=\(f)", base: API.xunta, as: [ViajeX].self) }
@@ -184,14 +172,14 @@ struct SalidasXView: View {
                         Text(s.hora).font(.headline).monospacedDigit().frame(width: 56, alignment: .leading)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Hacia \(s.destino)").lineLimit(2)
-                            Text([s.linea, s.llega.map { "llega \($0)" }].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                            Text([s.linea, s.llega.map { "llega \($0)" }].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(Color.secondary)
                         }
                     }
                 }
             } else if let error { Vacio(titulo: "No se pudo cargar", icono: "wifi.exclamationmark", texto: error) }
             else { Cargando() }
         }
-        .navigationTitle(parada.bonito)
+        .tituloDoble("Salidas de hoy", parada.bonito)
         .task {
             let ahora = Date()
             let f = ahora.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())

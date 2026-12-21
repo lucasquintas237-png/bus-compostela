@@ -89,10 +89,10 @@ struct PuntualidadSeccion: View {
                             HStack(alignment: .firstTextBaseline) {
                                 Text("A su hora el \(x.puntual) %").font(.subheadline.weight(.semibold))
                                 Spacer(minLength: 4)
-                                Text("\(x.n) buses").font(.caption).monospacedDigit().foregroundStyle(.tertiary)
+                                Text("\(x.n) buses").font(.caption).monospacedDigit().foregroundStyle(Color(.tertiaryLabel))
                             }
                             BarraPuntualidad(pronto: x.pronto, puntual: x.puntual, tarde: x.tarde)
-                            Text(Puntualidad.frase(x.ahora?.retraso ?? x.retraso)).font(.caption).foregroundStyle(.secondary)
+                            Text(Puntualidad.frase(x.ahora?.retraso ?? x.retraso)).font(.caption).foregroundStyle(Color.secondary)
                         }
                     }
                     .padding(.vertical, 2)

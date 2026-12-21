@@ -314,7 +314,7 @@ struct TarjetaBus: View {
                             .contentTransition(.numericText(value: Double(x.min)))
                         Text("min").font(.subheadline).foregroundStyle(.secondary)
                     }
-                    .foregroundStyle(x.min <= 1 ? Color.green : Color.primary)
+                    .foregroundStyle(x.min <= 2 ? Color.green : Color.primary)
                 }
             }
             HStack(spacing: 8) {
@@ -342,7 +342,7 @@ struct TarjetaBus: View {
             Text(x.p.nombre).font(i == 0 ? .subheadline.weight(.semibold) : .subheadline).lineLimit(1)
             Spacer(minLength: 8)
             Text(Texto.min(x.min)).font(.subheadline.weight(i == 0 ? .semibold : .regular)).monospacedDigit()
-                .foregroundStyle(x.min <= 1 ? Color.green : (i == 0 ? Color.primary : Color.secondary))
+                .foregroundStyle(x.min <= 2 ? Color.green : (i == 0 ? Color.primary : Color.secondary))
                 .contentTransition(.numericText(value: Double(x.min)))
             Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
         }
@@ -389,8 +389,8 @@ struct HojaParada: View {
             List {
                 Section {
                     HStack(spacing: 8) {
-                        Button { ir(.parada(p.id)) } label: { Label("Abrir", systemImage: "list.bullet").frame(maxWidth: .infinity) }
-                        Button { ir(.comoLlegar(p.id)) } label: { Label("Cómo llegar", systemImage: "figure.walk").frame(maxWidth: .infinity) }
+                        Button { ir(.parada(p.id)) } label: { Label("Ver la parada", systemImage: "signpost.right").lineLimit(1).frame(maxWidth: .infinity) }
+                        Button { ir(.comoLlegar(p.id)) } label: { Label("Cómo llegar", systemImage: "figure.walk").lineLimit(1).frame(maxWidth: .infinity) }
                     }
                     .buttonStyle(.bordered).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 }
@@ -411,10 +411,10 @@ struct HojaParada: View {
                     } else { Cargando() }
                 } footer: { if datos != nil { Text("Toca un bus para ver dónde va; desliza a la izquierda para que te avise") } }
             }
-            .navigationTitle(p.nombre).navigationBarTitleDisplayMode(.inline)
+            .tituloDoble(p.nombre, "Parada \(p.id)")
             .toolbar {
                 Button { favs.alternar(p.id, nombre: p.nombre) } label: { Image(systemName: favs.tiene(p.id) ? "star.fill" : "star") }
-                    .tint(favs.tiene(p.id) ? .yellow : nil)
+                    .tint(favs.tiene(p.id) ? Color.stela : nil)
             }
         }
         .task {

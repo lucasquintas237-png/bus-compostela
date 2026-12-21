@@ -211,17 +211,11 @@ struct PlanificarView: View {
     var body: some View {
         List {
             Section {
-                campo(icono: "circle.circle.fill", color: .blue, texto: origenEfectivo?.nombre ?? "Desde…", tenue: origenEfectivo == nil) { eligiendo = 0 }
+                CampoViaje(origen: true, texto: origenEfectivo?.nombre, vacio: "¿Desde dónde?") { eligiendo = 0 }
                     .overlay(alignment: .trailing) {
-                        if origen != nil || destino != nil {
-                            Button { withAnimation { (origen, destino) = (destino, origen ?? origenEfectivo) } } label: {
-                                Image(systemName: "arrow.up.arrow.down").font(.body.weight(.semibold)).frame(width: 36, height: 36)
-                                    .background(Color(.tertiarySystemFill), in: Circle())
-                            }
-                            .buttonStyle(.plain).foregroundStyle(Color.accentColor).accessibilityLabel("Intercambiar")
-                        }
+                        if origen != nil || destino != nil { BotonIntercambiar { (origen, destino) = (destino, origen ?? origenEfectivo) } }
                     }
-                campo(icono: "mappin.circle.fill", color: .stela, texto: destino?.nombre ?? "¿A dónde vas?", tenue: destino == nil) { eligiendo = 1 }
+                CampoViaje(origen: false, texto: destino?.nombre, vacio: "¿A dónde vas?") { eligiendo = 1 }
             }
             if destino == nil && !MisSitios.shared.guardados.isEmpty {
                 Section("Tus sitios") { FilasMisSitios { destino = $0 } }
@@ -242,7 +236,7 @@ struct PlanificarView: View {
                 Section {
                     ForEach(opciones) { op in NavigationLink(value: Destino.opcion(op, origenEfectivo!, destino!)) { FilaOpcion(op: op) } }
                 } header: { Text("Opciones") } footer: {
-                    Text("Tiempos de espera con el tiempo real de STELA; el viaje en bus, según su horario. A pie, unos 4,5 km/h")
+                    Text("Tiempos de espera con el tiempo real de STELA; el viaje en bus, según su horario. Andando, unos 4,5 km/h")
                 }
             }
         }
@@ -261,16 +255,6 @@ struct PlanificarView: View {
     }
 
     struct CampoLugar: Identifiable { let id: Int }
-
-    func campo(icono: String, color: Color, texto: String, tenue: Bool, accion: @escaping () -> Void) -> some View {
-        Button(action: accion) {
-            HStack(spacing: 12) {
-                Image(systemName: icono).foregroundStyle(color).font(.title3)
-                Text(texto).foregroundStyle(tenue ? Color.secondary : Color.primary).lineLimit(1)
-                Spacer()
-            }
-        }
-    }
 
     func buscar() async {
         guard let o = origenEfectivo, let d = destino else { opciones = nil; return }
@@ -348,10 +332,10 @@ struct FilaOpcion: View {
                 if op.buses.isEmpty { Text("Mejor andando") }
                 else if op.salirEn <= 0 { Text("Sal ya").foregroundStyle(.orange).fontWeight(.semibold) }
                 else { Text("Sal en \(op.salirEn) min") }
-                Text("· \(op.andando) min a pie")
+                Text(op.buses.isEmpty ? "· \(op.andando) min" : "· \(op.andando) min andando")
                 if op.buses.count > 1 { Text("· 1 transbordo") }
                 Spacer()
-                if !op.conTiempoReal && !op.buses.isEmpty { Label("Horario", systemImage: "clock").labelStyle(.iconOnly).foregroundStyle(.tertiary).accessibilityLabel("Sin tiempo real, según horario") }
+                if !op.conTiempoReal && !op.buses.isEmpty { Label("Horario", systemImage: "clock").labelStyle(.iconOnly).foregroundStyle(Color(.tertiaryLabel)).accessibilityLabel("Sin tiempo real, según horario") }
             }
             .font(.subheadline).foregroundStyle(Color.secondary)
         }
@@ -398,7 +382,7 @@ struct OpcionView: View {
                         Text("Llegas a las \(op.llegada.hora) · \(op.andando) min andando").font(.subheadline).foregroundStyle(Color.secondary)
                     }
                     Spacer()
-                    if !op.buses.isEmpty { Text(op.salirEn <= 0 ? "Sal ya" : "Sal en \(op.salirEn) min").font(.headline).foregroundStyle(op.salirEn <= 2 ? .orange : .primary) }
+                    if !op.buses.isEmpty { Text(op.salirEn <= 0 ? "Sal ya" : "Sal en \(op.salirEn) min").font(.headline).foregroundStyle(op.salirEn <= 0 ? .orange : .primary) }
                 }
             }
             Section("Pasos") {
@@ -409,12 +393,11 @@ struct OpcionView: View {
                 Section {
                     Button { Task { await avisar(tray, s) } } label: { Label("Avisarme cuando llegue el \(tray.sinoptico)", systemImage: "bell") }
                     Button { nav.ir(.dondeVa(parada: s.id, linea: tray.linea)) } label: { Label("Ver dónde va el \(tray.sinoptico)", systemImage: "location.viewfinder") }
-                    Button { abrirEnMapas() } label: { Label("Ruta a pie en Mapas", systemImage: "arrow.up.forward.app") }
+                    Button { abrirEnMapas() } label: { Label("Abrir en Mapas", systemImage: "arrow.up.forward.app") }
                 }
             }
         }
-        .navigationTitle(destino.nombre)
-        .navigationBarTitleDisplayMode(.inline)
+        .tituloDoble("Cómo ir", destino.nombre)
         .task { await dibujar() }
     }
 
@@ -427,7 +410,7 @@ struct OpcionView: View {
             Label {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Coge el \(tray.sinoptico) en \(s.nombre)").fontWeight(.semibold)
-                    Text("Hacia \(tray.nombre.components(separatedBy: " - ").last ?? tray.nombre)").font(.caption).foregroundStyle(Color.secondary)
+                    Text("Hacia " + Texto.destino(tray.nombre)).font(.caption).foregroundStyle(Color.secondary)
                     if let pasa { Text(pasa <= 0 ? "Está llegando" : "Pasa en \(pasa) min" + ((espera ?? 0) > 0 ? " · esperas \(espera!) min" : "")).font(.caption).foregroundStyle(pasa <= 2 ? .green : .secondary) }
                     else { Text("Sin tiempo real ahora mismo").font(.caption).foregroundStyle(.orange) }
                     Text("Bájate en \(b.nombre) · \(n) parada\(n == 1 ? "" : "s"), unos \(v) min").font(.caption).foregroundStyle(Color.secondary)

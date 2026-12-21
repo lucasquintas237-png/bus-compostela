@@ -21,9 +21,9 @@ struct LineasView: View {
                         Label {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Autobuses interurbanos")
-                                Text("Entre concellos de Galicia · Xunta").font(.footnote).foregroundStyle(.secondary)
+                                Text("Entre concellos de Galicia · Xunta").font(.caption).foregroundStyle(Color.secondary)
                             }
-                        } icon: { Image(systemName: "bus.doubledecker").foregroundStyle(.indigo) }
+                        } icon: { Image(systemName: "bus.doubledecker").foregroundStyle(Color.stela) }
                     }
                 }
             }
@@ -58,10 +58,10 @@ struct FilaLinea: View {
                     return t
                 }
                 Text(partes.first ?? l.nombre).lineLimit(1)
-                if partes.count > 1 { Text("→ " + (partes.last ?? "")).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
+                if partes.count > 1 { Text("→ " + (partes.last ?? "")).font(.caption).foregroundStyle(Color.secondary).lineLimit(1) }
             }
             Spacer(minLength: 0)
-            if (l.incidencias ?? 0) > 0 { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityLabel("Con avisos") }
+            if (l.incidencias ?? 0) > 0 { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityLabel("Con incidencias") }
         }
     }
 }
@@ -107,7 +107,7 @@ struct LineaView: View {
             } footer: { Text("Toca el mapa para ver los buses de la \(linea.sinoptico) en directo") }
 
             if !incid.isEmpty {
-                Section("Avisos") {
+                Section("Incidencias") {
                     ForEach(incid) { i in Label(i.titulo, systemImage: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor) }
                 }
             }
@@ -119,7 +119,7 @@ struct LineaView: View {
                                 .stroke(linea.color, lineWidth: 2.5).frame(width: 12, height: 12)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(p.nombre).lineLimit(2)
-                                Text("Parada \(p.id)").font(.caption).foregroundStyle(.secondary)
+                                Text("Parada \(p.id)").font(.caption).foregroundStyle(Color.secondary)
                             }
                             Spacer(minLength: 4)
                             if let m = directo[p.id] {
@@ -138,7 +138,7 @@ struct LineaView: View {
                                 .overlay(Circle().stroke(.white, lineWidth: 1.5))
                                 .padding(.leading, -6)
                             Text(n == 1 ? "Un \(linea.sinoptico) va por aquí" : "\(n) buses \(linea.sinoptico) van por aquí")
-                                .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+                                .font(.footnote.weight(.medium)).foregroundStyle(Color.secondary)
                             Spacer()
                         }
                         .listRowSeparator(.hidden)
@@ -152,26 +152,19 @@ struct LineaView: View {
                 } else { Text("\(paradas.count) paradas") }
             } footer: {
                 if !paradas.isEmpty {
-                    Text(conDirecto ? "Cuándo pasa el próximo \(linea.sinoptico) por cada parada, en directo" : "Sin tiempos en directo ahora mismo")
+                    Text(conDirecto ? "Cuándo pasa el próximo \(linea.sinoptico) por cada parada, en tiempo real" : "Sin tiempo real ahora mismo")
                 }
             }
 
             if let i = info?.informacion, !i.isEmpty {
                 Section("Información") {
                     Text(i.replacingOccurrences(of: "</p>", with: "\n").replacingOccurrences(of: "<br>", with: "\n").replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(Color.secondary)
                 }
             }
         }
-        .navigationTitle(linea.sinoptico)
-        .navigationBarTitleDisplayMode(.inline)
+        .tituloDoble("Línea \(linea.sinoptico)", linea.nombre)
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                VStack(spacing: 0) {
-                    Text("Línea \(linea.sinoptico)").font(.headline)
-                    Text(linea.nombre).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     if !ajustes.simple { Button { nav.verEnMapa(linea: linea.id) } label: { Label("Buses en el mapa", systemImage: "map") } }

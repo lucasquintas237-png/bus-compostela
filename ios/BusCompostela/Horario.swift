@@ -41,7 +41,7 @@ struct FilaHorario: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Hacia " + Texto.destino(l.destino)).lineLimit(1)
                 Text((manana ? "Mañana · " : "") + l.pasos.map(\.hhmm).joined(separator: " · "))
-                    .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                    .font(.subheadline).monospacedDigit().foregroundStyle(Color.secondary)
             }
             Spacer(minLength: 4)
         }

@@ -207,7 +207,7 @@ enum Texto {
         return Calendar.current.isDateInToday(d) ? "a las \(h)" : "mañana a las \(h)"
     }
     static func esManana(_ m: Int) -> Bool { !Calendar.current.isDateInToday(Date().addingTimeInterval(Double(m) * 60)) }
-    static func distancia(_ d: Double) -> String { d < 1000 ? "\(Int(d.rounded())) m" : String(format: "%.1f km", d / 1000) }
+    static func distancia(_ d: Double) -> String { d < 1000 ? "\(Int(d.rounded())) m" : String(format: "%.1f km", d / 1000).replacingOccurrences(of: ".", with: ",") }
     /// "PRAZA DE GALICIA (SANTIAGO)" → "Praza de Galicia"
     static func lugar(_ s: String) -> String {
         var t = s.replacingOccurrences(of: #"\s*\([^)]*\)\s*$"#, with: "", options: .regularExpression).lowercased().capitalized
