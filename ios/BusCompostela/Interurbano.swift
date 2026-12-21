@@ -27,7 +27,7 @@ struct InterurbanoView: View {
             Section {
                 Picker("Día", selection: $dia) {
                     Text("Hoy").tag(0); Text("Mañana").tag(1)
-                    Text(Date().addingTimeInterval(2 * 86400).formatted(.dateTime.weekday(.wide)).capitalized).tag(2)
+                    Text(Date().addingTimeInterval(2 * 86400).formatted(.dateTime.weekday(.wide).locale(Locale(identifier: "es_ES"))).capitalized).tag(2)
                 }
                 .pickerStyle(.segmented)
                 Button { buscar() } label: { Label("Buscar buses", systemImage: "magnifyingglass").frame(maxWidth: .infinity) }
@@ -158,7 +158,7 @@ struct ViajesXView: View {
         .navigationTitle("\(origen.bonito) → \(destino.bonito)")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top) {
-            Text(fecha.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 4)
+            Text(fecha.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "es_ES")))).font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 4)
         }
         .task {
             let f = fecha.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
