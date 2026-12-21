@@ -111,7 +111,7 @@ struct AjustesView: View {
                 Picker(selection: $ajustes.refresco) { ForEach([15, 30, 60], id: \.self) { Text("\($0) s") } } label: { Label("Actualizar tiempos cada", systemImage: "arrow.clockwise") }
                 Picker(selection: $ajustes.avisoMin) { ForEach([2, 3, 5, 7, 10], id: \.self) { Text("\($0) min") } } label: { Label("Avisarme por defecto", systemImage: "bell") }
                 Toggle(isOn: $ajustes.verParadas) { Label("Paradas en el mapa", systemImage: "mappin.and.ellipse") }
-                Picker(selection: $ajustes.idioma) { ForEach(Idioma.allCases, id: \.self) { Text($0.nombre) } } label: { Label("Idioma de los textos de STELA", systemImage: "character.bubble") }
+                Picker(selection: $ajustes.idioma) { ForEach(Idioma.allCases, id: \.self) { Text($0.nombre) } } label: { Label("Idioma de STELA", systemImage: "character.bubble") }
             } header: { Text("Tiempos y mapa") } footer: { Text("El idioma cambia las incidencias y la información de cada línea") }
             Section {
                 Toggle(isOn: $ajustes.desvios) {

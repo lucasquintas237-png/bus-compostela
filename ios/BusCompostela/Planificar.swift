@@ -265,7 +265,7 @@ struct PlanificarView: View {
                 let r = try await Planificador.planificar(desde: o, hasta: d)
                 if Task.isCancelled { return }
                 opciones = r
-                if r.isEmpty { error = "No hay ninguna combinación de buses entre estos dos sitios" }
+                if r.isEmpty { error = "Ahora no hay buses entre estos dos sitios" }
                 return
             } catch is CancellationError {
                 return                       // se relanzó con otros sitios: sin mensaje de error

@@ -111,7 +111,7 @@ struct MapaView: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 } else {
                     HStack {
-                        Label("\(visibles.count) buses en directo", systemImage: "dot.radiowaves.left.and.right")
+                        Label(visibles.count == 1 ? "1 bus en directo" : "\(visibles.count) buses en directo", systemImage: "dot.radiowaves.left.and.right")
                             .font(.footnote.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 8)
                             .vidrio(Capsule())
                         Spacer()

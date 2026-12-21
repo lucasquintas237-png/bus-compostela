@@ -232,6 +232,7 @@ struct ComoLlegarView: View {
                         Button { abrirEnMapas(p) } label: { Label("Abrir en Mapas", systemImage: "arrow.up.forward.app") }
                     }
                     Section("¿Te da tiempo?") {
+                        if (p.lineas ?? []).isEmpty { Text("Sin buses próximos").foregroundStyle(Color.secondary) }
                         ForEach((p.lineas ?? []).sorted { $0.min < $1.min }) { l in
                             HStack(spacing: 12) {
                                 Chapa(texto: l.sinoptico, estilo: l.estilo)
