@@ -4,12 +4,14 @@ permissions:
   contents: read
 jobs:
   widget:
-    runs-on: macos-26
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        firma: ["YES", "NO"]
+        include:
+          - { firma: "YES", mac: macos-26 }
+          - { firma: "NO", mac: macos-15 }
     steps:
       - uses: actions/checkout@v4
       - name: Xcode
@@ -45,7 +47,8 @@ jobs:
           xcrun simctl spawn "$UDID" log show --last 8m --style compact --predicate 'process == "chronod" OR process == "BusWidget" OR process == "linkd"' \
             | grep -iE "buscompostela|BusWidget" | tail -400 > /tmp/widget/sistema.log || true
           # lo que se lee en los widgets, a la vista en el resumen de la ejecucion
-          for f in /tmp/widget/*-3-inicio.txt; do echo "::notice title=firma ${{ matrix.firma }} $(basename $f)::$(grep -iE "Praza de Galicia|Editar y escribe|Bus Compostela" $f | head -6 | cut -c1-250 | tr '\n' '|')"; done
+          for f in /tmp/widget/*-texto.txt; do echo "::notice title=firma ${{ matrix.firma }} $(basename $f)::$(cut -c1-1500 $f | tr '\n' ' ')"; done
+          echo "::notice title=firma ${{ matrix.firma }} sistema::$(grep -iE "error|fail|denied|signature|timeline" /tmp/widget/sistema.log | tail -6 | cut -c1-280 | tr '\n' '|')"
           for f in /tmp/widget/fallo-*.txt; do [ -f "$f" ] && echo "::warning title=firma ${{ matrix.firma }}::$(basename $f)"; done; true
       - uses: actions/upload-artifact@v4
         if: always()
