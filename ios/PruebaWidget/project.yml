@@ -1,0 +1,25 @@
+# Prueba aparte: añade los widgets a la pantalla de inicio del simulador y les hace una foto (.github/workflows/widget.yml)
+name: PruebaWidget
+options:
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    GENERATE_INFOPLIST_FILE: YES
+targets:
+  PruebaWidget:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - PruebaWidget.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.buscompostela.pruebawidget
+schemes:
+  PruebaWidget:
+    build:
+      targets:
+        PruebaWidget: [test]
+    test:
+      targets: [PruebaWidget]

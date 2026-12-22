@@ -1,0 +1,54 @@
+name: Prueba de los widgets
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  widget:
+    runs-on: macos-26
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        firma: ["YES", "NO"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_26.3*.app 2>/dev/null | head -1); [ -n "$X" ] || X=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$X"; xcodebuild -version
+          brew install xcodegen
+          (cd ios && xcodegen); (cd ios/PruebaWidget && xcodegen)
+      - name: Compilar la app y la prueba
+        run: |
+          set -e
+          xcodebuild -project ios/BusCompostela.xcodeproj -scheme BusCompostela -configuration Debug -sdk iphonesimulator \
+            -derivedDataPath build/app -quiet build CODE_SIGNING_ALLOWED=${{ matrix.firma }} CODE_SIGN_IDENTITY=- ENABLE_DEBUG_DYLIB=NO
+          xcodebuild -project ios/PruebaWidget/PruebaWidget.xcodeproj -scheme PruebaWidget -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/prueba -quiet build-for-testing CODE_SIGN_IDENTITY=-
+      - name: Probar
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          d=json.load(sys.stdin)["devices"]
+          ios=sorted([k for k in d if "iOS" in k], key=lambda k:[int(x) for x in k.split("iOS-")[1].split("-")])
+          devs=[x for x in d[ios[-1]] if x["name"].startswith("iPhone")]
+          pro=[x for x in devs if "Pro" in x["name"] and "Max" not in x["name"]]
+          print((pro or devs)[-1]["udid"])')
+          xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" build/app/Build/Products/Debug-iphonesimulator/BusCompostela.app
+          xcrun simctl privacy "$UDID" grant location app.buscompostela.ios || true
+          xcrun simctl location "$UDID" set 42.8783,-8.5445 || true
+          xcrun simctl launch "$UDID" app.buscompostela.ios; sleep 12
+          rm -rf /tmp/widget; mkdir -p /tmp/widget
+          xcodebuild -project ios/PruebaWidget/PruebaWidget.xcodeproj -scheme PruebaWidget -derivedDataPath build/prueba \
+            -destination "id=$UDID" test-without-building 2>&1 | tail -40 | tee /tmp/widget/prueba.log || true
+          xcrun simctl spawn "$UDID" log show --last 8m --style compact --predicate 'process == "chronod" OR process == "BusWidget" OR process == "linkd"' \
+            | grep -iE "buscompostela|BusWidget" | tail -400 > /tmp/widget/sistema.log || true
+          # lo que se lee en los widgets, a la vista en el resumen de la ejecucion
+          for f in /tmp/widget/*-3-inicio.txt; do echo "::notice title=firma ${{ matrix.firma }} $(basename $f)::$(grep -iE "Praza de Galicia|Editar y escribe|Bus Compostela" $f | head -6 | cut -c1-250 | tr '\n' '|')"; done
+          for f in /tmp/widget/fallo-*.txt; do [ -f "$f" ] && echo "::warning title=firma ${{ matrix.firma }}::$(basename $f)"; done; true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: widget-firma-${{ matrix.firma }}
+          path: /tmp/widget
