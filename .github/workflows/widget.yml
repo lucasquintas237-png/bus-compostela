@@ -10,7 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { firma: "YES", mac: macos-26 }
+          - { firma: "YES", mac: macos-15 }
           - { firma: "NO", mac: macos-15 }
     steps:
       - uses: actions/checkout@v4
