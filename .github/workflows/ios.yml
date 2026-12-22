@@ -26,7 +26,10 @@ jobs:
         working-directory: ios
         run: |
           xcodebuild -project BusCompostela.xcodeproj -scheme BusCompostela -configuration Debug \
-            -sdk iphonesimulator -derivedDataPath build/sim -quiet build
+            -sdk iphonesimulator -derivedDataPath build/sim -quiet build \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- ENABLE_DEBUG_DYLIB=NO
+          # con firma local (ad hoc): sin ella la app se abre, pero iOS no arranca la extension de los widgets
+          codesign -dv build/sim/Build/Products/Debug-iphonesimulator/BusCompostela.app/PlugIns/BusWidget.appex
           cd build/sim/Build/Products/Debug-iphonesimulator && zip -qr "$GITHUB_WORKSPACE/BusCompostela-simulador.zip" BusCompostela.app
 
       - name: Compilar para iPhone (sin firmar, para Sideloadly)

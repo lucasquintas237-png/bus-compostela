@@ -53,6 +53,11 @@ struct EntradaIr: TimelineEntry {
             lm.delegate = self
             lm.desiredAccuracy = kCLLocationAccuracyHundredMeters
             lm.requestLocation()
+            // sin señal de GPS iOS puede tardar más de lo que deja a un widget: a los 8 s, la última posición conocida
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(8))
+                self.cont?.resume(returning: self.lm.location); self.cont = nil
+            }
         }
     }
     nonisolated func locationManager(_ m: CLLocationManager, didUpdateLocations l: [CLLocation]) {
