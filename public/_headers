@@ -1,0 +1,9 @@
+# Cabeceras de seguridad de la web (Workers Static Assets las aplica a todo lo que hay en /public).
+# Lo que carga la página: Leaflet de unpkg (con integridad), teselas de OpenStreetMap y nuestra API.
+# 'unsafe-inline' hace falta porque el código y los estilos van dentro de index.html.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: blob: https://tile.openstreetmap.org https://unpkg.com; font-src 'self'; connect-src 'self' https://bus-compostela.lucasquintas237.workers.dev https://app.tussa.org; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: geolocation=(self), camera=(), microphone=(), payment=(), usb=()

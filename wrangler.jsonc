@@ -8,7 +8,13 @@
     "binding": "ASSETS",
     "run_worker_first": ["/api", "/api/*"]
   },
-  "observability": { "enabled": true },
+  // registros sin la petición de cada visita: las URL llevan ubicaciones y direcciones (solo quedan los console.log)
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+  // límite por IP: todo /api, y más estricto para lo que llama a STELA, la Xunta u OSRM con datos del usuario
+  "ratelimits": [
+    { "name": "LIMITE_API", "namespace_id": "1001", "simple": { "limit": 300, "period": 60 } },
+    { "name": "LIMITE_CARAS", "namespace_id": "1002", "simple": { "limit": 40, "period": 60 } }
+  ],
   "triggers": { "crons": ["*/2 * * * *"] },
   "d1_databases": [{ "binding": "PUNT", "database_name": "bus-compostela-puntualidad", "database_id": "36192fdc-ee63-4612-9ea9-e61295a592f5" }]
 }

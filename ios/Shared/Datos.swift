@@ -39,6 +39,22 @@ enum API {
     }
 
     static func q(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? s }
+
+    /// Coordenada redondeada a 3 decimales (unos 100 m) para mandarla al servidor: lo justo para buscar
+    /// paradas o una ruta, sin dejar en sus registros dónde estás al metro
+    static func aprox(_ x: Double) -> String { String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), x) }
+
+    /// Paradas cerca de un punto: al servidor va la posición aproximada y las distancias se calculan aquí con la exacta
+    static func cerca(_ c: CLLocationCoordinate2D) async throws -> [ParadaCorta] {
+        let aqui = CLLocation(latitude: c.latitude, longitude: c.longitude)
+        return try await get("cerca?lat=\(aprox(c.latitude))&lon=\(aprox(c.longitude))", as: [ParadaCorta].self)
+            .map { p in
+                ParadaCorta(id: p.id, nombre: p.nombre, coordenadas: p.coordenadas,
+                            distancia: aqui.distance(from: CLLocation(latitude: p.coordenadas.latitud, longitude: p.coordenadas.longitud)),
+                            lineas: p.lineas, minuto: p.minuto)
+            }
+            .sorted { ($0.distancia ?? 0) < ($1.distancia ?? 0) }
+    }
 }
 
 // MARK: - Modelos

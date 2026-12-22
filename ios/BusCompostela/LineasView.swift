@@ -168,7 +168,7 @@ struct LineaView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     if !ajustes.simple { Button { nav.verEnMapa(linea: linea.id) } label: { Label("Buses en el mapa", systemImage: "map") } }
-                    if let w = info?.web ?? linea.web, let u = URL(string: w) { Link(destination: u) { Label("Horarios oficiales", systemImage: "clock") } }
+                    if let w = info?.web ?? linea.web, let u = URL(string: w), u.scheme == "https", u.host == "bus.stela.gal" { Link(destination: u) { Label("Horarios oficiales", systemImage: "clock") } }
                     ShareLink(item: URL(string: "https://bus-compostela.lucasquintas237.workers.dev/#/linea/\(linea.id)")!) { Label("Compartir", systemImage: "square.and.arrow.up") }
                 } label: { Image(systemName: "ellipsis") }
                 .accessibilityLabel("Más")

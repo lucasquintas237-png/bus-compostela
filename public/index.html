@@ -1547,7 +1547,7 @@ async function vInicioVacio() {
     const perm = await navigator.permissions?.query({ name: "geolocation" }).catch(() => null);
     if ((perm && perm.state === "granted") || localStorage.getItem("geoOk")) {
       const pos = await new Promise((ok, ko) => navigator.geolocation.getCurrentPosition(ok, ko, { timeout: 6000, maximumAge: 120000 }));
-      near = (await api(`/paradas/${pos.coords.latitude}/${pos.coords.longitude}`, {})).slice(0, 3);
+      near = (await cercaDe(pos.coords.latitude, pos.coords.longitude)).slice(0, 3);
     }
   } catch {}
   if (tok !== routeToken) return;
@@ -1676,10 +1676,17 @@ function vCerca(lat, lon, nombre) {
     () => { if (tok === routeToken) render(head("Cerca de ti") + state("location_off", "No se pudo obtener tu ubicación. Permite el acceso o busca la parada por nombre.", true)); },
     { enableHighAccuracy: true, timeout: 12000 });
 }
+/* paradas cerca: al servidor solo va la posición redondeada a ~100 m; las distancias se calculan aquí con la exacta */
+async function cercaDe(lat, lon) {
+  const ps = await api(`/paradas/${(+lat).toFixed(3)}/${(+lon).toFixed(3)}`, {});
+  if (!Array.isArray(ps)) return [];
+  return ps.map(p => p.coordenadas ? { ...p, distancia: haversine([+lat, +lon], [p.coordenadas.latitud, p.coordenadas.longitud]) } : p)
+    .sort((a, b) => (a.distancia ?? 1e9) - (b.distancia ?? 1e9));
+}
 async function vCercaList(lat, lon, mine, nombre) {
   const tok = routeToken;
   showLoading();
-  const ps = (await api(`/paradas/${lat}/${lon}`, {})).slice(0, 15);
+  const ps = (await cercaDe(lat, lon)).slice(0, 15);
   if (tok !== routeToken) return;
   render(head(nombre ? `Cerca de ${esc(nombre)}` : "Cerca", mine ? "Las paradas más próximas a ti" : nombre ? "Las paradas más próximas a este sitio" : "Alrededor de la parada seleccionada") +
     `<div class="btngroup"><a class="btn tonal" href="#/mapa/@${lat}/${lon}"><span class="ms">map</span>Ver en el mapa</a></div>` +
@@ -2936,7 +2943,7 @@ async function walkMinutesTo(stopId) {
   const d = haversine(from, to);
   if (d < 60) return 1;
   try {
-    const r = await fetch(`${WORKER}/api/ruta?from=${from[0].toFixed(5)},${from[1].toFixed(5)}&to=${to[0].toFixed(5)},${to[1].toFixed(5)}`);
+    const r = await fetch(`${WORKER}/api/ruta?from=${from[0].toFixed(4)},${from[1].toFixed(4)}&to=${to[0].toFixed(4)},${to[1].toFixed(4)}`);   // ~10 m: suficiente para la ruta a pie
     const j = await r.json();
     if (!r.ok) throw 0;
     return Math.max(1, Math.ceil(Math.max(j.duration, j.distance / 1.25) / 60));

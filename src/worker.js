@@ -91,7 +91,26 @@ const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
+  "X-Content-Type-Options": "nosniff",
 };
+
+/* ---------- límite de peticiones por IP (binding de Cloudflare; sin él, p. ej. en `wrangler dev`, no se limita) ----------
+   GENERAL: todo /api. CARAS: las que llaman a STELA, a la Xunta o a OSRM con lo que manda el usuario
+   (la caché no las frena: basta con cambiar un poco la petición). */
+const CARAS = /^\/(?:(?:santiago|vigo|coruna)\/)?api\/(?:tiempos|lugares|ir|ruta)\/?$|^\/xunta\/api\/(?:buscar|viajes|salidas)\/?$/;
+async function limitado(request, env) {
+  const ip = request.headers.get("cf-connecting-ip");
+  if (!ip || request.method === "OPTIONS") return null;
+  const caro = CARAS.test(new URL(request.url).pathname);
+  for (const [lim, si, k] of [[env.LIMITE_API, true, "api"], [env.LIMITE_CARAS, caro, "caras"]]) {
+    if (!lim || !si) continue;
+    const { success } = await lim.limit({ key: k + ":" + ip });
+    if (!success) return new Response(JSON.stringify({ error: "Demasiadas peticiones seguidas. Espera un minuto." }), {
+      status: 429, headers: { "Content-Type": "application/json; charset=utf-8", "Retry-After": "60", ...CORS },
+    });
+  }
+  return null;
+}
 
 function json(data, status = 200, extra = {}) {
   return new Response(JSON.stringify(data, null, status === 200 && Array.isArray(data?.endpoints) ? 2 : 0), {
@@ -145,6 +164,10 @@ async function handleCity(city, rest, request, env, ctx) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (/^\/((santiago|vigo|coruna|xunta)\/)?api(\/|$)/.test(url.pathname)) {
+      const no = await limitado(request, env);
+      if (no) return no;
+    }
     // Santiago (STELA): /api/… (compatibilidad con las apps ya instaladas) y /santiago/api/…
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return handleApi(request, env, ctx);
     const m = /^\/(santiago|vigo|coruna|xunta)\/api(\/.*)?$/.exec(url.pathname);

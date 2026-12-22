@@ -31,7 +31,7 @@ struct OpcionIr: Decodable, Hashable {
     let tramos: [TramoIr]
     var buses: [TramoIr] { tramos.filter { $0.tipo == "bus" } }
 }
-struct SitioIr: Decodable { let nombre: String; let lat: Double; let lon: Double }
+struct SitioIr: Codable { let nombre: String; let lat: Double; let lon: Double }
 
 struct EntradaIr: TimelineEntry {
     enum Estado { case ok(OpcionIr, calculado: Date), sinDireccion, sinUbicacion, yaEstas, sinBus, fallo }
@@ -86,19 +86,27 @@ struct ProveedorIr: AppIntentTimelineProvider {
         return Timeline(entries: es, policy: .after(.now.addingTimeInterval(5 * 60)))
     }
 
+    /// La dirección escrita en el widget, buscada una sola vez: se guarda su posición en el propio widget
+    /// (antes se mandaba la dirección de casa al servidor cada pocos minutos)
+    static func lugar(_ dir: String) async -> SitioIr? {
+        let clave = "lugar:" + dir.lowercased()
+        if let d = UserDefaults.standard.data(forKey: clave), let s = try? JSONDecoder().decode(SitioIr.self, from: d) { return s }
+        guard let s = try? await API.get("lugares?q=\(API.q(dir))", as: [SitioIr].self).first else { return nil }
+        if let d = try? JSONEncoder().encode(s) { UserDefaults.standard.set(d, forKey: clave) }
+        return s
+    }
+
     func entrada(_ c: ElegirDestino) async -> EntradaIr {
         let nombre = c.nombre.isEmpty ? "Casa" : c.nombre
         let dir = c.direccion.trimmingCharacters(in: .whitespaces)
         guard dir.count >= 3 else { return EntradaIr(date: .now, nombre: nombre, estado: .sinDireccion) }
-        guard let sitio = try? await API.get("lugares?q=\(API.q(dir))", as: [SitioIr].self).first else {
-            return EntradaIr(date: .now, nombre: nombre, estado: .fallo)
-        }
+        guard let sitio = await ProveedorIr.lugar(dir) else { return EntradaIr(date: .now, nombre: nombre, estado: .fallo) }
         guard let aqui = await UbicacionWidget.una() else { return EntradaIr(date: .now, nombre: nombre, estado: .sinUbicacion) }
         let o = aqui.coordinate
         if CLLocation(latitude: sitio.lat, longitude: sitio.lon).distance(from: aqui) < 200 {
             return EntradaIr(date: .now, nombre: nombre, estado: .yaEstas)
         }
-        guard let ops = try? await API.get("ir?desde=\(o.latitude),\(o.longitude)&hasta=\(sitio.lat),\(sitio.lon)", as: [OpcionIr].self) else {
+        guard let ops = try? await API.get("ir?desde=\(API.aprox(o.latitude)),\(API.aprox(o.longitude))&hasta=\(API.aprox(sitio.lat)),\(API.aprox(sitio.lon))", as: [OpcionIr].self) else {
             return EntradaIr(date: .now, nombre: nombre, estado: .fallo)
         }
         guard let op = ops.first else { return EntradaIr(date: .now, nombre: nombre, estado: .sinBus) }

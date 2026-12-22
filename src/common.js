@@ -3,7 +3,7 @@
 export const UA = "bus-galicia-worker/1.0 (unofficial client)";
 export const ID = /^\d{1,6}$/;
 export const TTL = { live: 15, short: 300, hour: 3600, day: 86400 };
-export const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, OPTIONS", "Access-Control-Allow-Headers": "Content-Type" };
+export const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, OPTIONS", "Access-Control-Allow-Headers": "Content-Type", "X-Content-Type-Options": "nosniff" };
 
 export const json = (data, status = 200, ttl = 0) => new Response(JSON.stringify(data), {
   status,

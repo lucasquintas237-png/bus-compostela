@@ -182,7 +182,7 @@ struct BuscarView: View {
         .task { await red.cargar() }
         .task(id: ubi.coord.map { "\(Int($0.latitude * 3000)),\(Int($0.longitude * 3000))" }) {
             guard let c = ubi.coord else { ubi.pedir(); return }
-            cerca = (try? await API.get("cerca?lat=\(c.latitude)&lon=\(c.longitude)", as: [ParadaCorta].self)).map { Array($0.prefix(8)) } ?? []
+            cerca = (try? await API.cerca(c)).map { Array($0.prefix(8)) } ?? []
         }
     }
     func recordar(_ p: ParadaCorta) {
@@ -294,7 +294,7 @@ struct CercaView: View {
     }
     func cargar() async {
         guard let c = ubi.coord else { return }
-        do { paradas = Array(try await API.get("cerca?lat=\(c.latitude)&lon=\(c.longitude)", as: [ParadaCorta].self).prefix(20)); error = nil }
+        do { paradas = Array(try await API.cerca(c).prefix(20)); error = nil }
         catch API.Fallo.servidor(400) { error = "Estás fuera de Santiago de Compostela" }
         catch { self.error = error.localizedDescription }
     }
