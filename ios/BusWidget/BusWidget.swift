@@ -26,7 +26,11 @@ struct Proveedor: AppIntentTimelineProvider {
         EntradaParada(date: .now, id: 409, nombre: "Praza de Galicia",
                       lineas: [LineaW(sinoptico: "L5", estilo: "#f18b52", llega: .now.addingTimeInterval(240)), LineaW(sinoptico: "C1", estilo: "#dddddd", llega: .now.addingTimeInterval(720))], fallo: false)
     }
-    func snapshot(for c: ElegirParada, in context: Context) async -> EntradaParada { await entrada(c.parada) ?? placeholder(in: context) }
+    func snapshot(for c: ElegirParada, in context: Context) async -> EntradaParada {
+        // en la galería, el ejemplo al momento: sin esperar a la red
+        if context.isPreview { return placeholder(in: context) }
+        return await entrada(c.parada) ?? placeholder(in: context)
+    }
     func timeline(for c: ElegirParada, in context: Context) async -> Timeline<EntradaParada> {
         guard let e = await entrada(c.parada) else {
             return Timeline(entries: [EntradaParada(date: .now, id: c.parada, nombre: "Parada \(c.parada)", lineas: [], fallo: true)], policy: .after(.now.addingTimeInterval(300)))
