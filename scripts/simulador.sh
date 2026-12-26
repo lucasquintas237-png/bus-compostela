@@ -23,6 +23,13 @@ if ! xcrun simctl list runtimes | grep -q "^iOS"; then
   xcodebuild -downloadPlatform iOS -architectureVariant universal || xcodebuild -downloadPlatform iOS
 fi
 
+# se compila antes de encender el iPhone y sin apuntar a ninguno: arrancando los dos a la vez, un Mac justo de
+# procesador se satura y Xcode dice que no encuentra el simulador
+paso "Compilando la app (la primera vez tarda más)"
+xcodebuild -project BusCompostela.xcodeproj -scheme BusCompostela -configuration Debug -sdk iphonesimulator \
+  -destination "generic/platform=iOS Simulator" -derivedDataPath build/sim -quiet build \
+  ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- ENABLE_DEBUG_DYLIB=NO
+
 # el iPhone que ya esté encendido o, si no, el Pro (no Max) del iOS más nuevo
 U=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
@@ -41,10 +48,6 @@ open -a Simulator 2>/dev/null || true
 xcrun simctl boot "$U" 2>/dev/null || true
 xcrun simctl bootstatus "$U" -b >/dev/null
 xcrun simctl location "$U" set 42.8783,-8.5445 || true      # Santiago
-
-paso "Compilando la app (la primera vez tarda más)"
-xcodebuild -project BusCompostela.xcodeproj -scheme BusCompostela -configuration Debug -destination "id=$U" \
-  -derivedDataPath build/sim -quiet build CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- ENABLE_DEBUG_DYLIB=NO
 
 paso "Abriendo Bus Compostela"
 xcrun simctl install "$U" build/sim/Build/Products/Debug-iphonesimulator/BusCompostela.app
