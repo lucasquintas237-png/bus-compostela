@@ -43,7 +43,7 @@ struct CuentaLlegada: View {
     var fuente: Font = .system(size: 30, weight: .semibold, design: .rounded)
     var color: Color? = nil
 
-    var llegando: Bool { s.minutos <= 0 || (s.conGPS && s.quedan == 0) }
+    var llegando: Bool { s.llegando }
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 0) {
@@ -78,7 +78,7 @@ struct RecorridoVivo: View {
 
     var color: Color { Color(hex: a.estilo) }
     var tinta: Color { enIsla ? Color.sobreNegro(a.estilo) : color }
-    var llegando: Bool { s.minutos <= 0 || (s.conGPS && s.quedan == 0) }
+    var llegando: Bool { s.llegando }
 
     var body: some View {
         VStack(alignment: .leading, spacing: enIsla ? 6 : 8) {
@@ -135,6 +135,12 @@ struct RecorridoVivo: View {
             Group {
                 if llegando {
                     Label("Llegando a tu parada", systemImage: "figure.wave").foregroundStyle(.green)
+                } else if s.otraVuelta == true {
+                    Label("Terminando otra vuelta", systemImage: "arrow.triangle.2.circlepath")
+                } else if s.enCabecera == true {
+                    Label("En tu parada, esperando su hora", systemImage: "clock")
+                } else if s.conGPS && s.quedan == 0 {
+                    Label("Viene directo a tu parada", systemImage: "dot.radiowaves.left.and.right")
                 } else if s.conGPS, let p = s.siguientes.first {
                     HStack(spacing: 4) {
                         Image(systemName: "dot.radiowaves.left.and.right").foregroundStyle(tinta)

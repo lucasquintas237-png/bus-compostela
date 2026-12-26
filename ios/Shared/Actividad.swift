@@ -17,6 +17,15 @@ struct LlegadaAttributes: ActivityAttributes {
         var avance: Double           // 0…1: dónde va el bus entre donde estaba al empezar y tu parada
         var actualizado: Date
         var retraso: Int = 0         // minutos más tarde de lo previsto al crear el aviso
+        // opcionales: así se siguen leyendo las actividades que empezó una versión anterior de la app
+        var otraVuelta: Bool?        // el bus aún está acabando un recorrido que no pasa por tu parada
+        var enCabecera: Bool?        // está parado en tu parada (la primera de la línea) esperando su hora
+
+        /// Está llegando de verdad. Que no le queden paradas no basta: también pasa si está acabando otra vuelta,
+        /// si espera en la cabecera o si viene directo desde lejos
+        var llegando: Bool {
+            minutos <= 0 || (conGPS && quedan == 0 && minutos <= 2 && otraVuelta != true && enCabecera != true)
+        }
     }
     var avisoId: String
     var paradaId: Int

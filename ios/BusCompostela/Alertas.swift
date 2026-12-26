@@ -191,11 +191,15 @@ struct AvisoSemanal: Codable, Identifiable, Hashable {
                                                 avance: max(0, min(1, 1 - Double(minutos) / Double(max(1, a.minInicial)))), actualizado: Date(),
                                                 retraso: max(0, Int((a.llega.timeIntervalSince(a.llegaInicial ?? a.llega) / 60).rounded())))
         guard let loc = try? await Localizar.bus(parada: a.paradaId, linea: a.lineaId), loc.trazado != nil else { return (st, nil) }
-        let dist = max(0, loc.paradaS - loc.busS)
         st.conGPS = true
+        st.otraVuelta = loc.otraVuelta
+        st.enCabecera = loc.enCabecera
+        // aún no va hacia tu parada: la distancia sería la de otro recorrido, así que el avance sigue por minutos
+        if loc.otraVuelta || loc.enCabecera { return (st, nil) }
+        let dist = max(0, loc.paradaS - loc.busS)
         st.quedan = loc.siguientes.count
         st.siguientes = loc.siguientes.prefix(4).map(\.p.nombre)
-        if let d0 = a.distInicial, d0 > 0 { st.avance = max(0, min(1, 1 - dist / d0)) } else { st.avance = 0 }
+        if let d0 = a.distInicial, d0 > 0 { st.avance = max(0, min(1, 1 - dist / d0)) }
         return (st, dist)
     }
     private func empezarActividad(_ a: AvisoActivo, estado st: LlegadaAttributes.ContentState) {
