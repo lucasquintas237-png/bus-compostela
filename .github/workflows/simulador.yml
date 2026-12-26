@@ -11,5 +11,17 @@ jobs:
       - run: |
           X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); sudo xcode-select -s "$X"; xcodebuild -version
           cat scripts/simulador.sh | zsh
-          sleep 10
-          xcrun simctl spawn booted launchctl list | grep -i buscompostela
+          sleep 60
+          mkdir -p r; U=booted
+          xcrun simctl spawn $U launchctl list > r/procesos.txt 2>&1 || true
+          ps ax -o pid,etime,command | grep "BusCompostela.app/BusCompostela" | grep -v grep | tee r/ps.txt || true
+          ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | head -20 | tee r/fallos.txt
+          for f in ~/Library/Logs/DiagnosticReports/BusCompostela*; do [ -f "$f" ] && { cp "$f" r/; head -c 1500 "$f"; }; done
+          xcrun simctl io $U screenshot r/pantalla.png || true
+          grep -i buscompostela r/procesos.txt || echo "launchctl: no aparece"
+          [ -s r/ps.txt ] && echo "::notice::La app sigue abierta" || { echo "::error::La app no esta abierta"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulador-intel
+          path: r
